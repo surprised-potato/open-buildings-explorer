@@ -112,7 +112,7 @@ def build_tables(entries: list[dict[str, Any]]) -> dict[str, Any]:
     catch_all: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     city: dict[str, list[float]] = defaultdict(list)
     for e in entries:
-        b = bir.normalize_barangay(e["barangay"])
+        b = bir.barangay_key(e["barangay"])
         g, v = e["group"], e["value"]
         city[g].append(v)
         brgy_vals[b][g].append(v)
@@ -382,7 +382,11 @@ def main() -> None:
     from names import match_key
 
     have_bir = args.xls.exists()
-    entries = bir.parse_rows(bir.read_xls_rows(args.xls)) if have_bir else []
+    # Which BIR barangay each boundary barangay matched (parse_bir_zonal_values.py records it).
+    zv_path = args.out_dir / "bir_zonal_values.json"
+    bir_keys = ({n: r.get("bir_key") for n, r in json.loads(zv_path.read_text(encoding="utf-8")).get("barangays", {}).items() if r.get("bir_key")}
+                if zv_path.exists() else {})
+    entries = bir.retarget(bir.parse_rows(bir.read_xls_rows(args.xls)), args.boundaries) if have_bir else []
     tables = build_tables(entries) if entries else None
     if not have_bir:
         print(f"No BIR zonal workbook ({args.xls.name}); land values left at 0, structures and hazards still estimated.")
@@ -450,7 +454,7 @@ def main() -> None:
         if tables is None:
             value, tier, street = 0.0, 0, None
         else:
-            value, tier, street = resolve_value(tables, bir.normalize_barangay(display_names[bkey]), names, group)
+            value, tier, street = resolve_value(tables, bir_keys.get(display_names[bkey], bir.barangay_key(display_names[bkey])), names, group)
         elev = dem(pt.x, pt.y)
         slevel = surge_level(gd, surge_polys)
         hazard_vals.append(pack_hazard_value(slevel, elev))

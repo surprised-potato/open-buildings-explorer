@@ -62,7 +62,7 @@ What each one actually changed (and where the data fell short):
 
 | Layer | File | Source | Licence | Rebuild |
 |---|---|---|---|---|
-| BIR zonal values (1,629 street entries) | `bir_zonal_values.json`, fields merged into `barangay_analytics.json` and `boundaries.geojson` | BIR RDO 77, Department Order 058-2023, effective 2023-11-01 (input in `data/bir_zonal/`) | public government document | `npm run data:zonal` (rerun after every `data:analytics`) |
+| BIR zonal values (1,629 street entries in Bacolod; all 32 LGUs) | `bir_zonal_values.json`, fields merged into `barangay_analytics.json` and `boundaries.geojson` | BIR Revenue Region 12: RDO 77 Bacolod DO 058-2023 (eff. 2023-11-01: Bacolod, Silay, Talisay, Murcia, Salvador Benedicto), RDO 76 Victorias DO 075-2023 (eff. 2023-12-15: 9 northern LGUs), RDO 78 Binalbagan DO 077-2023 (eff. 2023-12-19: 18 southern LGUs). Inputs in `data/bir_zonal/` | public government document | `npm run bir -- --all` (separate pipeline, see `scripts/bir_pipeline.py`) |
 | Per-building zonal value and structure estimate | `building_zonal.bin/json` (3.2 MB) | Computed: nearest named road to a BIR street, with fallbacks. Land = zonal x lot area; structure = footprint x floors x assumed cost. Assumptions are in the JSON | derived | `uv run python -I scripts/estimate_building_zonal_values.py` |
 | Property value by barangay, low-lying exposure | `barangay_property.json` | Same script | derived | same |
 | Barangay analytics (61) | `barangay_analytics.json` | Computed from buildings, POIs, DEM | derived | `npm run data:analytics` |

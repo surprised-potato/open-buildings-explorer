@@ -73,6 +73,42 @@ def normalize_barangay(name: str) -> str:
     return re.sub(r"^barangay\s+(?=[a-z])", "", s)
 
 
+def zone_aware_key(name: str) -> str:
+    """Barangay key for LGUs other than Bacolod: keeps zone numbers and evens out BIR spellings.
+    'Barangay V Zone 4-A' -> 'zone 4 a'; 'STA CRUZ' -> 'santa cruz'; 'Barangay Capitan Ramon' -> 'kapitan ramon'."""
+    from names import match_key
+
+    s = match_key(name)
+    m = re.search(r"\bzone (\d+(?: [a-z])?)\b", s)
+    if m:
+        return f"zone {m.group(1)}"
+    s = re.sub(r"^bo\s+", "", s)  # 'BO. MA-AO' (barrio)
+    # Town-centre numbering: 'Poblacion I', 'I (POBLACION)', 'BARANGAY 1 - POBLACION' -> 'barangay 1'
+    s = re.sub(r"^barangay (\d+(?: [a-z])?) poblacion$", r"barangay \1", s)
+    s = re.sub(r"^poblacion (\d+(?: [a-z])?)$", r"barangay \1", s)
+    s = re.sub(r"^(\d+(?: [a-z])?)$", r"barangay \1", roman_bare(s))
+    s = re.sub(r"\bsta\b", "santa", s)
+    s = re.sub(r"\bsto\b", "santo", s)
+    s = re.sub(r"\bcapitan\b", "kapitan", s)
+    return s
+
+
+def roman_bare(s: str) -> str:
+    """'xv a' -> '15 a' when the whole name is a roman numeral (Victorias lists 'BARANGAY XV, XV-A, XVI')."""
+    from names import roman_to_int
+
+    m = re.fullmatch(r"([ivx]+)( [a-z])?", s)
+    if not m:
+        return s
+    n = roman_to_int(f"barangay {m.group(1)}").removeprefix("barangay ")
+    return f"{n}{m.group(2) or ''}" if n.isdigit() else s
+
+
+def barangay_key(name: str) -> str:
+    """Bacolod keeps its original matching ("name_matching": "legacy"), so its values do not change."""
+    return normalize_barangay(name) if BIR.get("name_matching") == "legacy" else zone_aware_key(name)
+
+
 def to_float(v: Any) -> float | None:
     if isinstance(v, (int, float)):
         return float(v)
@@ -95,23 +131,37 @@ def parse_rows(rows: Iterable[Sequence[Any]]) -> list[dict[str, Any]]:
     barangay = ""
     street = ""
     vicinity = ""
+    legacy = BIR.get("name_matching") == "legacy"
+    in_header = False  # between a BARANGAY row and its STREET NAME header (names may wrap onto more rows)
     for row in rows:
         c0 = str(row[0]).strip() if len(row) > 0 and row[0] is not None else ""
         c1 = str(row[1]).strip() if len(row) > 1 and row[1] is not None else ""
         c2 = str(row[2]).strip() if len(row) > 2 and row[2] is not None else ""
         c3 = row[3] if len(row) > 3 else None
+        if not legacy:
+            c1 = c1.lstrip(":").strip()  # ':  BAGO' (RDO 78 writes the colon into the value cell)
 
         up = c0.upper()
         if up.startswith("CITY/MUNICIPALITY"):
             city = c1.strip().lower()
             continue
-        if up.startswith("BARANGAY"):
+        # A street can be called 'BARANGAY ROAD'; a header row has no land-use code (its value cell may hold
+        # the effectivity date as an Excel serial, e.g. Calatrava's 'Poblacion').
+        if up.startswith("BARANGAY") and (legacy or classification_group(c2) is None):
             barangay = c1.strip()
             street = ""
             vicinity = ""
+            in_header = not legacy
             continue
         if up.startswith(("STREET NAME", "(LIST OF", "PROVINCE", "REVENUE")):
+            in_header = False
             continue
+        if in_header and to_float(c3) is None:
+            # 'BANOGBANOG, CABCAB, LIMALIMA, MAKILIGNIT,' then 'RIVERSIDE, SEBUCAWAN, SIKATUNA' on the next row
+            if not c0 and c1:
+                barangay = f"{barangay.rstrip(', ')}, {c1}"
+            continue
+        in_header = False
 
         value = to_float(c3)
         group = classification_group(c2)
@@ -151,9 +201,9 @@ def aggregate(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     by_brgy: dict[str, list[dict[str, Any]]] = defaultdict(list)
     names: dict[str, set[str]] = defaultdict(set)
     for e in entries:
-        key = normalize_barangay(e["barangay"])
+        key = barangay_key(e["barangay"])
         by_brgy[key].append(e)
-        names[key].add(e["barangay"])
+        names[key].add(e.get("bir_name", e["barangay"]))
 
     out: dict[str, dict[str, Any]] = {}
     for key, items in by_brgy.items():
@@ -206,25 +256,132 @@ def load_boundary_names(path: Path) -> list[str]:
     ]
 
 
+def retarget(entries: list[dict[str, Any]], boundaries_path: Path) -> list[dict[str, Any]]:
+    """Point BIR rows at the boundary that holds their barangay (non-legacy places only).
+
+    Registry 'bir.aliases' maps BIR spellings to census names ('E.Lopez' -> 'Eustaquio Lopez'); a barangay
+    folded into a combined town-centre zone (its 'members') takes the zone's name. The BIR spelling is kept
+    in 'bir_name'.
+    """
+    if BIR.get("name_matching") == "legacy":
+        return entries
+    aliases: dict[str, list[str]] = {}
+    for k, v in (BIR.get("aliases") or {}).items():
+        aliases[barangay_key(k)] = [v] if isinstance(v, str) else list(v)
+    to_zone: dict[str, str] = {}
+    known: dict[str, str] = {}  # key -> boundary or member name
+    if boundaries_path.exists():
+        for f in json.loads(boundaries_path.read_text(encoding="utf-8"))["features"]:
+            p = f["properties"]
+            if p.get("level") == "city":
+                continue
+            known[barangay_key(p["name"])] = p["name"]
+            for m in p.get("members") or []:
+                to_zone[barangay_key(m)] = p["name"]
+                known[barangay_key(m)] = m
+    numbered = [n for k, n in known.items() if re.match(r"(barangay|zone) \d", k)]
+    town_zone = next(iter(to_zone.values()), None)
+
+    def pick(part: str) -> list[str]:
+        """BIR name -> census names. Tries the alias table, then each alternative spelling: 'GALICIA/GUSI',
+        and a bracketed real name ('POBLACION IX (BI-AO)' is barangay Bi-ao in Binalbagan)."""
+        if barangay_key(part) in aliases:
+            return aliases[barangay_key(part)]
+        alts = [part, *re.split(r"\s*/\s*", part), *re.findall(r"\(([^()]*)\)", part)]
+        for alt in alts:
+            if barangay_key(alt) in known:
+                return [known[barangay_key(alt)]]
+        if barangay_key(part) == "poblacion" and numbered:
+            return numbered  # one 'POBLACION' schedule for the numbered town-centre barangays
+        if barangay_key(part) == "poblacion" and town_zone:
+            return [town_zone]  # no barangay named Poblacion: the combined town-centre zone holds the town proper
+        return [part]
+
+    out: list[dict[str, Any]] = []
+    for e in entries:
+        bir_name = e.get("bir_name", e["barangay"])
+        targets: list[str] = []
+        for part in split_barangay_list(e["barangay"]):
+            if re.match(r"(?i)(all other\b|barangays \(outside)", part):
+                targets.append(CATCH_ALL)
+                continue
+            for name in pick(part):
+                name = to_zone.get(barangay_key(name), name)
+                if name not in targets:
+                    targets.append(name)
+        for i, name in enumerate(targets or [e["barangay"]]):
+            rec = dict(e)
+            if name != e["barangay"]:
+                rec["bir_name"] = bir_name
+                rec["barangay"] = name
+            if i:
+                rec["shared"] = True  # the same BIR row listed under several barangays: count it once city-wide
+            out.append(rec)
+    entries[:] = out
+    return entries
+
+
+CATCH_ALL = "All other barangays"
+
+
+def split_barangay_list(name: str) -> list[str]:
+    """'Bulad, Bungahin, Guintubhan' -> three names; commas inside brackets stay ('Poblacion (Barangay 1, 2)')."""
+    parts, depth, cur = [], 0, ""
+    for ch in name:
+        depth += ch == "("
+        depth -= ch == ")"
+        if ch in ",&" and depth <= 0:
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    parts.append(cur)
+    return [p.strip() for p in parts if p.strip()]
+
+
 def build_payload(
     rows: list[Sequence[Any]],
     boundary_names: list[str],
+    boundaries_path: Path | None = None,
 ) -> dict[str, Any]:
     entries = parse_rows(rows)
+    if boundaries_path is not None:
+        retarget(entries, boundaries_path)
     agg = aggregate(entries)
-    wanted = {normalize_barangay(n): n for n in boundary_names}
+    wanted = {barangay_key(n): n for n in boundary_names}
+    agg.pop("", None)  # rows whose barangay name reduces to nothing (e.g. 'REGULAR LOTS/BARANGAY PROPER')
+    if BIR.get("name_matching") != "legacy":
+        # Close spellings for what is left ('efegenio lizares' -> 'efigenio lizares'), one-to-one.
+        from names import best_match
+
+        free_bir = {k for k in agg if k not in wanted}
+        by_tokens = {" ".join(sorted(k.split())): k for k in free_bir}
+        for key in [k for k in wanted if k not in agg]:
+            # same words in another order ('tabao central' / 'central tabao'), else a close spelling
+            hit = by_tokens.get(" ".join(sorted(key.split()))) or best_match(key, free_bir)
+            if hit not in free_bir:
+                hit = None
+            if hit:
+                agg[key] = {**agg.pop(hit)}
+                free_bir.discard(hit)
+                agg[key]["bir_key"] = hit
 
     barangays: dict[str, Any] = {}
+    catch_key = barangay_key(CATCH_ALL)
     for key, name in wanted.items():
         if key in agg:
-            barangays[name] = agg[key]
+            barangays[name] = {**agg[key], "bir_key": agg[key].get("bir_key", key)}
+        elif catch_key in agg and BIR.get("name_matching") != "legacy":
+            # 'All Other Barangays': the schedule's values for every barangay it does not list by name
+            barangays[name] = {**agg[catch_key], "bir_key": catch_key, "catch_all": True}
+    used = {catch_key} if any(r.get("catch_all") for r in barangays.values()) else set()
     unmatched_bir = sorted(
-        {n for key, rec in agg.items() if key not in wanted for n in rec["bir_names"]}
+        {n for key, rec in agg.items() if key not in wanted and key not in used for n in rec["bir_names"]}
     )
-    missing = sorted(name for key, name in wanted.items() if key not in agg)
+    missing = sorted(name for key, name in wanted.items() if name not in barangays)
 
-    all_res = [e["value"] for e in entries if e["group"] == "residential"]
-    all_com = [e["value"] for e in entries if e["group"] == "commercial"]
+    all_res = [e["value"] for e in entries if e["group"] == "residential" and not e.get("shared")]
+    all_com = [e["value"] for e in entries if e["group"] == "commercial" and not e.get("shared")]
     return {
         "source": BIR.get("source", f"BIR zonal values, {PLACE.display_name}"),
         "source_url": BIR.get("source_url", "https://www.bir.gov.ph/zonal-values"),
@@ -237,7 +394,7 @@ def build_payload(
             "stats summarise street entries; they are not area-weighted."
         ),
         "city": {
-            "entries": len(entries),
+            "entries": sum(1 for e in entries if not e.get("shared")),
             "residential": summarize(all_res) if all_res else None,
             "commercial": summarize(all_com) if all_com else None,
         },
@@ -316,7 +473,7 @@ def main() -> None:
         print(f"No BIR workbook for {PLACE.slug} ({args.xls}); wrote an empty bir_zonal_values.json.")
         return
     rows = read_xls_rows(args.xls)
-    payload = build_payload(rows, load_boundary_names(args.boundaries))
+    payload = build_payload(rows, load_boundary_names(args.boundaries), args.boundaries)
     args.out.write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     if not args.no_enrich:
         enrich_outputs(payload, args.analytics, args.boundaries)

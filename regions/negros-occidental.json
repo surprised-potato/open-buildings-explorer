@@ -65,7 +65,8 @@
         "source_url": "https://www.bir.gov.ph/zonal-values",
         "department_order": "058-2023",
         "revision": "5th",
-        "effectivity": "2023-11-01"
+        "effectivity": "2023-11-01",
+        "name_matching": "legacy"
       },
       "barangays": [
         "Alangilan",
@@ -260,7 +261,19 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "kabankalan city"
+      }
     },
     {
       "slug": "bago",
@@ -337,7 +350,22 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "bago",
+        "aliases": {
+          "BO. MA-AO": "Ma-ao Barrio"
+        }
+      }
     },
     {
       "slug": "cadiz",
@@ -412,7 +440,18 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO76_Victorias.xls",
+        "rdo": 76,
+        "sheet_marker": "75-2023",
+        "source": "BIR RDO No. 76 - Victorias City, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "075-2023",
+        "effectivity": "2023-12-15",
+        "name_matching": "zone",
+        "target_city": "cadiz"
+      }
     },
     {
       "slug": "sagay",
@@ -490,7 +529,21 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO76_Victorias.xls",
+        "rdo": 76,
+        "sheet_marker": "75-2023",
+        "source": "BIR RDO No. 76 - Victorias City, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "075-2023",
+        "effectivity": "2023-12-15",
+        "name_matching": "zone",
+        "target_city": "sagay",
+        "aliases": {
+          "Maquiling": "Makiling"
+        }
+      }
     },
     {
       "slug": "san-carlos",
@@ -561,7 +614,18 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO76_Victorias.xls",
+        "rdo": 76,
+        "sheet_marker": "75-2023",
+        "source": "BIR RDO No. 76 - Victorias City, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "075-2023",
+        "effectivity": "2023-12-15",
+        "name_matching": "zone",
+        "target_city": "san carlos city"
+      }
     },
     {
       "slug": "silay",
@@ -630,7 +694,22 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO77_Bacolod_DO058-2023.xls",
+        "rdo": 77,
+        "sheet_marker": "058",
+        "target_city": "silay city",
+        "source": "BIR RDO No. 77 - Bacolod City, Negros Occidental (Revenue Region 12); Silay City",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "058-2023",
+        "revision": "5th",
+        "effectivity": "2023-11-01",
+        "aliases": {
+          "E.Lopez": "Eustaquio Lopez",
+          "Hawaiian": "Barangay VI Pob."
+        }
+      }
     },
     {
       "slug": "himamaylan",
@@ -702,7 +781,19 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "himamaylan"
+      }
     },
     {
       "slug": "talisay",
@@ -782,7 +873,18 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO77_Bacolod_DO058-2023.xls",
+        "rdo": 77,
+        "sheet_marker": "058",
+        "target_city": "talisay city",
+        "source": "BIR RDO No. 77 - Bacolod City, Negros Occidental (Revenue Region 12); Talisay City",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "058-2023",
+        "revision": "5th",
+        "effectivity": "2023-11-01"
+      }
     },
     {
       "slug": "cauayan",
@@ -860,7 +962,19 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "cauayan"
+      }
     },
     {
       "slug": "escalante",
@@ -934,7 +1048,18 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO76_Victorias.xls",
+        "rdo": 76,
+        "sheet_marker": "75-2023",
+        "source": "BIR RDO No. 76 - Victorias City, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "075-2023",
+        "effectivity": "2023-12-15",
+        "name_matching": "zone",
+        "target_city": "escalante"
+      }
     },
     {
       "slug": "victorias",
@@ -1013,7 +1138,18 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO76_Victorias.xls",
+        "rdo": 76,
+        "sheet_marker": "75-2023",
+        "source": "BIR RDO No. 76 - Victorias City, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "075-2023",
+        "effectivity": "2023-12-15",
+        "name_matching": "zone",
+        "target_city": "victorias"
+      }
     },
     {
       "slug": "hinigaran",
@@ -1090,7 +1226,19 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "hinigaran"
+      }
     },
     {
       "slug": "murcia",
@@ -1166,7 +1314,18 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO77_Bacolod_DO058-2023.xls",
+        "rdo": 77,
+        "sheet_marker": "058",
+        "target_city": "murcia",
+        "source": "BIR RDO No. 77 - Bacolod City, Negros Occidental (Revenue Region 12); Murcia",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "058-2023",
+        "revision": "5th",
+        "effectivity": "2023-11-01"
+      }
     },
     {
       "slug": "calatrava",
@@ -1259,7 +1418,21 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO76_Victorias.xls",
+        "rdo": 76,
+        "sheet_marker": "75-2023",
+        "source": "BIR RDO No. 76 - Victorias City, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "075-2023",
+        "effectivity": "2023-12-15",
+        "name_matching": "zone",
+        "target_city": "calatrava",
+        "aliases": {
+          "Minapasok": "Minapasuk"
+        }
+      }
     },
     {
       "slug": "la-castellana",
@@ -1325,7 +1498,19 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "la castellana"
+      }
     },
     {
       "slug": "sipalay",
@@ -1395,7 +1580,22 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "sipalay",
+        "aliases": {
+          "MALUCAHOC": "Manlucahoc"
+        }
+      }
     },
     {
       "slug": "binalbagan",
@@ -1464,7 +1664,22 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "binalbagan",
+        "aliases": {
+          "POBLACION VI (PAGLA-UM)": "Paglaum"
+        }
+      }
     },
     {
       "slug": "la-carlota",
@@ -1531,7 +1746,19 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "la carlota"
+      }
     },
     {
       "slug": "isabela",
@@ -1614,7 +1841,19 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "isabela"
+      }
     },
     {
       "slug": "enrique-b-magalona",
@@ -1690,7 +1929,18 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO76_Victorias.xls",
+        "rdo": 76,
+        "sheet_marker": "75-2023",
+        "source": "BIR RDO No. 76 - Victorias City, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "075-2023",
+        "effectivity": "2023-12-15",
+        "name_matching": "zone",
+        "target_city": "eb magalona"
+      }
     },
     {
       "slug": "hinoba-an",
@@ -1756,7 +2006,22 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "hinoba-an",
+        "aliases": {
+          "TALAGACAY": "Talacagay"
+        }
+      }
     },
     {
       "slug": "ilog",
@@ -1824,7 +2089,19 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "ilog"
+      }
     },
     {
       "slug": "manapla",
@@ -1889,7 +2166,18 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO76_Victorias.xls",
+        "rdo": 76,
+        "sheet_marker": "75-2023",
+        "source": "BIR RDO No. 76 - Victorias City, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "075-2023",
+        "effectivity": "2023-12-15",
+        "name_matching": "zone",
+        "target_city": "manapla"
+      }
     },
     {
       "slug": "pontevedra",
@@ -1962,7 +2250,19 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "pontevedra"
+      }
     },
     {
       "slug": "moises-padilla",
@@ -2030,7 +2330,19 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "moises padilla"
+      }
     },
     {
       "slug": "toboso",
@@ -2092,7 +2404,18 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO76_Victorias.xls",
+        "rdo": 76,
+        "sheet_marker": "75-2023",
+        "source": "BIR RDO No. 76 - Victorias City, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "075-2023",
+        "effectivity": "2023-12-15",
+        "name_matching": "zone",
+        "target_city": "toboso"
+      }
     },
     {
       "slug": "valladolid",
@@ -2161,7 +2484,19 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "valladolid"
+      }
     },
     {
       "slug": "pulupandan",
@@ -2234,7 +2569,19 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "pulupandan"
+      }
     },
     {
       "slug": "salvador-benedicto",
@@ -2294,7 +2641,18 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO77_Bacolod_DO058-2023.xls",
+        "rdo": 77,
+        "sheet_marker": "058",
+        "target_city": "don salvador benedicto",
+        "source": "BIR RDO No. 77 - Bacolod City, Negros Occidental (Revenue Region 12); Salvador Benedicto",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "058-2023",
+        "revision": "5th",
+        "effectivity": "2023-11-01"
+      }
     },
     {
       "slug": "san-enrique",
@@ -2357,7 +2715,19 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "san enrique"
+      }
     },
     {
       "slug": "candoni",
@@ -2419,7 +2789,19 @@
       "contour_major_m": 50,
       "dem_tif_public": false,
       "hazard_serve_floods": false,
-      "shared_terrain": true
+      "shared_terrain": true,
+      "bir": {
+        "xls": "data/bir_zonal/RDO78_Binalbagan.xls",
+        "rdo": 78,
+        "sheet_marker": "077-23",
+        "source": "BIR RDO No. 78 - Binalbagan, Negros Occidental (Revenue Region 12)",
+        "source_url": "https://www.bir.gov.ph/zonal-values",
+        "department_order": "077-2023",
+        "revision": "2nd",
+        "effectivity": "2023-12-19",
+        "name_matching": "zone",
+        "target_city": "candoni"
+      }
     }
   ],
   "national_foreign_localities": [

@@ -5,8 +5,19 @@ https://www.bir.gov.ph/zonal-values; they cannot be downloaded or parsed unatten
   1. save its RDO workbook under data/bir_zonal/
   2. add a "bir" entry to the LGU in regions/negros-occidental.json
      {"xls": "data/bir_zonal/<file>.xls", "rdo": 77, "sheet_marker": "<DO number>", "target_city": "<city name in the sheet>",
-      "source": "...", "department_order": "...", "effectivity": "YYYY-MM-DD"}
+      "source": "...", "department_order": "...", "effectivity": "YYYY-MM-DD",
+      "aliases": {"<BIR spelling>": "<census name>" or ["<name>", ...]}}     (aliases optional)
   3. run:  npm run bir -- --place <slug>      (or --all)
+  4. check the printed "unmatched BIR names" / "barangays without values" and add aliases for real misses
+
+Workbooks in use (Negros Occidental, all Revenue Region 12, downloaded once from the page above):
+  RDO 76 Victorias   DO 075-2023  Cadiz, Calatrava, EB Magalona, Escalante, Manapla, Sagay, San Carlos, Toboso, Victorias
+  RDO 77 Bacolod     DO 058-2023  Bacolod, Silay, Talisay, Murcia, Salvador Benedicto
+  RDO 78 Binalbagan  DO 077-2023  the other 18 LGUs
+Name matching outside Bacolod ("name_matching": "zone"; Bacolod keeps "legacy" so its values never shift):
+zone numbers, Poblacion I / I (POBLACION) = Barangay I, a bare POBLACION = the numbered town-centre barangays,
+lists such as "AMIN, CAMANGCAMANG, ..." (also wrapped onto the next row), bracketed real names, "All Other
+Barangays" for the rest, combined town-centre zones, word order, then close spellings.
 
 For each place this reruns the main pipeline's zonal and building-values stages (land values per barangay
 and per building), offline. Without arguments it lists which LGUs have a workbook and which do not.
