@@ -8,6 +8,7 @@ import { demSlopeLayer } from './demSlopeLayer';
 import { hazardSurgeLayer } from './hazardSurgeLayer';
 import { landmarksLayer, placeLandmarks } from './landmarksLayer';
 import { mobilityLayer } from './mobilityLayer';
+import { newBuildingsLayer } from './newBuildingsLayer';
 import { poiHeatmapLayer } from './poiHeatmapLayer';
 import { roadsLayer } from './roadsLayer';
 import { terrainLayer } from './terrainLayer';
@@ -27,6 +28,7 @@ export const BUILTIN_LAYERS: TwinLayerDefinition[] = [
   buildingsLayer,
   landmarksLayer,
   mobilityLayer,
+  newBuildingsLayer,
 ];
 
 export {
@@ -43,6 +45,7 @@ export {
   mobilityLayer,
   poiHeatmapLayer,
   roadsLayer,
+  newBuildingsLayer,
   terrainLayer,
   transitLayer,
 };

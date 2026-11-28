@@ -59,6 +59,7 @@ const COLOR_MODES: Array<{ value: BuildingColorMode; label: string }> = [
   { value: 'class', label: 'Class' },
   { value: 'clay', label: 'Clay' },
   { value: 'population', label: 'People' },
+  { value: 'yearBuilt', label: 'Year built' },
 ];
 
 const CONFIDENCE_FILTERS: Array<{

@@ -107,6 +107,12 @@ def _network_raw(p: Place) -> list[Path]:
     return [REGION_OSM / "meta.json", ref / "state.json"]
 
 
+def _obt(p: Place) -> list[Path]:
+    """Open Buildings 2.5D Temporal mosaics (scripts/fetch_open_buildings_temporal.py, downloaded once)."""
+    obt = REPO_ROOT / "data" / "obt"
+    return [obt / str(y) / "presence.vrt" for y in range(2016, 2024)] + [obt / "2023" / "height.vrt"]
+
+
 def _landcover(p: Place) -> list[Path]:
     return [REPO_ROOT / p.setting("landcover_tif", "data/landcover/worldcover_2021_negros-occidental.tif")]
 
@@ -167,6 +173,10 @@ STAGES: list[Stage] = [
           _o("building_population.bin", "building_population.json"), isolated=False,
           helpers=("export_trafficsim_network.py",),
           description="Residents per building (census spread by home weight); population fields for choropleths"),
+    Stage("first-seen", "estimate_building_first_seen.py", ("fetch", "overrides", "mobility"),
+          _o("building_first_seen.bin", "building_first_seen.json", "new_building_sites.geojson"), raw_inputs=_obt,
+          isolated=False, helpers=("fetch_open_buildings_temporal.py", "enrich_osm_buildings.py"),
+          description="Year each building first appears in Open Buildings 2.5D Temporal; new sites with no footprint"),
 ]
 STAGE_BY_NAME = {s.name: s for s in STAGES}
 

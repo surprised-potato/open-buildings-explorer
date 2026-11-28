@@ -48,6 +48,7 @@ import type { MeasureMode } from './MeasureControl';
 import { PLACE_SLUG, getPlaceMeta } from '../utils/place';
 import { idAt, loadBuildingPopulation, residentsAt } from '../utils/buildingPopulation';
 
+import { firstSeenIdAt, loadBuildingFirstSeen } from '../utils/buildingFirstSeen';
 
 const ESRI_SATELLITE_STYLE: StyleSpecification = {
   version: 8,
@@ -470,6 +471,33 @@ export function TwinViewport({
   }, [buildingColorMode, theme]);
   const groundTimerRef = useRef<number | null>(null);
 
+
+  // "Year built" colour mode: first year each building shows up in Open Buildings 2.5D Temporal, as
+  // feature state 'fy' (building_first_seen.bin), in chunks like the People mode above.
+  useEffect(() => {
+    if (buildingColorMode !== 'yearBuilt') return;
+    let cancelled = false;
+    void loadBuildingFirstSeen(import.meta.env?.BASE_URL ?? '/').then((table) => {
+      if (!table || cancelled) return;
+      let i = 0;
+      const step = () => {
+        const map = mapRef.current;
+        if (cancelled || !map || !map.getSource(BUILDINGS_SOURCE_ID)) return;
+        const end = Math.min(table.n, i + 6000);
+        for (; i < end; i += 1) {
+          map.setFeatureState(
+            { source: BUILDINGS_SOURCE_ID, sourceLayer: 'buildings', id: firstSeenIdAt(table, i) },
+            { fy: table.code[i] }
+          );
+        }
+        if (i < table.n) requestAnimationFrame(step);
+      };
+      step();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [buildingColorMode, theme]);
   /**
    * Sample the terrain MapLibre actually draws at the road vertices in and around the view, so mobility
    * particles and route lines sit on the visible ground instead of on a separate elevation estimate.

@@ -48,6 +48,19 @@ export function getBuildingLegend(mode: BuildingColorMode): LegendItem[] {
         { label: '30+', color: '#ef4444', shape: 'swatch' },
         { label: 'Outside this LGU', color: '#64748b', shape: 'swatch' },
       ];
+    case 'yearBuilt':
+      return [
+        { label: 'By 2016', color: '#475569', shape: 'swatch' },
+        { label: '2017', color: '#3b82f6', shape: 'swatch' },
+        { label: '2018', color: '#06b6d4', shape: 'swatch' },
+        { label: '2019', color: '#14b8a6', shape: 'swatch' },
+        { label: '2020', color: '#22c55e', shape: 'swatch' },
+        { label: '2021', color: '#a3e635', shape: 'swatch' },
+        { label: '2022', color: '#facc15', shape: 'swatch' },
+        { label: '2023', color: '#f97316', shape: 'swatch' },
+        { label: 'No signal in 2023 imagery', color: '#1e293b', shape: 'swatch' },
+        { label: 'Outside this LGU', color: '#64748b', shape: 'swatch' },
+      ];
     case 'height':
     default:
       return [
@@ -207,6 +220,32 @@ function buildBuildingColorExpression(
       '#f97316',
       29.5,
       '#ef4444',
+    ] as unknown as ExpressionSpecification;
+  } else if (mode === 'yearBuilt') {
+    // First year seen in Open Buildings 2.5D Temporal, set as feature state 'fy' (see TwinViewport) from
+    // building_first_seen.bin: 0 no signal, 1 by 2016, 2..8 = 2017..2023; -1 = not in the table.
+    baseExpr = [
+      'match',
+      ['coalesce', ['feature-state', 'fy'], -1],
+      0,
+      '#1e293b',
+      1,
+      '#475569',
+      2,
+      '#3b82f6',
+      3,
+      '#06b6d4',
+      4,
+      '#14b8a6',
+      5,
+      '#22c55e',
+      6,
+      '#a3e635',
+      7,
+      '#facc15',
+      8,
+      '#f97316',
+      '#64748b',
     ] as unknown as ExpressionSpecification;
   } else if (mode === 'clay') {
     const clayColor = theme === 'dark' ? '#cbd5e1' : '#e2e8f0';

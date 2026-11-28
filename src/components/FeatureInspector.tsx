@@ -1,6 +1,7 @@
 import { getActiveSimulation } from '../utils/mobilitySim';
 import { loadBuildingHazard, lookupBuildingHazard, type BuildingHazard } from '../utils/buildingHazard';
 import { loadBuildingPopulation, lookupBuildingPopulation, type BuildingPopulation } from '../utils/buildingPopulation';
+import { loadBuildingFirstSeen, lookupBuildingFirstSeen, type BuildingFirstSeen } from '../utils/buildingFirstSeen';
 import { buildGersIndex, gersKey } from '../reports/tripGeneration';
 import type { MobilityBuildings } from '../utils/mobilityTypes';
 import {
@@ -318,6 +319,7 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
   const [population, setPopulation] = useState<BuildingPopulation | null>(null);
   const [tripStat, setTripStat] = useState<{ out: number; in: number; hours: number } | null>(null);
 
+  const [firstSeen, setFirstSeen] = useState<BuildingFirstSeen | null>(null);
   useEffect(() => {
     setCopiedId(false);
     setPoisExpanded(false);
@@ -359,8 +361,12 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
     let live = true;
     void loadBuildingHazard(import.meta.env?.BASE_URL ?? '/').then((t) => {
       if (live && t) setHazard(lookupBuildingHazard(t, gersId));
+    setFirstSeen(null);
     });
     void loadBuildingPopulation(import.meta.env?.BASE_URL ?? '/').then((t) => {
+    void loadBuildingFirstSeen(import.meta.env?.BASE_URL ?? '/').then((t) => {
+      if (live && t) setFirstSeen(lookupBuildingFirstSeen(t, gersId));
+    });
       if (live && t) setPopulation(lookupBuildingPopulation(t, gersId));
     });
     return () => {
@@ -1095,6 +1101,24 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
                 <div className="metric-value" style={{ fontSize: 13 }}>
                   {formatPhp(valueEst.landValue)}
                 </div>
+            {firstSeen !== null && (
+              <div
+                className="metric-box"
+                title="Google Open Buildings 2.5D Temporal (Sentinel-2, 2016-2023; CC BY 4.0). The first mid-year image in which this footprint is built up and stays so. Estimated from 10 m imagery: small houses may never show, and 'By 2016' means it was already there when the record starts."
+              >
+                <div className="metric-label">First seen (satellite)</div>
+                <div className="metric-value" style={{ fontSize: 13 }}>
+                  {firstSeen.code === 0 ? 'No signal' : firstSeen.label}
+                </div>
+                <div style={{ fontSize: 10, opacity: 0.7 }}>
+                  {firstSeen.code === 0
+                    ? 'Not detected in the 2023 image'
+                    : firstSeen.height2023 !== null
+                      ? `2023 height ≈ ${firstSeen.height2023.toFixed(1)} m`
+                      : 'Open Buildings 2.5D'}
+                </div>
+              </div>
+            )}
                 <div style={{ fontSize: 10, opacity: 0.7 }}>
                   {Math.round(valueEst.lotAreaM2).toLocaleString('en-PH')} m² lot × ₱
                   {zonal.value.toLocaleString('en-PH')}/m²

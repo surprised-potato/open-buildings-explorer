@@ -25,6 +25,7 @@ const VALID_COLOR_MODES = new Set<BuildingColorMode>([
   'class',
   'clay',
   'population',
+  'yearBuilt',
 ]);
 
 function parseFinite(value: string | null): number | undefined {

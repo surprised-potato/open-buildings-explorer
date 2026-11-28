@@ -3,7 +3,7 @@ import type maplibregl from 'maplibre-gl';
 
 export type BasemapTheme = 'dark' | 'light' | 'satellite';
 
-export type BuildingColorMode = 'height' | 'source' | 'class' | 'clay' | 'population';
+export type BuildingColorMode = 'height' | 'source' | 'class' | 'clay' | 'population' | 'yearBuilt';
 
 export type BuildingClassConfidenceFilter = 'all' | 'hide_inferred' | 'verified_only';
 
