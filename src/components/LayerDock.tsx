@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTwinStore } from '../layers/registry';
+import { Tooltip } from './Tooltip';
 import type {
   BuildingClassConfidenceFilter,
   BuildingColorMode,
@@ -53,22 +54,39 @@ const CATEGORY_ORDER: LayerCategory[] = [
   'custom',
 ];
 
-const COLOR_MODES: Array<{ value: BuildingColorMode; label: string }> = [
-  { value: 'height', label: 'Height' },
-  { value: 'source', label: 'Source' },
-  { value: 'class', label: 'Class' },
-  { value: 'clay', label: 'Clay' },
-  { value: 'population', label: 'People' },
-  { value: 'yearBuilt', label: 'Year built' },
+const COLOR_MODES: Array<{ value: BuildingColorMode; label: string; hint: string }> = [
+  { value: 'height', label: 'Height', hint: 'Colour buildings by height, from low-rise blue to high-rise red.' },
+  {
+    value: 'source',
+    label: 'Source',
+    hint: 'Where each height comes from: measured, from a floor count, or estimated from class and size.',
+  },
+  { value: 'class', label: 'Class', hint: 'Building use: residential, commercial, civic, industrial and more.' },
+  { value: 'clay', label: 'Clay', hint: 'One neutral colour, for looking at form and shadows.' },
+  {
+    value: 'population',
+    label: 'People',
+    hint: 'Estimated residents per building: census totals per barangay spread over its homes.',
+  },
+  {
+    value: 'yearBuilt',
+    label: 'Year built',
+    hint: 'First year the building shows up in satellite imagery (Open Buildings 2.5D, 2016-2023).',
+  },
 ];
 
 const CONFIDENCE_FILTERS: Array<{
   value: BuildingClassConfidenceFilter;
   label: string;
+  hint: string;
 }> = [
-  { value: 'all', label: 'All' },
-  { value: 'hide_inferred', label: 'No Inferred' },
-  { value: 'verified_only', label: 'Verified' },
+  { value: 'all', label: 'All', hint: 'Colour every building by its class, including classes that were only inferred.' },
+  {
+    value: 'hide_inferred',
+    label: 'No Inferred',
+    hint: 'Grey out buildings whose class was only inferred, not backed by map data.',
+  },
+  { value: 'verified_only', label: 'Verified', hint: 'Grey out everything except classes confirmed by map tags or verified places.' },
 ];
 
 function formatSunHour(hour: number): string {
@@ -203,23 +221,24 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
             <h3 className="section-label">Building Color Mode</h3>
             <div
               className="segmented-control"
-              style={{ width: '100%' }}
+              style={{ width: '100%', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 2 }}
               role="group"
               aria-label="Building color mode"
             >
               {COLOR_MODES.map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  className={`segmented-btn ${
-                    buildingColorMode === item.value ? 'active' : ''
-                  }`}
-                  style={{ flex: 1 }}
-                  onClick={() => setBuildingColorMode(item.value)}
-                  aria-pressed={buildingColorMode === item.value}
-                >
-                  {item.label}
-                </button>
+                <Tooltip key={item.value} content={item.hint} style={{ display: 'flex' }}>
+                  <button
+                    type="button"
+                    className={`segmented-btn ${
+                      buildingColorMode === item.value ? 'active' : ''
+                    }`}
+                    style={{ flex: 1, whiteSpace: 'nowrap' }}
+                    onClick={() => setBuildingColorMode(item.value)}
+                    aria-pressed={buildingColorMode === item.value}
+                  >
+                    {item.label}
+                  </button>
+                </Tooltip>
               ))}
             </div>
 
@@ -237,18 +256,19 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
                   aria-label="Building class confidence filter"
                 >
                   {CONFIDENCE_FILTERS.map((item) => (
-                    <button
-                      key={item.value}
-                      type="button"
-                      className={`segmented-btn ${
-                        buildingConfidenceFilter === item.value ? 'active' : ''
-                      }`}
-                      style={{ flex: 1, fontSize: 11 }}
-                      onClick={() => setBuildingConfidenceFilter(item.value)}
-                      aria-pressed={buildingConfidenceFilter === item.value}
-                    >
-                      {item.label}
-                    </button>
+                    <Tooltip key={item.value} content={item.hint} style={{ flex: 1, display: 'flex' }}>
+                      <button
+                        type="button"
+                        className={`segmented-btn ${
+                          buildingConfidenceFilter === item.value ? 'active' : ''
+                        }`}
+                        style={{ flex: 1, fontSize: 11 }}
+                        onClick={() => setBuildingConfidenceFilter(item.value)}
+                        aria-pressed={buildingConfidenceFilter === item.value}
+                      >
+                        {item.label}
+                      </button>
+                    </Tooltip>
                   ))}
                 </div>
               </div>
@@ -318,7 +338,9 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
               }}
             >
               <div className="control-row">
-                <span>Satellite Imagery</span>
+                <Tooltip content="Optional Google Map Tiles API key (100k free tiles a month). Stored only in this browser. Without it the satellite basemap uses Esri imagery up to zoom 18.">
+                  <span style={{ cursor: 'help' }}>Satellite Imagery</span>
+                </Tooltip>
                 <span className="pill">
                   {googleMapsApiKey.trim()
                     ? 'Google 2D Tiles'
@@ -357,9 +379,6 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
                   </button>
                 )}
               </div>
-              <span style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.3 }}>
-                Optional Google Map Tiles API key (100k free tiles/mo; stored locally).
-              </span>
             </div>
           </section>
 
@@ -379,10 +398,21 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
                 return (
                   <div key={layer.id} className="layer-card">
                     <div className="layer-row">
-                      <div style={{ minWidth: 0 }}>
-                        <div className="layer-title">{layer.name}</div>
-                        <div className="layer-desc">{layer.description}</div>
-                      </div>
+                      <Tooltip
+                        content={
+                          layer.description ? (
+                            <>
+                              <strong>{layer.name}</strong>
+                              {layer.description}
+                            </>
+                          ) : null
+                        }
+                        style={{ flex: 1 }}
+                      >
+                        <div className="layer-title" style={{ cursor: layer.description ? 'help' : undefined }}>
+                          {layer.name}
+                        </div>
+                      </Tooltip>
                       <input
                         type="checkbox"
                         switch=""

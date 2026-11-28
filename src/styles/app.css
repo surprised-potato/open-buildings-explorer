@@ -725,11 +725,6 @@ input[type='range']:hover::-moz-range-thumb {
   color: var(--text-primary);
 }
 
-.layer-desc {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
 .layer-style-editor {
   padding-top: 8px;
   margin-top: 2px;
@@ -1823,4 +1818,39 @@ dialog.hud-modal::backdrop {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* Floating tooltip (src/components/Tooltip.tsx): replaces the descriptions that used to sit under
+   layer names and filter buttons. */
+.floating-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 260px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-glass-strong);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(10px);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
+  pointer-events: none;
+  animation: floating-tooltip-in 120ms ease-out;
+}
+
+.floating-tooltip strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+@keyframes floating-tooltip-in {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-tooltip { animation: none; }
 }
