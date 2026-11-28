@@ -17,10 +17,12 @@ import {
   type MobilityColorMode,
   type MobilityModeId,
   type MobilitySimStats,
+  type SignalControlMode,
 } from '../utils/mobilityTypes';
 import type { CatchmentGridData } from '../utils/siteSelection';
 import { decodeUrlState, type UrlViewState } from '../utils/urlState';
 import { BUILTIN_LAYERS } from './builtins';
+import { DEFAULT_POWER_GRID_FILTERS } from './builtins/powerGridLayer';
 import {
   createGeoJsonLayerDef,
   createRemotePmtilesLayerDef,
@@ -38,6 +40,8 @@ import type {
   CustomVectorStyle,
   DemManifest,
   LayerStateEntry,
+  PowerGridFilterKey,
+  PowerGridFilters,
   SearchablePlaceItem,
   SelectedFeature,
   TwinLayerDefinition,
@@ -60,6 +64,7 @@ interface PersistedPrefs {
   buildingColorMode?: BuildingColorMode;
   populationSource?: PopulationSource;
   buildingConfidenceFilter?: BuildingClassConfidenceFilter;
+  powerGridFilters?: Partial<PowerGridFilters>;
   terrainEnabled?: boolean;
   terrainExaggeration?: number;
   sunHour?: number;
@@ -79,6 +84,9 @@ export interface TwinStoreContextValue {
   setPopulationSource: (source: PopulationSource) => void;
   buildingConfidenceFilter: BuildingClassConfidenceFilter;
   setBuildingConfidenceFilter: (filter: BuildingClassConfidenceFilter) => void;
+  powerGridFilters: PowerGridFilters;
+  setPowerGridFilter: (key: PowerGridFilterKey, enabled: boolean) => void;
+  setAllPowerGridFilters: (enabled: boolean) => void;
   terrainEnabled: boolean;
   setTerrainEnabled: (enabled: boolean) => void;
   terrainExaggeration: number;
@@ -134,6 +142,12 @@ export interface TwinStoreContextValue {
   setMobilityColorMode: (mode: MobilityColorMode) => void;
   mobilityShowCongestedRoads: boolean;
   setMobilityShowCongestedRoads: (show: boolean) => void;
+  mobilitySignalsEnabled: boolean;
+  setMobilitySignalsEnabled: (enabled: boolean) => void;
+  mobilitySignalControlMode: SignalControlMode;
+  setMobilitySignalControlMode: (mode: SignalControlMode) => void;
+  mobilityShowSignals: boolean;
+  setMobilityShowSignals: (show: boolean) => void;
   mobilityStats: MobilitySimStats;
   setMobilityStats: (stats: MobilitySimStats) => void;
   selectedAgentRoute: [number, number, number][] | null;
@@ -328,6 +342,12 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     useState<BuildingClassConfidenceFilter>(
       () => persisted.buildingConfidenceFilter ?? 'all'
     );
+  const [powerGridFilters, setPowerGridFilters] = useState<PowerGridFilters>(
+    () => ({
+      ...DEFAULT_POWER_GRID_FILTERS,
+      ...(persisted.powerGridFilters ?? {}),
+    })
+  );
   const [terrainEnabled, setTerrainEnabledState] = useState<boolean>(
     () => initialUrlState.terrainEnabled ?? persisted.terrainEnabled ?? true
   );
@@ -404,6 +424,12 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
   const [mobilityColorMode, setMobilityColorMode] =
     useState<MobilityColorMode>('mode');
   const [mobilityShowCongestedRoads, setMobilityShowCongestedRoads] =
+    useState<boolean>(true);
+  const [mobilitySignalsEnabled, setMobilitySignalsEnabled] =
+    useState<boolean>(true);
+  const [mobilitySignalControlMode, setMobilitySignalControlMode] =
+    useState<SignalControlMode>('adaptive');
+  const [mobilityShowSignals, setMobilityShowSignals] =
     useState<boolean>(true);
   const [mobilityStats, setMobilityStats] = useState<MobilitySimStats>(() =>
     createEmptyMobilityStats()
@@ -611,6 +637,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       buildingColorMode,
       populationSource,
       buildingConfidenceFilter,
+      powerGridFilters,
       terrainEnabled,
       terrainExaggeration,
       sunHour,
@@ -623,6 +650,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     buildingColorMode,
     populationSource,
     buildingConfidenceFilter,
+    powerGridFilters,
     terrainEnabled,
     terrainExaggeration,
     sunHour,
@@ -820,6 +848,25 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
+  const setPowerGridFilter = useCallback(
+    (key: PowerGridFilterKey, enabled: boolean) => {
+      setPowerGridFilters((prev) => ({ ...prev, [key]: enabled }));
+    },
+    []
+  );
+
+  const setAllPowerGridFilters = useCallback((enabled: boolean) => {
+    setPowerGridFilters({
+      ehv230: enabled,
+      hv138: enabled,
+      sub69: enabled,
+      dist: enabled,
+      towers: enabled,
+      substations: enabled,
+      plants: enabled,
+    });
+  }, []);
+
   const value = useMemo<TwinStoreContextValue>(
     () => ({
       layers,
@@ -832,6 +879,9 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       setPopulationSource,
       buildingConfidenceFilter,
       setBuildingConfidenceFilter,
+      powerGridFilters,
+      setPowerGridFilter,
+      setAllPowerGridFilters,
       terrainEnabled,
       setTerrainEnabled,
       terrainExaggeration,
@@ -887,6 +937,12 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       setMobilityColorMode,
       mobilityShowCongestedRoads,
       setMobilityShowCongestedRoads,
+      mobilitySignalsEnabled,
+      setMobilitySignalsEnabled,
+      mobilitySignalControlMode,
+      setMobilitySignalControlMode,
+      mobilityShowSignals,
+      setMobilityShowSignals,
       mobilityStats,
       setMobilityStats,
       selectedAgentRoute,
@@ -907,6 +963,9 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       buildingColorMode,
       populationSource,
       buildingConfidenceFilter,
+      powerGridFilters,
+      setPowerGridFilter,
+      setAllPowerGridFilters,
       terrainEnabled,
       setTerrainEnabled,
       terrainExaggeration,
@@ -945,6 +1004,9 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       mobilityAttrBlend,
       mobilityColorMode,
       mobilityShowCongestedRoads,
+      mobilitySignalsEnabled,
+      mobilitySignalControlMode,
+      mobilityShowSignals,
       mobilityStats,
       selectedAgentRoute,
       followAgent,

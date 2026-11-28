@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTwinStore } from '../layers/registry';
+import { POWER_GRID_FILTER_OPTIONS } from '../layers/builtins/powerGridLayer';
 import { Tooltip } from './Tooltip';
 import type {
   BuildingClassConfidenceFilter,
@@ -173,6 +174,9 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
     setPopulationSource,
     buildingConfidenceFilter,
     setBuildingConfidenceFilter,
+    powerGridFilters,
+    setPowerGridFilter,
+    setAllPowerGridFilters,
     terrainEnabled,
     setTerrainEnabled,
     terrainExaggeration,
@@ -487,6 +491,97 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
                           ariaLabel={`${layer.name} opacity`}
                           onChange={(val) => setOpacity(layer.id, val)}
                         />
+
+                        {layer.id === 'power-grid' && (
+                          <div
+                            style={{
+                              marginTop: 6,
+                              paddingTop: 6,
+                              borderTop: '1px dashed var(--border-subtle)',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 5,
+                            }}
+                          >
+                            <div className="control-row">
+                              <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                                Filter Features
+                              </span>
+                              <span style={{ display: 'inline-flex', gap: 6, fontSize: 10.5 }}>
+                                <button
+                                  type="button"
+                                  className="btn-ghost"
+                                  style={{ padding: '0 4px', fontSize: 10.5, borderRadius: 4 }}
+                                  onClick={() => setAllPowerGridFilters(true)}
+                                >
+                                  All
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-ghost"
+                                  style={{ padding: '0 4px', fontSize: 10.5, borderRadius: 4 }}
+                                  onClick={() => setAllPowerGridFilters(false)}
+                                >
+                                  None
+                                </button>
+                              </span>
+                            </div>
+                            <div
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: '1fr 1fr',
+                                gap: '4px 8px',
+                              }}
+                              role="group"
+                              aria-label="Power grid feature filters"
+                            >
+                              {POWER_GRID_FILTER_OPTIONS.map((opt) => (
+                                <label
+                                  key={opt.key}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                    fontSize: 11,
+                                    color: 'var(--text-primary)',
+                                    cursor: 'pointer',
+                                    userSelect: 'none',
+                                    minWidth: 0,
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={powerGridFilters[opt.key]}
+                                    onChange={(e) =>
+                                      setPowerGridFilter(opt.key, e.target.checked)
+                                    }
+                                    style={{ accentColor: opt.color, margin: 0, cursor: 'pointer' }}
+                                  />
+                                  <span
+                                    style={{
+                                      width: 7,
+                                      height: 7,
+                                      borderRadius: '50%',
+                                      backgroundColor: opt.color,
+                                      flexShrink: 0,
+                                    }}
+                                    aria-hidden="true"
+                                  />
+                                  <span
+                                    style={{
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                    title={opt.label}
+                                  >
+                                    {opt.label}
+                                  </span>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </>
                     )}
 

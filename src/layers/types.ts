@@ -17,6 +17,17 @@ export type PopulationSource = 'psa' | 'worldpop';
 
 export type BuildingClassConfidenceFilter = 'all' | 'hide_inferred' | 'verified_only';
 
+export type PowerGridFilterKey =
+  | 'ehv230'
+  | 'hv138'
+  | 'sub69'
+  | 'dist'
+  | 'towers'
+  | 'substations'
+  | 'plants';
+
+export type PowerGridFilters = Record<PowerGridFilterKey, boolean>;
+
 export type BarangayChoroplethMetric =
   | 'off'
   | 'building_density_per_km2'
@@ -324,6 +335,7 @@ export interface MapLibreLayerContext {
   buildingColorMode: BuildingColorMode;
   populationSource?: PopulationSource;
   buildingConfidenceFilter?: BuildingClassConfidenceFilter;
+  powerGridFilters?: PowerGridFilters;
   terrainEnabled: boolean;
   terrainExaggeration: number;
   demManifest?: DemManifest | null;

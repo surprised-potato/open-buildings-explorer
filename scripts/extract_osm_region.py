@@ -56,9 +56,20 @@ COMPOUND_LANDUSE = re.compile(r"^(commercial|retail|industrial|residential|insti
 # fetch_osm_transport.fetch_all
 TRANSIT_ROUTE = re.compile(r"^(bus|share_taxi|minibus)$")
 AUDIT_ROAD_CLASSES = re.compile(r"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential)$")
+POWER_NODE_KINDS = {"tower", "substation", "portal", "switch", "transformer", "generator"}
+POWER_WAY_KINDS = {"line", "minor_line", "cable", "substation", "plant", "construction"}
+POWER_AREA_KINDS = {"substation", "plant"}
 
-FILTER_KEYS = ("highway", "building", "boundary", "landuse", "man_made", "route", "public_transport", "place", *OSM_POI_KEYS)
+FILTER_KEYS = ("highway", "building", "boundary", "landuse", "man_made", "route", "public_transport", "place", "power", *OSM_POI_KEYS)
 PLACE_KINDS = {"city", "town", "village", "hamlet", "suburb", "quarter", "neighbourhood", "isolated_dwelling", "locality"}
+
+
+def is_power_node(tags: dict[str, str]) -> bool:
+    return tags.get("power") in POWER_NODE_KINDS
+
+
+def is_power_way(tags: dict[str, str]) -> bool:
+    return tags.get("power") in POWER_WAY_KINDS
 
 
 def newest_pbf(folder: Path = GEOFABRIK_DIR) -> Path:
@@ -120,7 +131,7 @@ def extract(pbf: Path, bbox: tuple[float, float, float, float]) -> dict[str, Any
 
     out: dict[str, list] = {k: [] for k in ("roads", "econ_pois", "econ_buildings", "osm_pois", "compounds",
                                             "signals", "crossings", "stops", "routes", "audit_roads", "boundaries",
-                                            "places")}
+                                            "places", "power_nodes", "power_ways", "power_areas")}
     highway_geom: dict[int, list[dict[str, float]]] = {}  # route members (ways come before relations in a PBF)
     seen_econ: set[tuple[str, int]] = set()
     t0 = time.time()
@@ -147,6 +158,8 @@ def extract(pbf: Path, bbox: tuple[float, float, float, float]) -> dict[str, Any
                 out["stops"].append(node)
             if tags.get("place") in PLACE_KINDS and tags.get("name"):
                 out["places"].append(node)
+            if is_power_node(tags):
+                out["power_nodes"].append(node)
         elif obj.is_way():
             wg = way_geometry(obj)
             if wg is None:
@@ -170,6 +183,8 @@ def extract(pbf: Path, bbox: tuple[float, float, float, float]) -> dict[str, Any
                 out["osm_pois"].append({"type": "way", "id": obj.id, "center": center, "tags": tags})
             if is_compound(tags):
                 out["compounds"].append({"type": "way", "id": obj.id, "geometry": geom, "tags": tags})
+            if is_power_way(tags):
+                out["power_ways"].append({"type": "way", "id": obj.id, "geometry": geom, "tags": tags})
         elif obj.is_relation():
             if TRANSIT_ROUTE.match(tags.get("route", "")):
                 members = []
@@ -211,8 +226,104 @@ def extract(pbf: Path, bbox: tuple[float, float, float, float]) -> dict[str, Any
                         members.append({"type": "way", "role": "inner",
                                         "geometry": [{"lat": round(n.lat, 7), "lon": round(n.lon, 7)} for n in inner]})
                 out["compounds"].append({"type": "relation", "id": rel_id, "members": members, "tags": tags})
+            if tags.get("power") in POWER_AREA_KINDS:
+                out["power_areas"].append({"type": "Feature", "geometry": mapping(g),
+                                           "properties": {"osm_relation": rel_id, "tags": tags}})
     out["seconds"] = round(time.time() - t0, 1)  # type: ignore[assignment]
     return out
+
+
+def extract_power_only(pbf: Path, bbox: tuple[float, float, float, float]) -> dict[str, Any]:
+    """Fast two-pass power-only extractor (~10s) using C++ KeyFilter('power') + IdFilter."""
+    import osmium
+    from shapely.geometry import LineString, mapping
+    from shapely.ops import polygonize, unary_union
+
+    t0 = time.time()
+    power_nodes: list[dict[str, Any]] = []
+    raw_ways: list[tuple[int, dict[str, str], list[int]]] = []
+    raw_rels: list[tuple[int, dict[str, str], list[int]]] = []
+    needed_nids: set[int] = set()
+    needed_rel_wids: set[int] = set()
+
+    for obj in osmium.FileProcessor(str(pbf)).with_filter(osmium.filter.KeyFilter("power")):
+        tags = dict(obj.tags)
+        if obj.is_node():
+            if is_power_node(tags) and obj.location.valid():
+                lat, lon = obj.location.lat, obj.location.lon
+                if in_bbox(lat, lon, bbox):
+                    power_nodes.append(
+                        {"type": "node", "id": obj.id, "lat": round(lat, 7), "lon": round(lon, 7), "tags": tags}
+                    )
+        elif obj.is_way():
+            if is_power_way(tags):
+                nids = [nd.ref for nd in obj.nodes]
+                if len(nids) >= 2:
+                    raw_ways.append((obj.id, tags, nids))
+                    needed_nids.update(nids)
+        elif obj.is_relation():
+            if tags.get("power") in POWER_AREA_KINDS and tags.get("type") == "multipolygon":
+                wids = [m.ref for m in obj.members if m.type == "w" and m.role in ("", "outer")]
+                if wids:
+                    raw_rels.append((obj.id, tags, wids))
+                    needed_rel_wids.update(wids)
+
+    rel_way_nodes: dict[int, list[int]] = {}
+    if needed_rel_wids:
+        for obj in osmium.FileProcessor(str(pbf), osmium.osm.WAY).with_filter(osmium.filter.IdFilter(needed_rel_wids)):
+            nids = [nd.ref for nd in obj.nodes]
+            if len(nids) >= 2:
+                rel_way_nodes[obj.id] = nids
+                needed_nids.update(nids)
+
+    coords: dict[int, tuple[float, float]] = {}
+    if needed_nids:
+        for obj in osmium.FileProcessor(str(pbf), osmium.osm.NODE).with_filter(osmium.filter.IdFilter(needed_nids)):
+            if obj.location.valid():
+                coords[obj.id] = (round(obj.location.lon, 7), round(obj.location.lat, 7))
+
+    power_ways: list[dict[str, Any]] = []
+    for wid, tags, nids in raw_ways:
+        pts = [coords[nid] for nid in nids if nid in coords]
+        if len(pts) < 2:
+            continue
+        if not any(in_bbox(lat, lon, bbox) for lon, lat in pts):
+            continue
+        geom = [{"lat": lat, "lon": lon} for lon, lat in pts]
+        power_ways.append({"type": "way", "id": wid, "geometry": geom, "tags": tags})
+
+    power_areas: list[dict[str, Any]] = []
+    for rel_id, tags, wids in raw_rels:
+        lines = []
+        for wid in wids:
+            nids = rel_way_nodes.get(wid, [])
+            pts = [coords[nid] for nid in nids if nid in coords]
+            if len(pts) >= 2:
+                lines.append(LineString(pts))
+        if not lines:
+            continue
+        rings = list(polygonize(lines))
+        if not rings:
+            continue
+        poly = unary_union(rings)
+        if poly.is_empty:
+            continue
+        c = poly.representative_point()
+        if not in_bbox(c.y, c.x, bbox):
+            continue
+        power_areas.append(
+            {"type": "Feature", "geometry": mapping(poly), "properties": {"osm_relation": rel_id, "tags": tags}}
+        )
+
+    header = osmium.io.Reader(str(pbf), osmium.osm.osm_entity_bits.NOTHING).header()
+    stamp = header.get("osmosis_replication_timestamp", "")
+    return {
+        "osm_timestamp": stamp,
+        "nodes": power_nodes,
+        "ways": power_ways,
+        "areas": power_areas,
+        "seconds": round(time.time() - t0, 1),
+    }
 
 
 def write_outputs(res: dict[str, Any], out_dir: Path, pbf: Path, bbox) -> dict[str, Any]:
@@ -234,6 +345,8 @@ def write_outputs(res: dict[str, Any], out_dir: Path, pbf: Path, bbox) -> dict[s
                             "stops": res["stops"], "routes": res["routes"], "roads": res["audit_roads"]})
     dump("boundaries.geojson", {"type": "FeatureCollection", "features": res["boundaries"]})
     dump("places.json", {"elements": res["places"]})
+    dump("power.json", {"osm_timestamp": stamp, "nodes": res["power_nodes"], "ways": res["power_ways"],
+                        "areas": res["power_areas"]})
     meta = {
         "source": f"Geofabrik extract {pbf.name} (OpenStreetMap contributors, ODbL)",
         "pbf": pbf.name,
@@ -251,13 +364,37 @@ def main() -> int:
     ap.add_argument("--region", default="negros-occidental")
     ap.add_argument("--pbf", type=Path, default=None)
     ap.add_argument("--place", default=None, help="ignored; accepted so the pipeline can pass it")
+    ap.add_argument("--only-power", action="store_true", help="fast two-pass extraction writing only power.json")
     args = ap.parse_args()
     reg = load_region(args.region)
     bbox = tuple(reg["bbox"])
     pbf = args.pbf or newest_pbf()
+    out_dir = REPO_ROOT / "data" / "osm" / args.region
     print(f"Reading {pbf.name} for {args.region} {bbox} ...")
+    if args.only_power:
+        power = extract_power_only(pbf, bbox)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_path = out_dir / "power.json"
+        out_path.write_text(
+            json.dumps(
+                {
+                    "osm_timestamp": power["osm_timestamp"],
+                    "nodes": power["nodes"],
+                    "ways": power["ways"],
+                    "areas": power["areas"],
+                },
+                separators=(",", ":"),
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        print(
+            f"power.json: nodes={len(power['nodes'])}, ways={len(power['ways'])}, "
+            f"areas={len(power['areas'])} in {power['seconds']}s"
+        )
+        return 0
     res = extract(pbf, bbox)
-    meta = write_outputs(res, REPO_ROOT / "data" / "osm" / args.region, pbf, bbox)
+    meta = write_outputs(res, out_dir, pbf, bbox)
     print(f"{meta['counts']} in {meta['seconds']}s (OSM as of {meta['osm_timestamp'] or 'unknown'})")
     return 0
 

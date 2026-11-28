@@ -357,20 +357,53 @@ export async function loadMobilityDataset(
 
   const dataset = parseMobilityDataset(buffer, meta);
 
-  // Building-level origins/destinations are optional: fall back to access nodes if absent.
-  try {
-    const [bBinRes, bJsonRes] = await Promise.all([
-      fetch(`${normalizedBase}${placeFile('mobility_buildings.bin')}`, { signal }),
-      fetch(`${normalizedBase}${placeFile('mobility_buildings.json')}`, { signal }),
-    ]);
-    if (bBinRes.ok && bJsonRes.ok) {
-      const [bBuf, bJson] = await Promise.all([bBinRes.arrayBuffer(), bJsonRes.json()]);
-      dataset.buildings = parseMobilityBuildings(bBuf, bJson, dataset.nZones, dataset.nNodes);
-    }
-  } catch (err) {
-    if ((err as { name?: string })?.name === 'AbortError') throw err;
-    console.warn('Mobility buildings unavailable; using zone access nodes', err);
-  }
+  // Building-level origins/destinations and OSM traffic signals are optional: fail-soft if absent.
+  await Promise.all([
+    (async () => {
+      try {
+        const [bBinRes, bJsonRes] = await Promise.all([
+          fetch(`${normalizedBase}${placeFile('mobility_buildings.bin')}`, { signal }),
+          fetch(`${normalizedBase}${placeFile('mobility_buildings.json')}`, { signal }),
+        ]);
+        if (bBinRes.ok && bJsonRes.ok) {
+          const [bBuf, bJson] = await Promise.all([bBinRes.arrayBuffer(), bJsonRes.json()]);
+          dataset.buildings = parseMobilityBuildings(bBuf, bJson, dataset.nZones, dataset.nNodes);
+        }
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') throw err;
+        console.warn('Mobility buildings unavailable; using zone access nodes', err);
+      }
+    })(),
+    (async () => {
+      try {
+        const tRes = await fetch(`${normalizedBase}${placeFile('transport_osm.json')}`, { signal });
+        if (tRes.ok) {
+          const tJson = (await tRes.json()) as { signals?: unknown };
+          if (Array.isArray(tJson.signals)) {
+            const valid: Array<[number, number]> = [];
+            for (const pt of tJson.signals) {
+              if (
+                Array.isArray(pt) &&
+                pt.length >= 2 &&
+                typeof pt[0] === 'number' &&
+                typeof pt[1] === 'number' &&
+                Number.isFinite(pt[0]) &&
+                Number.isFinite(pt[1])
+              ) {
+                valid.push([pt[0], pt[1]]);
+              }
+            }
+            if (valid.length > 0) {
+              dataset.osmSignals = valid;
+            }
+          }
+        }
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') throw err;
+        console.warn('OSM traffic signals unavailable; using graph-inferred junctions', err);
+      }
+    })(),
+  ]);
 
   return dataset;
 }

@@ -344,5 +344,28 @@ describe('customVectorLoader & TwinStore registry', () => {
       ).toBe(false);
       expect(result.current.selectedFeature).toBeNull();
     });
+
+    it('registers power-grid under infrastructure and updates powerGridFilters', () => {
+      const wrapper = ({ children }: { children: ReactNode }) =>
+        createElement(TwinStoreProvider, null, children);
+      const { result } = renderHook(() => useTwinStore(), { wrapper });
+
+      const powerLayer = result.current.layers.find((l) => l.id === 'power-grid');
+      expect(powerLayer).toBeDefined();
+      expect(powerLayer?.category).toBe('infrastructure');
+      expect(result.current.powerGridFilters.ehv230).toBe(true);
+      expect(result.current.powerGridFilters.towers).toBe(true);
+
+      act(() => {
+        result.current.setPowerGridFilter('towers', false);
+      });
+      expect(result.current.powerGridFilters.towers).toBe(false);
+      expect(result.current.powerGridFilters.hv138).toBe(true);
+
+      act(() => {
+        result.current.setAllPowerGridFilters(false);
+      });
+      expect(Object.values(result.current.powerGridFilters).every((v) => !v)).toBe(true);
+    });
   });
 });

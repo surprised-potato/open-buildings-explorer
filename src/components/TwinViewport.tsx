@@ -1,4 +1,6 @@
 import {
+  IconLayer,
+  LineLayer,
   PathLayer,
   PolygonLayer,
   ScatterplotLayer,
@@ -10,6 +12,7 @@ import { Protocol } from 'pmtiles';
 import { Mountain } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { BOUNDARIES_FILL_ID } from '../layers/builtins/boundariesLayer';
+import { POWER_GRID_SOURCE_ID } from '../layers/builtins/powerGridLayer';
 import { TERRAIN_SOURCE_ID } from '../layers/builtins/terrainLayer';
 import {
   BUILDINGS_LABELS_LAYER_ID,
@@ -38,6 +41,13 @@ import {
 import { loadMobilityDataset } from '../utils/mobilityLoader';
 import { MobilitySimulation, setActiveSimulation } from '../utils/mobilitySim';
 import type {
+  SignalApproachHighlightItem,
+  SignalCountdownArcRenderItem,
+  SignalHeadRenderItem,
+  SignalJunctionRenderItem,
+  SignalStopBarRenderItem,
+} from '../utils/junctionSignals';
+import type {
   CongestedEdgeSegment,
   MobilityDataset,
   MobilitySimParams,
@@ -48,8 +58,46 @@ import type { MeasureMode } from './MeasureControl';
 import { PLACE_SLUG, getPlaceMeta } from '../utils/place';
 import { idAt, loadBuildingPopulation, residentsAt } from '../utils/buildingPopulation';
 import { electrificationIdAt, loadBuildingElectrification } from '../utils/buildingElectrification';
-
 import { firstSeenIdAt, loadBuildingFirstSeen } from '../utils/buildingFirstSeen';
+
+
+const TRAFFIC_LIGHT_SPRITE_SVG = (() => {
+  const lamp = (cx: number, cy: number, color: string, lit: boolean, glowId: string) =>
+    lit
+      ? `<circle cx="${cx}" cy="${cy}" r="11" fill="url(#${glowId})" opacity="0.85"/><circle cx="${cx}" cy="${cy}" r="6.8" fill="${color}" stroke="#ffffff" stroke-opacity="0.65" stroke-width="1"/>`
+      : `<circle cx="${cx}" cy="${cy}" r="6.2" fill="${color}" opacity="0.22"/>`;
+
+  const housing = (xOff: number, active: 'red' | 'amber' | 'green' | 'off') => {
+    const cx = xOff + 32;
+    return [
+      `<rect x="${cx - 2.2}" y="74" width="4.4" height="18" rx="1.5" fill="#475569" stroke="#0f172a" stroke-width="1"/>`,
+      `<rect x="${cx - 13}" y="8" width="26" height="68" rx="7" fill="#0f172a" stroke="#64748b" stroke-width="2"/>`,
+      lamp(cx, 23, '#ef4444', active === 'red', 'glowR'),
+      lamp(cx, 42, '#f59e0b', active === 'amber', 'glowA'),
+      lamp(cx, 61, '#10b981', active === 'green', 'glowG'),
+    ].join('');
+  };
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="96" viewBox="0 0 256 96">
+    <defs>
+      <radialGradient id="glowR"><stop offset="0%" stop-color="#ff6b6b" stop-opacity="1"/><stop offset="100%" stop-color="#ef4444" stop-opacity="0"/></radialGradient>
+      <radialGradient id="glowA"><stop offset="0%" stop-color="#fde047" stop-opacity="1"/><stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/></radialGradient>
+      <radialGradient id="glowG"><stop offset="0%" stop-color="#6ee7b7" stop-opacity="1"/><stop offset="100%" stop-color="#10b981" stop-opacity="0"/></radialGradient>
+    </defs>
+    ${housing(0, 'red')}
+    ${housing(64, 'amber')}
+    ${housing(128, 'green')}
+    ${housing(192, 'off')}
+  </svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+})();
+
+const TRAFFIC_LIGHT_ICON_MAPPING = {
+  red: { x: 0, y: 0, width: 64, height: 96, anchorY: 92 },
+  amber: { x: 64, y: 0, width: 64, height: 96, anchorY: 92 },
+  green: { x: 128, y: 0, width: 64, height: 96, anchorY: 92 },
+  off: { x: 192, y: 0, width: 64, height: 96, anchorY: 92 },
+};
 
 const ESRI_SATELLITE_STYLE: StyleSpecification = {
   version: 8,
@@ -386,6 +434,7 @@ export function TwinViewport({
     buildingColorMode,
     populationSource,
     buildingConfidenceFilter,
+    powerGridFilters,
     barangayChoropleth,
     selectedBarangayName,
     setSelectedBarangayName,
@@ -415,6 +464,9 @@ export function TwinViewport({
     mobilityAttrBlend,
     mobilityColorMode,
     mobilityShowCongestedRoads,
+    mobilitySignalsEnabled,
+    mobilitySignalControlMode,
+    mobilityShowSignals,
     setMobilityStats,
     selectedAgentRoute,
     setSelectedAgentRoute,
@@ -476,8 +528,6 @@ export function TwinViewport({
       cancelled = true;
     };
   }, [buildingColorMode, populationSource, theme]);
-  const groundTimerRef = useRef<number | null>(null);
-
 
   // "Year built" colour mode: first year each building shows up in Open Buildings 2.5D Temporal, as
   // feature state 'fy' (building_first_seen.bin), in chunks like the People mode above.
@@ -542,6 +592,8 @@ export function TwinViewport({
       cancelled = true;
     };
   }, [buildingColorMode, theme]);
+  const groundTimerRef = useRef<number | null>(null);
+
   /**
    * Sample the terrain MapLibre actually draws at the road vertices in and around the view, so mobility
    * particles and route lines sit on the visible ground instead of on a separate elevation estimate.
@@ -599,6 +651,7 @@ export function TwinViewport({
     buildingColorMode,
     populationSource,
     buildingConfidenceFilter,
+    powerGridFilters,
     barangayChoropleth,
     selectedBarangayName,
     setSelectedBarangayName,
@@ -629,6 +682,9 @@ export function TwinViewport({
     mobilityAttrBlend,
     mobilityColorMode,
     mobilityShowCongestedRoads,
+    mobilitySignalsEnabled,
+    mobilitySignalControlMode,
+    mobilityShowSignals,
     selectedAgentRoute,
     followAgent,
   });
@@ -639,6 +695,7 @@ export function TwinViewport({
     buildingColorMode,
     populationSource,
     buildingConfidenceFilter,
+    powerGridFilters,
     barangayChoropleth,
     selectedBarangayName,
     setSelectedBarangayName,
@@ -669,6 +726,9 @@ export function TwinViewport({
     mobilityAttrBlend,
     mobilityColorMode,
     mobilityShowCongestedRoads,
+    mobilitySignalsEnabled,
+    mobilitySignalControlMode,
+    mobilityShowSignals,
     selectedAgentRoute,
     followAgent,
   };
@@ -899,23 +959,54 @@ export function TwinViewport({
     const sim = mobilitySimRef.current;
 
     if (mobilityVisible && sim) {
+      const zoom = mapRef.current?.getZoom() ?? 13.5;
+      const isStreetZoom = zoom >= 14.3;
+
       if (
         snap.mobilityShowCongestedRoads &&
         snap.mobilityCongestionEnabled &&
         mobilityCongestedRoadsRef.current.length > 0
       ) {
+        const jammed = mobilityCongestedRoadsRef.current.filter((d) => d.vc >= 0.85);
+        if (jammed.length > 0) {
+          mobilityLayers.push(
+            new PathLayer<CongestedEdgeSegment>({
+              id: 'mobility-congested-glow',
+              data: jammed,
+              getPath: (d) => d.path,
+              getColor: (d): [number, number, number, number] =>
+                d.vc >= 1.25
+                  ? [217, 70, 239, 70]
+                  : d.vc >= 1.05
+                    ? [239, 68, 68, 68]
+                    : [249, 115, 22, 55],
+              getWidth: (d) =>
+                (3.5 + Math.min(7, Math.sqrt(Math.max(1, d.pcu)) * 0.55)) * 2.1,
+              widthUnits: 'pixels',
+              capRounded: true,
+              jointRounded: true,
+              pickable: false,
+              opacity: mobilityOpacity,
+            })
+          );
+        }
         mobilityLayers.push(
-          new PathLayer({
+          new PathLayer<CongestedEdgeSegment>({
             id: 'mobility-congested-roads',
             data: mobilityCongestedRoadsRef.current,
-            getPath: (d: CongestedEdgeSegment) => d.path,
-            getColor: (d: CongestedEdgeSegment): [number, number, number, number] =>
-              d.vc >= 1.15
-                ? [239, 68, 68, 225]
-                : d.vc >= 0.85
-                  ? [249, 115, 22, 200]
-                  : [245, 158, 11, 165],
-            getWidth: (d: CongestedEdgeSegment) => 2 + Math.min(4, d.vc * 1.8),
+            getPath: (d) => d.path,
+            getColor: (d): [number, number, number, number] =>
+              d.vc >= 1.25
+                ? [232, 121, 249, 235] // Hyper-saturated magenta (LoS F+)
+                : d.vc >= 1.05
+                  ? [239, 68, 68, 230] // Jammed crimson (LoS F)
+                  : d.vc >= 0.85
+                    ? [249, 115, 22, 210] // Heavy vermilion (LoS E)
+                    : d.vc >= 0.6
+                      ? [245, 158, 11, 165] // Moderate amber (LoS D)
+                      : [20, 184, 166, 115], // Flowing teal (LoS B-C)
+            getWidth: (d) =>
+              1.6 + Math.min(5.5, Math.sqrt(Math.max(1, d.pcu)) * 0.48) + Math.min(2, d.vc),
             widthUnits: 'pixels',
             capRounded: true,
             jointRounded: true,
@@ -928,70 +1019,322 @@ export function TwinViewport({
       const slice = sim.getRenderSlice();
       if (slice.count > 0) {
         const tick = mobilityFrameTickRef.current;
-        mobilityLayers.push(
-          new ScatterplotLayer({
-            id: 'mobility-swarm-dots',
-            data: {
-              length: slice.count,
-              attributes: {
-                getPosition: { value: slice.positions, size: 3 },
-                getFillColor: { value: slice.colors, size: 4, normalized: true },
-                getRadius: { value: slice.radii, size: 1 },
-              },
-            },
-            radiusUnits: 'pixels',
-            radiusMinPixels: 1.5,
-            radiusMaxPixels: 5.5,
-            opacity: mobilityOpacity,
-            pickable: true,
-            autoHighlight: true,
-            highlightColor: [255, 255, 255, 220],
-            updateTriggers: {
-              getPosition: tick,
-              getFillColor: tick,
-              getRadius: tick,
-            },
-            onClick: (info) => {
-              const cur = latestRef.current;
-              if (cur.measureMode !== 'off' || cur.sitePickMode) return false;
-              const activeSim = mobilitySimRef.current;
-              if (
-                !activeSim ||
-                typeof info.index !== 'number' ||
-                info.index < 0
-              ) {
-                return false;
-              }
-              const agentInfo = activeSim.getAgentInfo(
-                info.index,
-                cur.terrainEnabled,
-                cur.terrainExaggeration,
-                cur.mobilityCongestionEnabled
-              );
-              if (!agentInfo) return false;
+        const handleAgentClick = (info: { index?: number }) => {
+          const cur = latestRef.current;
+          if (cur.measureMode !== 'off' || cur.sitePickMode) return false;
+          const activeSim = mobilitySimRef.current;
+          if (
+            !activeSim ||
+            typeof info.index !== 'number' ||
+            info.index < 0
+          ) {
+            return false;
+          }
+          const agentInfo = activeSim.getAgentInfo(
+            info.index,
+            cur.terrainEnabled,
+            cur.terrainExaggeration,
+            cur.mobilityCongestionEnabled
+          );
+          if (!agentInfo) return false;
 
-              setSelectedAgentRoute(agentInfo.routePath);
-              setTripBuildingHighlights(
-                agentInfo.originBuilding?.id ?? null,
-                agentInfo.destBuilding?.id ?? null
-              );
-              selectedAgentRef.current = {
-                index: agentInfo.agentId,
-                serial: agentInfo.tripSerial,
-                origin: agentInfo.originCoords,
-                dest: agentInfo.destCoords,
-              };
-              setSelectedFeature({
-                layerId: 'mobility',
-                layerName: 'Mobility Traveller',
-                id: agentInfo.agentId,
-                coordinates: agentInfo.coordinates,
-                properties: buildAgentFeatureProps(agentInfo, false),
-              });
-              return true;
-            },
-          })
+          setSelectedAgentRoute(agentInfo.routePath);
+          setTripBuildingHighlights(
+            agentInfo.originBuilding?.id ?? null,
+            agentInfo.destBuilding?.id ?? null
+          );
+          selectedAgentRef.current = {
+            index: agentInfo.agentId,
+            serial: agentInfo.tripSerial,
+            origin: agentInfo.originCoords,
+            dest: agentInfo.destCoords,
+          };
+          setSelectedFeature({
+            layerId: 'mobility',
+            layerName: 'Mobility Traveller',
+            id: agentInfo.agentId,
+            coordinates: agentInfo.coordinates,
+            properties: buildAgentFeatureProps(agentInfo, false),
+          });
+          return true;
+        };
+
+        if (isStreetZoom) {
+          mobilityLayers.push(
+            new LineLayer({
+              id: 'mobility-swarm-capsules',
+              data: {
+                length: slice.count,
+                attributes: {
+                  getSourcePosition: { value: slice.tailPositions, size: 3 },
+                  getTargetPosition: { value: slice.positions, size: 3 },
+                  getColor: { value: slice.colors, size: 4, normalized: true },
+                  getWidth: { value: slice.widths, size: 1 },
+                },
+              },
+              widthUnits: 'meters',
+              widthMinPixels: 2.0,
+              widthMaxPixels: 14.0,
+              opacity: mobilityOpacity,
+              pickable: true,
+              autoHighlight: true,
+              highlightColor: [255, 255, 255, 220],
+              updateTriggers: {
+                getSourcePosition: tick,
+                getTargetPosition: tick,
+                getColor: tick,
+                getWidth: tick,
+              },
+              onClick: handleAgentClick,
+            })
+          );
+          if (slice.brakeCount > 0) {
+            mobilityLayers.push(
+              new ScatterplotLayer({
+                id: 'mobility-brake-lights',
+                data: {
+                  length: slice.brakeCount,
+                  attributes: {
+                    getPosition: { value: slice.brakePositions, size: 3 },
+                  },
+                },
+                getFillColor: [255, 56, 76, 235],
+                getRadius: 1.0,
+                radiusUnits: 'meters',
+                radiusMinPixels: 1.8,
+                radiusMaxPixels: 4.5,
+                opacity: mobilityOpacity,
+                pickable: false,
+                updateTriggers: {
+                  getPosition: tick,
+                },
+              })
+            );
+          }
+        } else {
+          mobilityLayers.push(
+            new ScatterplotLayer({
+              id: 'mobility-swarm-dots',
+              data: {
+                length: slice.count,
+                attributes: {
+                  getPosition: { value: slice.positions, size: 3 },
+                  getFillColor: { value: slice.colors, size: 4, normalized: true },
+                  getRadius: { value: slice.radii, size: 1 },
+                },
+              },
+              radiusUnits: 'pixels',
+              radiusMinPixels: 1.6,
+              radiusMaxPixels: 5.5,
+              opacity: mobilityOpacity,
+              pickable: true,
+              autoHighlight: true,
+              highlightColor: [255, 255, 255, 220],
+              updateTriggers: {
+                getPosition: tick,
+                getFillColor: tick,
+                getRadius: tick,
+              },
+              onClick: handleAgentClick,
+            })
+          );
+        }
+      }
+
+      if (snap.mobilitySignalsEnabled && snap.mobilityShowSignals) {
+        const sigItems = sim.getSignalRenderItems(
+          snap.terrainEnabled,
+          snap.terrainExaggeration
         );
+        const selJunctionId =
+          snap.selectedFeature?.layerId === 'junction-signal'
+            ? Number(snap.selectedFeature.id)
+            : -1;
+
+        if (selJunctionId >= 0) {
+          const selApproaches = sim.getSelectedJunctionApproaches(
+            selJunctionId,
+            snap.terrainEnabled,
+            snap.terrainExaggeration
+          );
+          if (selApproaches.length > 0) {
+            mobilityLayers.push(
+              new PathLayer<SignalApproachHighlightItem>({
+                id: 'mobility-signal-approaches',
+                data: selApproaches,
+                getPath: (d) => d.path,
+                getColor: (d) => d.color,
+                getWidth: 5,
+                widthUnits: 'pixels',
+                capRounded: true,
+                jointRounded: true,
+                pickable: false,
+                opacity: mobilityOpacity,
+              })
+            );
+          }
+        }
+
+        const queuedJunctions = sigItems.junctions.filter((j) => j.enabled && j.queuePcu > 2);
+        if (queuedJunctions.length > 0) {
+          mobilityLayers.push(
+            new ScatterplotLayer<SignalJunctionRenderItem>({
+              id: 'mobility-signal-queue-halos',
+              data: queuedJunctions,
+              getPosition: (d) => d.position,
+              getFillColor: (d) =>
+                d.queuePcu >= 20 ? [239, 68, 68, 52] : [245, 158, 11, 44],
+              getLineColor: (d) =>
+                d.queuePcu >= 20 ? [239, 68, 68, 175] : [245, 158, 11, 145],
+              getRadius: (d) => Math.min(42, 10 + Math.sqrt(d.queuePcu) * 4.5),
+              radiusUnits: 'meters',
+              radiusMinPixels: 8,
+              radiusMaxPixels: 28,
+              stroked: true,
+              lineWidthUnits: 'pixels',
+              getLineWidth: 1.5,
+              opacity: mobilityOpacity,
+              pickable: false,
+            })
+          );
+        }
+
+        const handleJunctionPick = (junctionId: number) => {
+          const cur = latestRef.current;
+          if (cur.measureMode !== 'off' || cur.sitePickMode) return false;
+          const activeSim = mobilitySimRef.current;
+          if (!activeSim) return false;
+          const jSnap = activeSim.getJunctionSnapshot(junctionId);
+          if (!jSnap) return false;
+          selectedAgentRef.current = null;
+          setSelectedAgentRoute(null);
+          setFollowAgent(false);
+          setSelectedFeature({
+            layerId: 'junction-signal',
+            layerName: 'Signalized Junction',
+            id: jSnap.id,
+            coordinates: [jSnap.lon, jSnap.lat],
+            properties: jSnap as unknown as Record<string, unknown>,
+          });
+          return true;
+        };
+
+        if (zoom >= 13.5 && sigItems.stopBars.length > 0) {
+          mobilityLayers.push(
+            new PathLayer<SignalStopBarRenderItem>({
+              id: 'mobility-signal-stopbars',
+              data: sigItems.stopBars,
+              getPath: (d) => d.path,
+              getColor: (d) => d.color,
+              getWidth: 1.4,
+              widthUnits: 'meters',
+              widthMinPixels: 2.5,
+              widthMaxPixels: 6.5,
+              capRounded: true,
+              opacity: mobilityOpacity,
+              pickable: false,
+            })
+          );
+        }
+
+        if (zoom >= 13.5 && sigItems.heads.length > 0) {
+          mobilityLayers.push(
+            new IconLayer<SignalHeadRenderItem>({
+              id: 'mobility-signal-sprites',
+              data: sigItems.heads,
+              iconAtlas: TRAFFIC_LIGHT_SPRITE_SVG,
+              iconMapping: TRAFFIC_LIGHT_ICON_MAPPING,
+              getIcon: (d) => d.aspect,
+              getPosition: (d) => d.position,
+              getSize: zoom >= 15.8 ? 30 : zoom >= 14.5 ? 24 : 18,
+              sizeUnits: 'pixels',
+              billboard: true,
+              opacity: mobilityOpacity,
+              pickable: true,
+              onClick: (info) => {
+                const item = info.object as SignalHeadRenderItem | undefined;
+                return item ? handleJunctionPick(item.junctionId) : false;
+              },
+            })
+          );
+        } else if (sigItems.heads.length > 0) {
+          mobilityLayers.push(
+            new ScatterplotLayer<SignalHeadRenderItem>({
+              id: 'mobility-signal-heads',
+              data: sigItems.heads,
+              getPosition: (d) => d.position,
+              getFillColor: (d) => d.color,
+              getLineColor: [15, 23, 42, 230],
+              getRadius: 3.5,
+              radiusUnits: 'pixels',
+              radiusMinPixels: 2.5,
+              radiusMaxPixels: 5,
+              stroked: true,
+              lineWidthUnits: 'pixels',
+              getLineWidth: 1,
+              opacity: mobilityOpacity,
+              pickable: false,
+            })
+          );
+        }
+
+        const visibleArcs =
+          zoom >= 14.2
+            ? sigItems.countdownArcs
+            : selJunctionId >= 0
+              ? sigItems.countdownArcs.filter((a) => a.junctionId === selJunctionId)
+              : [];
+        if (visibleArcs.length > 0) {
+          mobilityLayers.push(
+            new PathLayer<SignalCountdownArcRenderItem>({
+              id: 'mobility-signal-countdowns',
+              data: visibleArcs,
+              getPath: (d) => d.path,
+              getColor: (d) => d.color,
+              getWidth: 2.5,
+              widthUnits: 'pixels',
+              capRounded: true,
+              jointRounded: true,
+              opacity: mobilityOpacity,
+              pickable: false,
+            })
+          );
+        }
+
+        if (sigItems.junctions.length > 0) {
+          mobilityLayers.push(
+            new ScatterplotLayer<SignalJunctionRenderItem>({
+              id: 'mobility-signal-junctions',
+              data: sigItems.junctions,
+              getPosition: (d) => d.position,
+              getFillColor: (d) =>
+                d.junctionId === selJunctionId
+                  ? [56, 189, 248, 220]
+                  : d.enabled
+                    ? [15, 23, 42, 185]
+                    : [100, 116, 139, 130],
+              getLineColor: (d) =>
+                d.junctionId === selJunctionId
+                  ? [255, 255, 255, 255]
+                  : d.enabled
+                    ? [226, 232, 240, 210]
+                    : [148, 163, 184, 150],
+              getRadius: (d) => (d.junctionId === selJunctionId ? 8 : 5.5),
+              radiusUnits: 'pixels',
+              stroked: true,
+              lineWidthUnits: 'pixels',
+              getLineWidth: (d) => (d.junctionId === selJunctionId ? 2.5 : 1.5),
+              opacity: mobilityOpacity,
+              pickable: true,
+              autoHighlight: true,
+              highlightColor: [56, 189, 248, 220],
+              onClick: (info) => {
+                const item = info.object as SignalJunctionRenderItem | undefined;
+                return item ? handleJunctionPick(item.junctionId) : false;
+              },
+            })
+          );
+        }
       }
     }
 
@@ -1093,6 +1436,7 @@ export function TwinViewport({
           buildingColorMode: snap.buildingColorMode,
           populationSource: snap.populationSource,
           buildingConfidenceFilter: snap.buildingConfidenceFilter,
+          powerGridFilters: snap.powerGridFilters,
           barangayChoropleth: snap.barangayChoropleth,
           selectedBarangayName: snap.selectedBarangayName,
           poiCategoryFilter: snap.poiCategoryFilter,
@@ -1501,6 +1845,7 @@ export function TwinViewport({
     buildingColorMode,
     populationSource,
     buildingConfidenceFilter,
+    powerGridFilters,
     barangayChoropleth,
     selectedBarangayName,
     setSelectedBarangayName,
@@ -1540,6 +1885,20 @@ export function TwinViewport({
     mobilityLoadedTick,
     buildAllDeckLayers,
   ]);
+
+  useEffect(() => {
+    const onPowerGridUpdated = () => {
+      const map = mapRef.current;
+      if (!map) return;
+      const src = map.getSource(POWER_GRID_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+      if (src) {
+        const base = import.meta.env?.BASE_URL ?? '/';
+        src.setData(`${base}data/_region/power_grid.geojson?t=${Date.now()}`);
+      }
+    };
+    window.addEventListener('twin:power-grid-updated', onPowerGridUpdated);
+    return () => window.removeEventListener('twin:power-grid-updated', onPowerGridUpdated);
+  }, []);
 
   useEffect(() => {
     if (selectedFeature?.layerId !== 'mobility') {
@@ -1589,6 +1948,8 @@ export function TwinViewport({
           opacity: snap.layerState.mobility?.opacity ?? 0.95,
           congestionEnabled: snap.mobilityCongestionEnabled,
           congestionLoadScale: snap.mobilityCongestionLoad,
+          signalsEnabled: snap.mobilitySignalsEnabled,
+          signalControlMode: snap.mobilitySignalControlMode,
           gravityLambdaKm: snap.mobilityGravityLambda,
           attrBlend: snap.mobilityAttrBlend,
           colorMode: snap.mobilityColorMode,
@@ -1642,6 +2003,8 @@ export function TwinViewport({
         opacity: mobilityOpacity,
         congestionEnabled: snap.mobilityCongestionEnabled,
         congestionLoadScale: snap.mobilityCongestionLoad,
+        signalsEnabled: snap.mobilitySignalsEnabled,
+        signalControlMode: snap.mobilitySignalControlMode,
         gravityLambdaKm: snap.mobilityGravityLambda,
         attrBlend: snap.mobilityAttrBlend,
         colorMode: snap.mobilityColorMode,
@@ -1680,6 +2043,8 @@ export function TwinViewport({
         opacity: mobilityOpacity,
         congestionEnabled: mobilityCongestionEnabled,
         congestionLoadScale: mobilityCongestionLoad,
+        signalsEnabled: mobilitySignalsEnabled,
+        signalControlMode: mobilitySignalControlMode,
         gravityLambdaKm: latestRef.current.mobilityGravityLambda,
         attrBlend: latestRef.current.mobilityAttrBlend,
         colorMode: mobilityColorMode,
@@ -1705,6 +2070,9 @@ export function TwinViewport({
     mobilityCongestionLoad,
     mobilityColorMode,
     mobilityShowCongestedRoads,
+    mobilitySignalsEnabled,
+    mobilitySignalControlMode,
+    mobilityShowSignals,
     terrainEnabled,
     terrainExaggeration,
     mobilityOpacity,
@@ -1747,6 +2115,8 @@ export function TwinViewport({
         opacity: snap.layerState.mobility?.opacity ?? 0.95,
         congestionEnabled: snap.mobilityCongestionEnabled,
         congestionLoadScale: snap.mobilityCongestionLoad,
+        signalsEnabled: snap.mobilitySignalsEnabled,
+        signalControlMode: snap.mobilitySignalControlMode,
         gravityLambdaKm: snap.mobilityGravityLambda,
         attrBlend: snap.mobilityAttrBlend,
         colorMode: snap.mobilityColorMode,
@@ -1812,6 +2182,17 @@ export function TwinViewport({
               coordinates: liveInfo.coordinates,
               properties: buildAgentFeatureProps(liveInfo, false),
             });
+          }
+        } else {
+          const lastFeature = latestRef.current.selectedFeature;
+          if (lastFeature && lastFeature.layerId === 'junction-signal') {
+            const jSnap = sim.getJunctionSnapshot(Number(lastFeature.id));
+            if (jSnap) {
+              setSelectedFeature({
+                ...lastFeature,
+                properties: jSnap as unknown as Record<string, unknown>,
+              });
+            }
           }
         }
         mobilityLastUiSyncMsRef.current = now;

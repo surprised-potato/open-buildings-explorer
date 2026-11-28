@@ -1,6 +1,18 @@
 import { TreeSolver, buildOutAdjacency } from './routeTrees';
 import { buildingGersId } from './mobilityLoader';
 import {
+  BAKED_OSM_SIGNAL_DELAY_SEC,
+  JunctionSignalController,
+  SIGNAL_GREEN,
+  type JunctionOverride,
+  type JunctionSnapshot,
+  type SignalApproachHighlightItem,
+  type SignalCountdownArcRenderItem,
+  type SignalHeadRenderItem,
+  type SignalJunctionRenderItem,
+  type SignalStopBarRenderItem,
+} from './junctionSignals';
+import {
   BUILDING_WEIGHT_SCALE,
   MOBILITY_MODES_ORDER,
   MOBILITY_MODE_COLORS,
@@ -76,9 +88,28 @@ const PURPOSE_IDS: readonly MobilityPurposeId[] = ['hbw', 'hbe', 'hbo'] as const
 const CONGESTION_SMOOTH_TAU_SEC = 4.0;
 const BPR_ALPHA = 0.15;
 const MAX_BPR_MULT = 8.0;
-const SIDEWALK_OFFSET_M = 2.0;
+/** Right-hand carriageway offset (Philippines RHT) so opposing directions separate cleanly. */
+const CARRIAGEWAY_OFFSET_M = 2.0;
+/** Pedestrian sidewalk offset outside the motorized carriageway. */
+const SIDEWALK_OFFSET_M = 4.2;
+/** Stop-line setback from junction center node before the first queued vehicle. */
+const STOP_LINE_SETBACK_M = 5.0;
+/** Physical vehicle capsule lengths (m) by mode: walk, motorcycle, tricycle, car, puv. */
+const MODE_LENGTH_M: readonly number[] = [0.65, 1.5, 2.0, 3.0, 5.0];
+/** Physical vehicle capsule widths (m) by mode. */
+const MODE_WIDTH_M: readonly number[] = [0.65, 0.9, 1.3, 1.7, 2.1];
 /** Height of particles above the ground surface (just enough to avoid flickering into the terrain). */
 const PARTICLE_LIFT_M = 1.0;
+/** Minimum bumper-to-bumper clearance (m) between vehicles on the same lane. */
+const MIN_BUMPER_GAP_M = 1.8;
+/** Distance (m) from an unsignalized node within which a major-road vehicle claims right-of-way. */
+const MAJOR_APPROACH_ZONE_M = 14.0;
+/** Maximum seconds a minor-road vehicle waits before asserting a gap at an unsignalized junction. */
+const MINOR_YIELD_PATIENCE_SEC = 6.0;
+/** Minimum box-clearance headway (s) between crossing vehicles at an unsignalized junction. */
+const UNSIGNALIZED_BOX_HEADWAY_SEC = 1.0;
+/** Maximum seconds a vehicle waits on downstream spillback before anti-gridlock creep release. */
+const DEADLOCK_RELEASE_SEC = 12.0;
 /** Height of route / congestion lines above the ground surface. */
 const PATH_LIFT_M = 0.8;
 const CONCURRENT_CITY_PEOPLE_PEAK = 32000;
@@ -594,11 +625,16 @@ export function getActiveSimulation(): MobilitySimulation | null {
 export class MobilitySimulation {
   readonly dataset: MobilityDataset;
   readonly rng: () => number;
+  readonly signals: JunctionSignalController;
 
-  // Preallocated render buffers (never reallocated during step/refreshVisuals)
-  readonly positions = new Float32Array(MAX_AGENTS * 3);
+  // Preallocated render buffers (Float64 for lon/lat avoids ~0.84 m Float32 quantization wiggle)
+  readonly positions = new Float64Array(MAX_AGENTS * 3);
+  readonly tailPositions = new Float64Array(MAX_AGENTS * 3);
   readonly colors = new Uint8Array(MAX_AGENTS * 4);
   readonly radii = new Float32Array(MAX_AGENTS);
+  readonly widths = new Float32Array(MAX_AGENTS);
+  readonly brakePositions = new Float64Array(MAX_AGENTS * 3);
+  private brakeCount = 0;
 
   // Per-agent simulation state
   private readonly agentActive = new Uint8Array(MAX_AGENTS);
@@ -635,12 +671,36 @@ export class MobilitySimulation {
     MAX_AGENTS
   ).fill(null);
 
-  // Preallocated per-edge congestion buffers (zero per-frame allocations)
+  // Preallocated per-edge congestion & signal queue buffers (zero per-frame allocations)
   private readonly edgeCritPcu: Float32Array;
   private readonly edgePcuInstant: Float32Array;
   private readonly edgePcuSmooth: Float32Array;
   private readonly edgeVcRatio: Float32Array;
   private readonly edgeBprMult: Float32Array;
+  private readonly edgeQueuePcu: Float32Array;
+  private readonly edgeDischargedFirst: Uint8Array;
+  private readonly edgeHead: Int32Array;
+  private readonly occupiedEdges: Int32Array;
+  private readonly edgeEntryBlocked: Uint8Array;
+  private readonly edgeEntryBlockedNext: Uint8Array;
+  private readonly nodeInDegree: Uint8Array;
+  private readonly edgeIsMajorApproach: Uint8Array;
+  private readonly nodeMajorApproaching: Uint8Array;
+  private readonly nodeBoxCooldownSec: Float32Array;
+  private readonly nodeLastServedEdge: Int32Array;
+  private readonly agentNextOnEdge = new Int32Array(MAX_AGENTS).fill(-1);
+  private readonly edgeAgentsScratch = new Int32Array(MAX_AGENTS);
+  private readonly agentPosMScratch = new Float32Array(MAX_AGENTS);
+  private readonly agentMaxDistM = new Float32Array(MAX_AGENTS);
+  private readonly agentBlockedBySig = new Uint8Array(MAX_AGENTS);
+  private readonly agentWaitingAtSignal = new Uint8Array(MAX_AGENTS);
+  private readonly agentBlockedSec = new Float32Array(MAX_AGENTS);
+  /** Smoothly steered visual heading per agent (eliminates vertex-crossing wiggle). */
+  private readonly agentVisUx = new Float32Array(MAX_AGENTS);
+  private readonly agentVisUy = new Float32Array(MAX_AGENTS);
+  private readonly agentVisSerial = new Uint32Array(MAX_AGENTS);
+  private lastDtRealSec = 1 / 60;
+  private lastHighSpeedBlend = 0;
   private hasCongestionInit = false;
   private prevTotalTravellers = 0;
 
@@ -770,8 +830,21 @@ export class MobilitySimulation {
     this.edgePcuSmooth = new Float32Array(nEdges);
     this.edgeVcRatio = new Float32Array(nEdges);
     this.edgeBprMult = new Float32Array(nEdges).fill(1);
+    this.edgeQueuePcu = new Float32Array(nEdges);
+    this.edgeDischargedFirst = new Uint8Array(nEdges);
+    this.edgeHead = new Int32Array(nEdges).fill(-1);
+    this.occupiedEdges = new Int32Array(nEdges);
+    this.edgeEntryBlocked = new Uint8Array(nEdges);
+    this.edgeEntryBlockedNext = new Uint8Array(nEdges);
+    this.nodeInDegree = new Uint8Array(nNodes);
+    this.edgeIsMajorApproach = new Uint8Array(nEdges);
+    this.nodeMajorApproaching = new Uint8Array(nNodes);
+    this.nodeBoxCooldownSec = new Float32Array(nNodes);
+    this.nodeLastServedEdge = new Int32Array(nNodes).fill(-1);
+    this.signals = new JunctionSignalController(dataset);
 
     const carOffset = 3 * dataset.nEdges;
+    const nodeMaxCap = new Float32Array(nNodes);
     for (let e = 0; e < dataset.nEdges; e += 1) {
       const capHr =
         dataset.edgeCapacity && dataset.edgeCapacity.length > e && dataset.edgeCapacity[e] > 0
@@ -779,6 +852,22 @@ export class MobilitySimulation {
           : 1200;
       const carT0Sec = Math.max(1, dataset.edgeT0Sec[carOffset + e] ?? 6);
       this.edgeCritPcu[e] = Math.max(1.2, (capHr * carT0Sec) / 3600) * CONGESTION_TUNING.critScale;
+      if (carT0Sec < BANNED_EDGE_SEC) {
+        const dst = dataset.edgeDst[e];
+        if (dst < nNodes) {
+          if (this.nodeInDegree[dst] < 255) this.nodeInDegree[dst] += 1;
+          if (capHr > nodeMaxCap[dst]) nodeMaxCap[dst] = capHr;
+        }
+      }
+    }
+    for (let e = 0; e < dataset.nEdges; e += 1) {
+      const dst = dataset.edgeDst[e];
+      const capHr =
+        dataset.edgeCapacity && dataset.edgeCapacity.length > e && dataset.edgeCapacity[e] > 0
+          ? dataset.edgeCapacity[e]
+          : 1200;
+      this.edgeIsMajorApproach[e] =
+        dst < nNodes && capHr >= 0.85 * Math.max(1, nodeMaxCap[dst]) ? 1 : 0;
     }
 
     for (let m = 0; m < 5; m += 1) {
@@ -832,6 +921,9 @@ export class MobilitySimulation {
       travelTimeIndex: 1,
       congestedEdgeCount: 0,
       peakVcRatio: 0,
+      signalizedJunctionCount: this.signals.getEnabledCount(),
+      queuedAgentsAtSignals: 0,
+      avgSignalDelaySec: 0,
       selectedBarangayOutbound: 0,
       selectedBarangayPurposes: { hbw: 0, hbe: 0, hbo: 0 },
       selectedBarangayInbound: 0,
@@ -847,8 +939,12 @@ export class MobilitySimulation {
     return {
       count: this.activeDrawCount,
       positions: this.positions,
+      tailPositions: this.tailPositions,
       colors: this.colors,
       radii: this.radii,
+      widths: this.widths,
+      brakeCount: this.brakeCount,
+      brakePositions: this.brakePositions,
     };
   }
 
@@ -1222,6 +1318,30 @@ export class MobilitySimulation {
     return 2;
   }
 
+  /**
+   * Effective free-flow travel time for an edge. When dynamic junction signals are enabled,
+   * strips the static 20 s delay baked into OSM signal edges by export_trafficsim_network.py
+   * so signalized approaches are not double-penalized.
+   */
+  private effectiveEdgeFreeDur(
+    modeIdx: number,
+    edgeId: number,
+    signalsEnabled: boolean
+  ): number {
+    const raw = this.dataset.edgeT0Sec[modeIdx * this.dataset.nEdges + edgeId];
+    if (
+      signalsEnabled &&
+      modeIdx >= 1 &&
+      edgeId < this.signals.edgeOsmBaked.length &&
+      this.signals.edgeOsmBaked[edgeId] === 1 &&
+      raw < BANNED_EDGE_SEC
+    ) {
+      const minPhysSec = Math.max(0.5, (this.dataset.edgeLenKm[edgeId] / 60) * 3600);
+      return Math.max(minPhysSec, raw - BAKED_OSM_SIGNAL_DELAY_SEC);
+    }
+    return Math.max(0.05, raw);
+  }
+
   private getEffectiveEdgeMult(
     modeIdx: number,
     edgeId: number,
@@ -1296,18 +1416,37 @@ export class MobilitySimulation {
 
     let congestedEdgeCount = 0;
     let peakVcRatio = 0;
+    const signalsEnabled = params.signalsEnabled ?? true;
+    const highSpeedBlend = this.lastHighSpeedBlend;
 
     for (let e = 0; e < nEdges; e += 1) {
       const smoothed =
         this.edgePcuSmooth[e] +
         alpha * (this.edgePcuInstant[e] - this.edgePcuSmooth[e]);
       this.edgePcuSmooth[e] = smoothed;
-      const vc = smoothed / Math.max(0.5, this.edgeCritPcu[e]);
+      let effCrit = Math.max(0.5, this.edgeCritPcu[e]);
+      const isControlled = signalsEnabled && this.signals.edgeJunctionIdx[e] >= 0;
+      if (isControlled) {
+        const gRatio = Math.max(0.25, this.signals.edgeGreenRatio[e]);
+        // At normal speed physical queues already inflate PCU; blend toward full g/C capacity
+        // reduction at high sim speeds where discrete stop-line gating hands off to analytical delay.
+        const capFactor = (1 - highSpeedBlend) * (0.65 + 0.35 * gRatio) + highSpeedBlend * gRatio;
+        effCrit = Math.max(0.5, effCrit * capFactor);
+      }
+      const vc = smoothed / effCrit;
       this.edgeVcRatio[e] = vc;
       if (vc > peakVcRatio) peakVcRatio = vc;
       if (vc >= 0.85) congestedEdgeCount += 1;
       const vc4 = vc * vc * vc * vc;
-      this.edgeBprMult[e] = Math.min(MAX_BPR_MULT, 1.0 + BPR_ALPHA * vc4);
+      let mult = 1.0 + BPR_ALPHA * vc4;
+      if (isControlled && highSpeedBlend > 0) {
+        const delaySec = this.signals.getAnalyticalDelaySec(e, vc);
+        const carT0 = Math.max(1, this.effectiveEdgeFreeDur(3, e, signalsEnabled));
+        if (carT0 < BANNED_EDGE_SEC) {
+          mult += (delaySec / carT0) * highSpeedBlend;
+        }
+      }
+      this.edgeBprMult[e] = Math.min(MAX_BPR_MULT, mult);
     }
 
     return { congestedEdgeCount, peakVcRatio };
@@ -1686,6 +1825,50 @@ export class MobilitySimulation {
     );
   }
 
+  /**
+   * Compute right-hand lateral offset (in metres: east, north) at the start or end of `edgeId`,
+   * written into a zero-alloc reusable scratch tuple.
+   */
+  private readonly cornerOffScratch = [0, 0];
+
+  private computeEdgeEndRightOffsetM(
+    edgeId: number,
+    atEnd: boolean,
+    offsetM: number,
+    mPerDegLon: number,
+    mPerDegLat: number
+  ): void {
+    const ds = this.dataset;
+    const startPt = ds.geomOffs[edgeId];
+    const endPt = ds.geomOffs[edgeId + 1];
+    let dxDeg: number;
+    let dyDeg: number;
+    if (endPt - startPt >= 2) {
+      if (atEnd) {
+        dxDeg = ds.geomCoords[(endPt - 1) * 2] - ds.geomCoords[(endPt - 2) * 2];
+        dyDeg = ds.geomCoords[(endPt - 1) * 2 + 1] - ds.geomCoords[(endPt - 2) * 2 + 1];
+      } else {
+        dxDeg = ds.geomCoords[(startPt + 1) * 2] - ds.geomCoords[startPt * 2];
+        dyDeg = ds.geomCoords[(startPt + 1) * 2 + 1] - ds.geomCoords[startPt * 2 + 1];
+      }
+    } else {
+      const s = ds.edgeSrc[edgeId];
+      const d = ds.edgeDst[edgeId];
+      dxDeg = ds.nodeLon[d] - ds.nodeLon[s];
+      dyDeg = ds.nodeLat[d] - ds.nodeLat[s];
+    }
+    const dxM = dxDeg * mPerDegLon;
+    const dyM = dyDeg * mPerDegLat;
+    const lenM = Math.hypot(dxM, dyM);
+    if (lenM > 0.1) {
+      this.cornerOffScratch[0] = (dyM / lenM) * offsetM;
+      this.cornerOffScratch[1] = (-dxM / lenM) * offsetM;
+    } else {
+      this.cornerOffScratch[0] = 0;
+      this.cornerOffScratch[1] = 0;
+    }
+  }
+
   private writeAgentPositionAndVisuals(
     slot: number,
     params: MobilitySimParams,
@@ -1702,7 +1885,7 @@ export class MobilitySimulation {
     const modeIdx = this.agentMode[slot];
     const cursor = Math.min(route.length - 1, this.agentEdgeCursor[slot]);
     const edgeId = route[cursor];
-    const freeDur = Math.max(0.05, ds.edgeT0Sec[modeIdx * ds.nEdges + edgeId]);
+    const freeDur = this.effectiveEdgeFreeDur(modeIdx, edgeId, params.signalsEnabled ?? true);
     const u = Math.max(0, Math.min(1, this.agentEdgeElapsedSec[slot] / freeDur));
 
     const startPt = ds.geomOffs[edgeId];
@@ -1719,12 +1902,14 @@ export class MobilitySimulation {
     const tExag = params.terrainExaggeration;
     let ground = this.groundAt(-1, elevSrc + (elevDst - elevSrc) * u, tEnabled, tExag);
 
+    let segIdx = -1;
+    let localT = 0;
     if (endPt - startPt >= 2) {
-      const segIdx = binarySearchCumFrac(ds.ptCumFrac, startPt, endPt, u);
+      segIdx = binarySearchCumFrac(ds.ptCumFrac, startPt, endPt, u);
       const f0 = ds.ptCumFrac[segIdx];
       const f1 = ds.ptCumFrac[segIdx + 1];
       const span = f1 - f0;
-      const localT = span > 1e-9 ? Math.max(0, Math.min(1, (u - f0) / span)) : 0;
+      localT = span > 1e-9 ? Math.max(0, Math.min(1, (u - f0) / span)) : 0;
 
       const x0 = ds.geomCoords[segIdx * 2];
       const y0 = ds.geomCoords[segIdx * 2 + 1];
@@ -1744,26 +1929,135 @@ export class MobilitySimulation {
       ground = this.groundAt(startPt, elevSrc, tEnabled, tExag);
     }
 
-    // Separate sidewalk channel for pedestrians (right-hand perpendicular offset)
-    if (modeIdx === 0) {
-      const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
-      const mPerDegLon = 111320 * cosLat;
-      const mPerDegLat = 110540;
-      const dxM = segDx * mPerDegLon;
-      const dyM = segDy * mPerDegLat;
-      const segLenM = Math.hypot(dxM, dyM);
-      if (segLenM > 0.25) {
-        lon += ((dyM / segLenM) * SIDEWALK_OFFSET_M) / mPerDegLon;
-        lat += ((-dxM / segLenM) * SIDEWALK_OFFSET_M) / mPerDegLat;
+    // Smooth vertex-averaged tangent along curved polylines so lateral offsets & headings
+    // never hop sideways when crossing an interior road vertex.
+    const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+    const mPerDegLon = 111320 * cosLat;
+    const mPerDegLat = 110540;
+    const dxM = segDx * mPerDegLon;
+    const dyM = segDy * mPerDegLat;
+    const segLenM = Math.hypot(dxM, dyM);
+    let ux = segLenM > 0.25 ? dxM / segLenM : 0;
+    let uy = segLenM > 0.25 ? dyM / segLenM : 1;
+
+    if (segIdx >= 0 && endPt - startPt >= 3 && segLenM > 0.25) {
+      // Vertex tangent at segIdx: average of incoming segment (segIdx-1 -> segIdx) and current.
+      let t0x = ux;
+      let t0y = uy;
+      if (segIdx > startPt) {
+        const pdx = (ds.geomCoords[segIdx * 2] - ds.geomCoords[(segIdx - 1) * 2]) * mPerDegLon;
+        const pdy = (ds.geomCoords[segIdx * 2 + 1] - ds.geomCoords[(segIdx - 1) * 2 + 1]) * mPerDegLat;
+        const plen = Math.hypot(pdx, pdy);
+        if (plen > 0.25) {
+          const sx = ux + pdx / plen;
+          const sy = uy + pdy / plen;
+          const slen = Math.hypot(sx, sy);
+          if (slen > 0.1) {
+            t0x = sx / slen;
+            t0y = sy / slen;
+          }
+        }
+      }
+      // Vertex tangent at segIdx + 1: average of current segment and outgoing (segIdx+1 -> segIdx+2).
+      let t1x = ux;
+      let t1y = uy;
+      if (segIdx + 2 < endPt) {
+        const ndx = (ds.geomCoords[(segIdx + 2) * 2] - ds.geomCoords[(segIdx + 1) * 2]) * mPerDegLon;
+        const ndy = (ds.geomCoords[(segIdx + 2) * 2 + 1] - ds.geomCoords[(segIdx + 1) * 2 + 1]) * mPerDegLat;
+        const nlen = Math.hypot(ndx, ndy);
+        if (nlen > 0.25) {
+          const sx = ux + ndx / nlen;
+          const sy = uy + ndy / nlen;
+          const slen = Math.hypot(sx, sy);
+          if (slen > 0.1) {
+            t1x = sx / slen;
+            t1y = sy / slen;
+          }
+        }
+      }
+      const bx = t0x + (t1x - t0x) * localT;
+      const by = t0y + (t1y - t0y) * localT;
+      const blen = Math.hypot(bx, by);
+      if (blen > 0.1) {
+        ux = bx / blen;
+        uy = by / blen;
       }
     }
 
+    const lateralOffsetM = modeIdx === 0 ? SIDEWALK_OFFSET_M : CARRIAGEWAY_OFFSET_M;
+    const edgeLenM = edgeId < ds.edgeLenKm.length ? ds.edgeLenKm[edgeId] * 1000 : 0;
+
+    let offEastM = segLenM > 0.25 ? uy * lateralOffsetM : 0;
+    let offNorthM = segLenM > 0.25 ? -ux * lateralOffsetM : 0;
+
+    if (edgeLenM > 1) {
+      const cornerZoneM = Math.min(edgeLenM * 0.45, modeIdx === 0 ? 9.0 : 5.0);
+      const distFromStartM = u * edgeLenM;
+      const distToEndM = (1 - u) * edgeLenM;
+
+      if (distToEndM < cornerZoneM && cursor + 1 < route.length) {
+        const nextEid = route[cursor + 1];
+        if (nextEid < ds.nEdges) {
+          this.computeEdgeEndRightOffsetM(nextEid, false, lateralOffsetM, mPerDegLon, mPerDegLat);
+          const midEast = 0.5 * (offEastM + this.cornerOffScratch[0]);
+          const midNorth = 0.5 * (offNorthM + this.cornerOffScratch[1]);
+          const t = smoothstep(1 - distToEndM / cornerZoneM);
+          offEastM = offEastM + (midEast - offEastM) * t;
+          offNorthM = offNorthM + (midNorth - offNorthM) * t;
+        }
+      } else if (distFromStartM < cornerZoneM && cursor > 0) {
+        const prevEid = route[cursor - 1];
+        if (prevEid < ds.nEdges) {
+          this.computeEdgeEndRightOffsetM(prevEid, true, lateralOffsetM, mPerDegLon, mPerDegLat);
+          const midEast = 0.5 * (this.cornerOffScratch[0] + offEastM);
+          const midNorth = 0.5 * (this.cornerOffScratch[1] + offNorthM);
+          const t = smoothstep(distFromStartM / cornerZoneM);
+          offEastM = midEast + (offEastM - midEast) * t;
+          offNorthM = midNorth + (offNorthM - midNorth) * t;
+        }
+      }
+    }
+
+    lon += offEastM / mPerDegLon;
+    lat += offNorthM / mPerDegLat;
+
+    // Framerate-independent steered heading EMA so capsules turn smoothly without wiggling.
+    const serial = this.agentTripSerial[slot];
+    let visUx = ux;
+    let visUy = uy;
+    if (this.agentVisSerial[slot] === serial) {
+      const steerAlpha = 1 - Math.exp(-this.lastDtRealSec / 0.14);
+      const bx = this.agentVisUx[slot] + (ux - this.agentVisUx[slot]) * steerAlpha;
+      const by = this.agentVisUy[slot] + (uy - this.agentVisUy[slot]) * steerAlpha;
+      const blen = Math.hypot(bx, by);
+      if (blen > 0.1) {
+        visUx = bx / blen;
+        visUy = by / blen;
+      }
+    } else {
+      this.agentVisSerial[slot] = serial;
+    }
+    this.agentVisUx[slot] = visUx;
+    this.agentVisUy[slot] = visUy;
+
     const z = ground + PARTICLE_LIFT_M;
+    const effMult = this.getEffectiveEdgeMult(
+      modeIdx,
+      edgeId,
+      params.congestionEnabled ?? true
+    );
+    const speedRatio = this.agentWaitingAtSignal[slot] ? 0 : 1.0 / Math.max(1.0, effMult);
+    const vehLenM = MODE_LENGTH_M[modeIdx] ?? 4.0;
+    const tailLon = lon - (visUx * vehLenM) / mPerDegLon;
+    const tailLat = lat - (visUy * vehLenM) / mPerDegLat;
 
     const pOff = slot * 3;
     this.positions[pOff] = lon;
     this.positions[pOff + 1] = lat;
     this.positions[pOff + 2] = z;
+    this.tailPositions[pOff] = tailLon;
+    this.tailPositions[pOff + 1] = tailLat;
+    this.tailPositions[pOff + 2] = z;
 
     const modeId = MOBILITY_MODES_ORDER[modeIdx];
     const cOff = slot * 4;
@@ -1771,7 +2065,21 @@ export class MobilitySimulation {
     if (!params.enabledModes[modeId]) {
       this.colors[cOff + 3] = 0;
       this.radii[slot] = 0;
+      this.widths[slot] = 0;
       return;
+    }
+
+    this.widths[slot] = MODE_WIDTH_M[modeIdx] ?? 1.8;
+    if (
+      modeIdx >= 1 &&
+      (this.agentWaitingAtSignal[slot] || speedRatio < 0.35) &&
+      this.brakeCount < MAX_AGENTS
+    ) {
+      const bOff = this.brakeCount * 3;
+      this.brakePositions[bOff] = tailLon;
+      this.brakePositions[bOff + 1] = tailLat;
+      this.brakePositions[bOff + 2] = z + 0.25;
+      this.brakeCount += 1;
     }
 
     if (params.colorMode === 'speed') {
@@ -1779,6 +2087,10 @@ export class MobilitySimulation {
         this.colors[cOff] = 226;
         this.colors[cOff + 1] = 232;
         this.colors[cOff + 2] = 240;
+      } else if (this.agentWaitingAtSignal[slot]) {
+        this.colors[cOff] = 239;
+        this.colors[cOff + 1] = 68;
+        this.colors[cOff + 2] = 68;
       } else {
         const effMult = this.getEffectiveEdgeMult(
           modeIdx,
@@ -1894,6 +2206,19 @@ export class MobilitySimulation {
     }
 
     const dtSimSec = Math.max(0, dtRealSec) * Math.max(0, simSpeed);
+    this.lastDtRealSec = Math.max(1 / 120, Math.min(0.1, dtRealSec > 0 ? dtRealSec : 1 / 60));
+    const signalsEnabled = params.signalsEnabled ?? true;
+    const signalControlMode = params.signalControlMode ?? 'adaptive';
+    const highSpeedBlend = dtSimSec > 8 ? Math.min(1, (dtSimSec - 8) / 16) : 0;
+    this.lastHighSpeedBlend = highSpeedBlend;
+
+    // Advance junction signal clocks using queues observed in the previous step, then clear
+    // per-edge queue accumulators so this step measures fresh waiting queues.
+    this.signals.step(dtSimSec, signalControlMode, this.edgeQueuePcu, signalsEnabled);
+    this.edgeQueuePcu.fill(0);
+    this.edgeDischargedFirst.fill(0);
+    this.brakeCount = 0;
+
     this.tallySimSec += dtSimSec;
     // The all-edge BPR/EMA pass is the costly part: run it every few steps with the
     // accumulated simulated time so the smoothing stays correct.
@@ -1920,8 +2245,182 @@ export class MobilitySimulation {
     const { congestedEdgeCount, peakVcRatio } = this.lastCongestion;
 
     const nEdges = this.dataset.nEdges;
-    const t0 = this.dataset.edgeT0Sec;
     const selectedZoneIdx = this.resolveZoneIndex(params.selectedBarangayName);
+
+    // Monotonic 1D per-edge car-following, signal stop-line, and unsignalized intersection
+    // right-of-way pre-pass (zero-alloc).
+    const useCarFollowing = dtSimSec > 0 && highSpeedBlend < 0.99;
+    if (useCarFollowing) {
+      const nNodes = this.dataset.nNodes;
+      for (let n = 0; n < nNodes; n += 1) {
+        if (this.nodeBoxCooldownSec[n] > 0) {
+          this.nodeBoxCooldownSec[n] = Math.max(0, this.nodeBoxCooldownSec[n] - dtSimSec);
+        }
+      }
+      this.nodeMajorApproaching.fill(0);
+      this.edgeEntryBlockedNext.fill(0);
+
+      let occupiedCount = 0;
+      const edgeLenKm = this.dataset.edgeLenKm;
+      const edgeDst = this.dataset.edgeDst;
+      for (let i = 0; i < this.activeDrawCount; i += 1) {
+        this.agentMaxDistM[i] = Infinity;
+        this.agentBlockedBySig[i] = 0;
+        if (!this.agentActive[i]) continue;
+        const m = this.agentMode[i];
+        if (!this.modeCongests[m]) continue;
+        const route = this.agentRoutes[i];
+        if (!route || route.length === 0) continue;
+        const cursor = Math.min(route.length - 1, this.agentEdgeCursor[i]);
+        const eid = route[cursor];
+        if (eid >= nEdges) continue;
+        if (this.edgeHead[eid] === -1) {
+          this.occupiedEdges[occupiedCount] = eid;
+          occupiedCount += 1;
+        }
+        this.agentNextOnEdge[i] = this.edgeHead[eid];
+        this.edgeHead[eid] = i;
+
+        // Track moving major-road vehicles approaching an unsignalized junction for yield checks.
+        if (
+          this.edgeIsMajorApproach[eid] === 1 &&
+          this.agentWaitingAtSignal[i] === 0 &&
+          cursor + 1 < route.length
+        ) {
+          const dst = edgeDst[eid];
+          if (dst < nNodes && this.nodeInDegree[dst] >= 2) {
+            const freeDur = this.effectiveEdgeFreeDur(m, eid, signalsEnabled);
+            const u = Math.max(0, Math.min(1, this.agentEdgeElapsedSec[i] / freeDur));
+            const remM = (1 - u) * Math.max(1, edgeLenKm[eid] * 1000);
+            if (remM <= MAJOR_APPROACH_ZONE_M) {
+              this.nodeMajorApproaching[dst] = 1;
+            }
+          }
+        }
+      }
+
+      for (let o = 0; o < occupiedCount; o += 1) {
+        const eid = this.occupiedEdges[o];
+        const edgeLenM = Math.max(1, edgeLenKm[eid] * 1000);
+        const dstNode = edgeDst[eid];
+        let k = 0;
+        let cur = this.edgeHead[eid];
+        this.edgeHead[eid] = -1;
+        while (cur !== -1) {
+          const m = this.agentMode[cur];
+          const freeDur = this.effectiveEdgeFreeDur(m, eid, signalsEnabled);
+          const u = Math.max(0, Math.min(1, this.agentEdgeElapsedSec[cur] / freeDur));
+          this.agentPosMScratch[cur] = u * edgeLenM;
+          this.edgeAgentsScratch[k] = cur;
+          k += 1;
+          cur = this.agentNextOnEdge[cur];
+        }
+
+        // Insertion sort descending by position along edge (leader first, followers behind).
+        for (let a = 1; a < k; a += 1) {
+          const keyAgent = this.edgeAgentsScratch[a];
+          const keyPos = this.agentPosMScratch[keyAgent];
+          let b = a - 1;
+          while (
+            b >= 0 &&
+            (this.agentPosMScratch[this.edgeAgentsScratch[b]] < keyPos ||
+              (this.agentPosMScratch[this.edgeAgentsScratch[b]] === keyPos &&
+                this.edgeAgentsScratch[b] > keyAgent))
+          ) {
+            this.edgeAgentsScratch[b + 1] = this.edgeAgentsScratch[b];
+            b -= 1;
+          }
+          this.edgeAgentsScratch[b + 1] = keyAgent;
+        }
+
+        const isSignalControlled = signalsEnabled && this.signals.edgeJunctionIdx[eid] >= 0;
+        const isSignalRed =
+          isSignalControlled && this.signals.edgeSignalState[eid] !== SIGNAL_GREEN;
+        const isUnsignalizedJunction =
+          !isSignalControlled && dstNode < nNodes && this.nodeInDegree[dstNode] >= 2;
+        const stopLineM = Math.max(0.5, edgeLenM - STOP_LINE_SETBACK_M);
+
+        let prevFinalM = Infinity;
+        let prevMode = 3;
+        let prevStoppedAtSig = false;
+
+        for (let idx = 0; idx < k; idx += 1) {
+          const a = this.edgeAgentsScratch[idx];
+          const m = this.agentMode[a];
+          const curM = this.agentPosMScratch[a];
+          const freeDur = this.effectiveEdgeFreeDur(m, eid, signalsEnabled);
+          const mult = this.getEffectiveEdgeMult(m, eid, congestionEnabled);
+          const desiredM = curM + ((dtSimSec / mult) / freeDur) * edgeLenM;
+          const route = this.agentRoutes[a]!;
+          const cursor = this.agentEdgeCursor[a];
+          const hasNext = cursor + 1 < route.length;
+          const waitSec = this.agentBlockedSec[a];
+
+          let capM = Infinity;
+          let stoppedAtSig = false;
+
+          if (idx === 0) {
+            if (isSignalRed && hasNext) {
+              capM = stopLineM;
+              if (desiredM >= stopLineM - 0.5) {
+                stoppedAtSig = true;
+              }
+            } else if (
+              hasNext &&
+              route[cursor + 1] < nEdges &&
+              this.edgeEntryBlocked[route[cursor + 1]] === 1 &&
+              waitSec < DEADLOCK_RELEASE_SEC
+            ) {
+              capM = stopLineM;
+              if (desiredM >= stopLineM - 0.5) {
+                stoppedAtSig = true;
+              }
+            } else if (isUnsignalizedJunction && hasNext) {
+              const mustYieldToMajor =
+                this.edgeIsMajorApproach[eid] === 0 &&
+                this.nodeMajorApproaching[dstNode] === 1 &&
+                waitSec < MINOR_YIELD_PATIENCE_SEC;
+              const boxBusy =
+                this.nodeBoxCooldownSec[dstNode] > 0 &&
+                waitSec < MINOR_YIELD_PATIENCE_SEC;
+              if (mustYieldToMajor || boxBusy) {
+                capM = stopLineM;
+                if (desiredM >= stopLineM - 0.5) {
+                  stoppedAtSig = true;
+                }
+              }
+            }
+          } else {
+            const minGapM =
+              0.5 * ((MODE_LENGTH_M[prevMode] ?? 4.5) + (MODE_LENGTH_M[m] ?? 4.5)) +
+              MIN_BUMPER_GAP_M;
+            capM = prevFinalM - minGapM;
+            if (desiredM >= capM - 0.5 && prevStoppedAtSig) {
+              stoppedAtSig = true;
+            }
+          }
+
+          // Strictly monotonic: never push a vehicle backward; if already past capM, hold steady.
+          const clampedCapM = capM < curM ? curM : capM;
+          const finalM = Math.min(desiredM, clampedCapM);
+
+          this.agentMaxDistM[a] = clampedCapM;
+          this.agentBlockedBySig[a] = stoppedAtSig ? 1 : 0;
+
+          prevFinalM = finalM;
+          prevMode = m;
+          prevStoppedAtSig = stoppedAtSig;
+        }
+
+        // Spillback / entry-clearance flag written to double buffer so empty edges always unblock.
+        this.edgeEntryBlockedNext[eid] = prevFinalM < 6.0 ? 1 : 0;
+      }
+
+      this.edgeEntryBlocked.set(this.edgeEntryBlockedNext);
+    } else {
+      this.edgeEntryBlocked.fill(0);
+      this.nodeBoxCooldownSec.fill(0);
+    }
 
     let activeCount = 0;
     let totalTravellers = 0;
@@ -1930,6 +2429,7 @@ export class MobilitySimulation {
     let intraCount = 0;
     let motoMultSum = 0;
     let motoAgentCount = 0;
+    let queuedAgentsAtSignals = 0;
     let outCount = 0;
     let selHbw = 0;
     let selHbe = 0;
@@ -1964,20 +2464,102 @@ export class MobilitySimulation {
         let remRealDt = dtSimSec;
         let finished = false;
         let freeConsumed = 0;
+        let waitingAtSig = 0;
+        const canGateSignal =
+          signalsEnabled &&
+          highSpeedBlend < 0.99 &&
+          this.modeCongests[modeIdx] === 1;
+        const agentPcu = this.modePcu[modeIdx] * this.lastSampleScale;
 
         while (cursor < route.length && remRealDt > 0) {
           const eid = route[cursor];
-          const freeDur = Math.max(0.05, t0[modeIdx * nEdges + eid]);
+          const freeDur = this.effectiveEdgeFreeDur(modeIdx, eid, signalsEnabled);
           const mult = this.getEffectiveEdgeMult(modeIdx, eid, congestionEnabled);
-          const remFreeNeeded = freeDur - edgeElapsed;
+          const edgeLenM = eid < nEdges ? Math.max(1, this.dataset.edgeLenKm[eid] * 1000) : 50;
+
+          // Apply per-edge car-following & signal stop-line ceiling on the starting edge.
+          if (useCarFollowing && cursor === this.agentEdgeCursor[i] && this.modeCongests[modeIdx] === 1) {
+            const maxDistM = this.agentMaxDistM[i];
+            if (maxDistM < edgeLenM) {
+              const curM = Math.max(0, Math.min(edgeLenM, (edgeElapsed / freeDur) * edgeLenM));
+              const freeAdvance = remRealDt / mult;
+              const desiredM = curM + (freeAdvance / freeDur) * edgeLenM;
+              const nextM = Math.max(curM, Math.min(desiredM, maxDistM));
+              const nextElapsed = (nextM / edgeLenM) * freeDur;
+              freeConsumed += Math.max(0, nextElapsed - edgeElapsed);
+              edgeElapsed = nextElapsed;
+              if (this.agentBlockedBySig[i] === 1) {
+                waitingAtSig = 1;
+                this.edgeQueuePcu[eid] += agentPcu;
+                this.agentBlockedSec[i] += dtSimSec;
+              } else if (nextM - curM < 0.05) {
+                this.agentBlockedSec[i] += dtSimSec;
+              } else {
+                this.agentBlockedSec[i] = 0;
+              }
+              remRealDt = 0;
+              break;
+            }
+          }
+
+          const remFreeNeeded = Math.max(0, freeDur - edgeElapsed);
           const freeAdvance = remRealDt / mult;
 
           if (freeAdvance < remFreeNeeded) {
             edgeElapsed += freeAdvance;
             freeConsumed += freeAdvance;
+            this.agentBlockedSec[i] = 0;
             remRealDt = 0;
             break;
           }
+
+          // Stop-line gating when crossing a signalized junction (e.g. green saturation cap
+          // or entering a second edge in the same step).
+          if (
+            canGateSignal &&
+            cursor + 1 < route.length &&
+            eid < nEdges &&
+            this.signals.edgeJunctionIdx[eid] >= 0
+          ) {
+            const aspect = this.signals.edgeSignalState[eid];
+            const stopU = Math.max(0.05, 1 - STOP_LINE_SETBACK_M / edgeLenM);
+            if (aspect !== SIGNAL_GREEN) {
+              const targetElapsed = Math.max(edgeElapsed, freeDur * stopU);
+              freeConsumed += Math.max(0, targetElapsed - edgeElapsed);
+              edgeElapsed = targetElapsed;
+              waitingAtSig = 1;
+              this.edgeQueuePcu[eid] += agentPcu;
+              this.agentBlockedSec[i] += dtSimSec;
+              remRealDt = 0;
+              break;
+            }
+            const budget = this.signals.edgeDischargeBudget[eid];
+            if (budget < agentPcu && this.edgeDischargedFirst[eid] !== 0) {
+              const targetElapsed = Math.max(edgeElapsed, freeDur * stopU);
+              freeConsumed += Math.max(0, targetElapsed - edgeElapsed);
+              edgeElapsed = targetElapsed;
+              waitingAtSig = 1;
+              this.edgeQueuePcu[eid] += agentPcu;
+              this.agentBlockedSec[i] += dtSimSec;
+              remRealDt = 0;
+              break;
+            }
+            this.signals.edgeDischargeBudget[eid] = Math.max(0, budget - agentPcu);
+            this.edgeDischargedFirst[eid] = 1;
+          } else if (
+            useCarFollowing &&
+            this.modeCongests[modeIdx] === 1 &&
+            cursor + 1 < route.length &&
+            eid < nEdges
+          ) {
+            const dst = this.dataset.edgeDst[eid];
+            if (dst < this.dataset.nNodes && this.nodeInDegree[dst] >= 2) {
+              this.nodeBoxCooldownSec[dst] = UNSIGNALIZED_BOX_HEADWAY_SEC;
+              this.nodeLastServedEdge[dst] = eid;
+            }
+          }
+
+          this.agentBlockedSec[i] = 0;
           remRealDt -= remFreeNeeded * mult;
           freeConsumed += remFreeNeeded;
           edgeElapsed = 0;
@@ -1989,6 +2571,8 @@ export class MobilitySimulation {
         }
 
         if (finished) {
+          this.agentWaitingAtSignal[i] = 0;
+          this.agentBlockedSec[i] = 0;
           this.spawnAgent(i, diurnal, params.betaScale, false, congestionEnabled);
           route = this.agentRoutes[i];
           if (!this.agentActive[i] || !route || route.length === 0) {
@@ -1997,6 +2581,8 @@ export class MobilitySimulation {
             continue;
           }
         } else {
+          this.agentWaitingAtSignal[i] = waitingAtSig;
+          if (waitingAtSig) queuedAgentsAtSignals += 1;
           this.agentEdgeCursor[i] = cursor;
           this.agentEdgeElapsedSec[i] = edgeElapsed;
           this.agentTotalElapsedSec[i] = Math.min(
@@ -2004,6 +2590,8 @@ export class MobilitySimulation {
             this.agentTotalElapsedSec[i] + freeConsumed
           );
         }
+      } else if (this.agentWaitingAtSignal[i]) {
+        queuedAgentsAtSignals += 1;
       }
 
       this.writeAgentPositionAndVisuals(i, params, selectedZoneIdx);
@@ -2067,6 +2655,7 @@ export class MobilitySimulation {
 
     this.prevTotalTravellers = totalTravellers;
     const travelTimeIndex = motoAgentCount > 0 ? motoMultSum / motoAgentCount : 1.0;
+    const avgSignalDelaySec = signalsEnabled ? this.computeAvgSignalDelaySec() : 0;
 
     this.lastStats = {
       activeAgents: activeCount,
@@ -2101,6 +2690,9 @@ export class MobilitySimulation {
       travelTimeIndex,
       congestedEdgeCount,
       peakVcRatio,
+      signalizedJunctionCount: signalsEnabled ? this.signals.getEnabledCount() : 0,
+      queuedAgentsAtSignals: signalsEnabled ? queuedAgentsAtSignals : 0,
+      avgSignalDelaySec,
       selectedBarangayOutbound: outCount,
       selectedBarangayPurposes: { hbw: selHbw, hbe: selHbe, hbo: selHbo },
       selectedBarangayInbound: inCount,
@@ -2151,6 +2743,15 @@ export class MobilitySimulation {
         this.spawnAgent(i, this.lastDiurnal, params.betaScale, true, congestionEnabled);
       }
     }
+
+    const signalsEnabled = params.signalsEnabled ?? true;
+    const signalControlMode = params.signalControlMode ?? 'adaptive';
+    this.signals.step(0, signalControlMode, this.edgeQueuePcu, signalsEnabled);
+    if (!signalsEnabled) {
+      this.agentWaitingAtSignal.fill(0);
+      this.edgeQueuePcu.fill(0);
+    }
+    this.brakeCount = 0;
 
     const { congestedEdgeCount, peakVcRatio } = this.updateCongestionField(
       0,
@@ -2288,6 +2889,9 @@ export class MobilitySimulation {
       travelTimeIndex,
       congestedEdgeCount,
       peakVcRatio,
+      signalizedJunctionCount: signalsEnabled ? this.signals.getEnabledCount() : 0,
+      queuedAgentsAtSignals: signalsEnabled ? this.countQueuedAgents() : 0,
+      avgSignalDelaySec: signalsEnabled ? this.computeAvgSignalDelaySec() : 0,
       selectedBarangayOutbound: outCount,
       selectedBarangayPurposes: { hbw: selHbw, hbe: selHbe, hbo: selHbo },
       selectedBarangayInbound: inCount,
@@ -2297,14 +2901,76 @@ export class MobilitySimulation {
     return this.lastStats;
   }
 
+  /** Mean Webster uniform signal delay (seconds) across enabled junction approaches. */
+  private computeAvgSignalDelaySec(): number {
+    let sum = 0;
+    let count = 0;
+    for (let jIdx = 0; jIdx < this.signals.junctions.length; jIdx += 1) {
+      const j = this.signals.junctions[jIdx];
+      if (!j.enabled) continue;
+      for (let a = 0; a < j.approaches.length; a += 1) {
+        const eid = j.approaches[a].edgeId;
+        const vc = eid < this.edgeVcRatio.length ? this.edgeVcRatio[eid] : 0;
+        sum += this.signals.getAnalyticalDelaySec(eid, vc);
+        count += 1;
+      }
+    }
+    return count > 0 ? sum / count : 0;
+  }
+
+  private countQueuedAgents(): number {
+    let q = 0;
+    for (let i = 0; i < this.activeDrawCount; i += 1) {
+      if (this.agentActive[i] && this.agentWaitingAtSignal[i]) q += 1;
+    }
+    return q;
+  }
+
+  getSignalRenderItems(
+    terrainEnabled: boolean,
+    terrainExaggeration: number
+  ): {
+    heads: SignalHeadRenderItem[];
+    stopBars: SignalStopBarRenderItem[];
+    countdownArcs: SignalCountdownArcRenderItem[];
+    junctions: SignalJunctionRenderItem[];
+  } {
+    return this.signals.getRenderItems(terrainEnabled, terrainExaggeration);
+  }
+
+  getSelectedJunctionApproaches(
+    junctionId: number,
+    terrainEnabled: boolean,
+    terrainExaggeration: number
+  ): SignalApproachHighlightItem[] {
+    return this.signals.getSelectedJunctionApproaches(
+      junctionId,
+      terrainEnabled,
+      terrainExaggeration
+    );
+  }
+
+  getJunctionSnapshot(junctionId: number): JunctionSnapshot | null {
+    return this.signals.getSnapshot(junctionId, this.edgeQueuePcu);
+  }
+
+  setJunctionOverride(junctionId: number, patch: JunctionOverride): boolean {
+    return this.signals.setOverride(junctionId, patch);
+  }
+
+  resetJunctionOverride(junctionId: number): boolean {
+    return this.signals.resetOverride(junctionId);
+  }
+
   /**
-   * Extract the most congested carriageway road links above `minVc` for PathLayer overlay.
+   * Extract directional right-offset carriageway road links above `minVc` for PathLayer overlay,
+   * tagged with smoothed PCU volume, speed ratio, and HCM Level of Service (A-F).
    */
   getCongestedEdges(
     terrainEnabled: boolean,
     terrainExaggeration: number,
-    minVc = 0.55,
-    maxSegments = 800
+    minVc = 0.35,
+    maxSegments = 1000
   ): CongestedEdgeSegment[] {
     if (!this.hasCongestionInit) return [];
 
@@ -2328,23 +2994,61 @@ export class MobilitySimulation {
       const endPt = ds.geomOffs[edgeId + 1];
       const elevSrc = ds.nodeElev[ds.edgeSrc[edgeId]];
       const elevDst = ds.nodeElev[ds.edgeDst[edgeId]];
-      const path: [number, number, number][] = [];
+      const rawPath: [number, number, number][] = [];
 
       if (endPt - startPt >= 2) {
         for (let pt = startPt; pt < endPt; pt += 1) {
           const frac = ds.ptCumFrac[pt];
           const z = this.groundAt(pt, elevSrc + (elevDst - elevSrc) * frac, terrainEnabled, terrainExaggeration) + PATH_LIFT_M;
-          path.push([ds.geomCoords[pt * 2], ds.geomCoords[pt * 2 + 1], z]);
+          rawPath.push([ds.geomCoords[pt * 2], ds.geomCoords[pt * 2 + 1], z]);
         }
       } else {
         const z0 = (terrainEnabled ? elevSrc * terrainExaggeration : 0) + PATH_LIFT_M;
         const z1 = (terrainEnabled ? elevDst * terrainExaggeration : 0) + PATH_LIFT_M;
-        path.push([ds.nodeLon[ds.edgeSrc[edgeId]], ds.nodeLat[ds.edgeSrc[edgeId]], z0]);
-        path.push([ds.nodeLon[ds.edgeDst[edgeId]], ds.nodeLat[ds.edgeDst[edgeId]], z1]);
+        rawPath.push([ds.nodeLon[ds.edgeSrc[edgeId]], ds.nodeLat[ds.edgeSrc[edgeId]], z0]);
+        rawPath.push([ds.nodeLon[ds.edgeDst[edgeId]], ds.nodeLat[ds.edgeDst[edgeId]], z1]);
       }
 
-      if (path.length >= 2) {
-        out.push({ path, vc });
+      if (rawPath.length >= 2) {
+        // Offset polyline right by CARRIAGEWAY_OFFSET_M so opposing two-way links don't overlap.
+        const path: [number, number, number][] = new Array(rawPath.length);
+        const lat0 = rawPath[0][1];
+        const mPerDegLon = 111320 * Math.max(0.2, Math.cos((lat0 * Math.PI) / 180));
+        const mPerDegLat = 110540;
+        for (let i = 0; i < rawPath.length; i += 1) {
+          const prev = rawPath[Math.max(0, i - 1)];
+          const next = rawPath[Math.min(rawPath.length - 1, i + 1)];
+          const dxM = (next[0] - prev[0]) * mPerDegLon;
+          const dyM = (next[1] - prev[1]) * mPerDegLat;
+          const lenM = Math.hypot(dxM, dyM);
+          if (lenM > 0.2) {
+            const ox = ((dyM / lenM) * CARRIAGEWAY_OFFSET_M) / mPerDegLon;
+            const oy = ((-dxM / lenM) * CARRIAGEWAY_OFFSET_M) / mPerDegLat;
+            path[i] = [rawPath[i][0] + ox, rawPath[i][1] + oy, rawPath[i][2]];
+          } else {
+            path[i] = rawPath[i];
+          }
+        }
+        const speedRatio = 1.0 / Math.max(1.0, this.edgeBprMult[edgeId]);
+        const los =
+          speedRatio >= 0.85
+            ? 'A'
+            : speedRatio >= 0.7
+              ? 'B'
+              : speedRatio >= 0.55
+                ? 'C'
+                : speedRatio >= 0.4
+                  ? 'D'
+                  : speedRatio >= 0.3
+                    ? 'E'
+                    : 'F';
+        out.push({
+          path,
+          vc,
+          pcu: this.edgePcuSmooth[edgeId],
+          speedRatio,
+          los,
+        });
       }
     }
 

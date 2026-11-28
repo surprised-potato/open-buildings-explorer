@@ -41,6 +41,7 @@ import {
   type BuildingZonalEstimate,
 } from '../utils/buildingZonal';
 import { MOBILITY_MODE_HEX, type MobilityModeId } from '../utils/mobilityTypes';
+import type { JunctionSnapshot } from '../utils/junctionSignals';
 import { getPlaceMeta } from '../utils/place';
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -325,18 +326,22 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
   const [copiedId, setCopiedId] = useState(false);
   const [poisExpanded, setPoisExpanded] = useState(false);
   const [valueInfoOpen, setValueInfoOpen] = useState(false);
+  const [curationBusy, setCurationBusy] = useState(false);
+  const [curationStatus, setCurationStatus] = useState<string | null>(null);
   const [zonal, setZonal] = useState<BuildingZonalEstimate | null>(null);
   const [hazard, setHazard] = useState<BuildingHazard | null>(null);
   const [population, setPopulation] = useState<BuildingPopulation | null>(null);
-  const [tripStat, setTripStat] = useState<{ out: number; in: number; hours: number } | null>(null);
-
   const [firstSeen, setFirstSeen] = useState<BuildingFirstSeen | null>(null);
   const [populationWp, setPopulationWp] = useState<BuildingPopulation | null>(null);
   const [electricity, setElectricity] = useState<BuildingElectrification | null>(null);
+  const [tripStat, setTripStat] = useState<{ out: number; in: number; hours: number } | null>(null);
+
   useEffect(() => {
     setCopiedId(false);
     setPoisExpanded(false);
     setValueInfoOpen(false);
+    setCurationBusy(false);
+    setCurationStatus(null);
   }, [selectedFeature]);
 
   useEffect(() => {
@@ -444,6 +449,10 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
   if (!selectedFeature) return null;
 
   const isMobility = selectedFeature.layerId === 'mobility';
+  const isJunctionSignal = selectedFeature.layerId === 'junction-signal';
+  const junctionSnap = isJunctionSignal
+    ? (props as unknown as JunctionSnapshot)
+    : null;
   const mobilityOrigin =
     typeof props.origin_barangay === 'string' ? props.origin_barangay : '—';
   const mobilityDest =
@@ -545,6 +554,30 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
       ? props.bclass
       : hostRecord?.bclass ?? null;
 
+  const isPowerGrid = selectedFeature.layerId === 'power-grid';
+  const powerKind = typeof props.kind === 'string' ? props.kind : null;
+  const powerVoltageKv = typeof props.voltage_kv === 'number' ? props.voltage_kv : null;
+  const powerOperator = typeof props.operator === 'string' && props.operator.trim() ? props.operator : null;
+  const powerSource = typeof props.source === 'string' ? props.source : null;
+  const powerConfidence = typeof props.confidence === 'string' ? props.confidence : null;
+  const powerLengthKm = typeof props.length_km === 'number' ? props.length_km : null;
+  const powerOutputMw = typeof props.output_mw === 'string' && props.output_mw.trim() ? props.output_mw : null;
+  const powerPlantSource = typeof props.plant_source === 'string' && props.plant_source.trim() ? props.plant_source : null;
+
+  const powerFallbackTitle = isPowerGrid
+    ? `${powerVoltageKv ? `${powerVoltageKv} kV ` : ''}${
+        powerKind === 'minor_line'
+          ? 'Distribution Line'
+          : powerKind === 'cable'
+            ? 'Power Cable'
+            : powerKind === 'line'
+              ? 'Transmission Line'
+              : powerKind
+                ? formatClassLabel(powerKind)
+                : 'Power Feature'
+      }`
+    : null;
+
   const rawTitle =
     (isMobility
       ? `Traveller #${selectedFeature.id ?? '—'}`
@@ -552,6 +585,7 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
     (typeof props.name === 'string' && props.name.trim()) ||
     hostRecord?.name ||
     (typeof props.title === 'string' && props.title.trim()) ||
+    powerFallbackTitle ||
     (bclassLabel && bclassLabel !== 'unknown'
       ? `${formatClassLabel(bclassLabel)} Building`
       : null) ||
@@ -633,6 +667,38 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
     }
   };
 
+  const handleCuratePower = async (action: 'approve' | 'reject') => {
+    if (!gersId || curationBusy) return;
+    setCurationBusy(true);
+    setCurationStatus(null);
+    try {
+      const res = await fetch('/__dev/power-curation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: gersId, action }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        result?: { message?: string };
+      };
+      if (!res.ok || !data.ok) {
+        setCurationStatus(data.error || 'Curation failed');
+      } else {
+        window.dispatchEvent(new CustomEvent('twin:power-grid-updated'));
+        if (action === 'reject') {
+          setSelectedFeature(null);
+          return;
+        }
+        setCurationStatus(data.result?.message ?? 'Promoted to power_manual.geojson');
+      }
+    } catch (err) {
+      setCurationStatus(String(err));
+    } finally {
+      setCurationBusy(false);
+    }
+  };
+
   return (
     <aside
       className="hud-inspector glass-panel"
@@ -688,6 +754,188 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
       </header>
 
       <div className="hud-inspector-body scrollable-panel">
+        {isJunctionSignal && junctionSnap && (
+          <section
+            className="analytics-detail-card"
+            aria-label="Signalized Junction"
+            style={{ display: 'grid', gap: 10 }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span className="pill" style={{ fontWeight: 600 }}>
+                  {junctionSnap.legCount}-Way Junction
+                </span>
+                <span
+                  className="pill"
+                  style={{
+                    fontSize: 10.5,
+                    color: junctionSnap.source === 'osm' ? '#38bdf8' : '#a78bfa',
+                  }}
+                >
+                  {junctionSnap.source === 'osm' ? 'OSM Signal' : 'Inferred Arterial'}
+                </span>
+              </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
+                <span>Active</span>
+                <input
+                  type="checkbox"
+                  switch=""
+                  checked={junctionSnap.enabled}
+                  aria-label="Enable or disable this junction signal"
+                  onChange={(e) => {
+                    const sim = getActiveSimulation();
+                    if (!sim) return;
+                    sim.setJunctionOverride(junctionSnap.id, { enabled: e.target.checked });
+                    const updated = sim.getJunctionSnapshot(junctionSnap.id);
+                    if (updated) {
+                      setSelectedFeature({
+                        ...selectedFeature,
+                        properties: updated as unknown as Record<string, unknown>,
+                      });
+                    }
+                  }}
+                />
+              </label>
+            </div>
+
+            <div className="metrics-grid">
+              <div className="metric-box">
+                <div className="metric-label">Current Aspect</div>
+                <div
+                  className="metric-value"
+                  style={{
+                    fontSize: 13,
+                    color: !junctionSnap.enabled
+                      ? 'var(--text-muted)'
+                      : junctionSnap.activeAspect === 'green'
+                        ? '#10b981'
+                        : junctionSnap.activeAspect === 'amber'
+                          ? '#f59e0b'
+                          : '#ef4444',
+                  }}
+                >
+                  {junctionSnap.enabled
+                    ? `${junctionSnap.activeAspect.toUpperCase()} · ${junctionSnap.phaseRemainingSec.toFixed(1)}s`
+                    : 'DISABLED'}
+                </div>
+              </div>
+              <div className="metric-box">
+                <div className="metric-label">Total Queue</div>
+                <div className="metric-value" style={{ fontSize: 13 }}>
+                  {junctionSnap.totalQueuePcu.toFixed(1)} PCU
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gap: 6 }}>
+              <div className="section-label" style={{ margin: 0 }}>
+                N-Way Phases ({junctionSnap.controlMode === 'adaptive' ? 'Adaptive' : 'Fixed-Time'})
+              </div>
+              {junctionSnap.phases.map((ph) => {
+                const dotColor = !junctionSnap.enabled
+                  ? '#64748b'
+                  : ph.aspect === 'green'
+                    ? '#10b981'
+                    : ph.aspect === 'amber'
+                      ? '#f59e0b'
+                      : '#ef4444';
+                return (
+                  <div
+                    key={ph.index}
+                    className="metric-box"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      padding: '6px 8px',
+                      borderLeft: `3px solid ${dotColor}`,
+                    }}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <span style={{ fontWeight: 600, fontSize: 12 }}>
+                        Phase {ph.index + 1} · {ph.compassLabel}
+                      </span>
+                      <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                        Green {ph.fixedGreenSec}s (min {ph.minGreenSec}s / max {ph.maxGreenSec}s)
+                      </span>
+                    </div>
+                    <div style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>
+                      <div style={{ color: dotColor, fontWeight: 700 }}>
+                        {junctionSnap.enabled ? ph.aspect.toUpperCase() : 'OFF'}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                        {ph.queuePcu.toFixed(1)} PCU
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div style={{ display: 'grid', gap: 4 }}>
+              <div className="control-row">
+                <span style={{ fontSize: 11.5, fontWeight: 600 }}>Cycle Length</span>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>
+                  {junctionSnap.cycleSec}s
+                </span>
+              </div>
+              <input
+                type="range"
+                min={40}
+                max={180}
+                step={5}
+                value={junctionSnap.cycleSec}
+                disabled={!junctionSnap.enabled}
+                aria-label="Junction signal cycle length in seconds"
+                onChange={(e) => {
+                  const sim = getActiveSimulation();
+                  if (!sim) return;
+                  sim.setJunctionOverride(junctionSnap.id, {
+                    cycleSec: Number(e.target.value),
+                  });
+                  const updated = sim.getJunctionSnapshot(junctionSnap.id);
+                  if (updated) {
+                    setSelectedFeature({
+                      ...selectedFeature,
+                      properties: updated as unknown as Record<string, unknown>,
+                    });
+                  }
+                }}
+              />
+            </div>
+
+            {junctionSnap.hasOverride && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ fontSize: 11.5 }}
+                onClick={() => {
+                  const sim = getActiveSimulation();
+                  if (!sim) return;
+                  sim.resetJunctionOverride(junctionSnap.id);
+                  const updated = sim.getJunctionSnapshot(junctionSnap.id);
+                  if (updated) {
+                    setSelectedFeature({
+                      ...selectedFeature,
+                      properties: updated as unknown as Record<string, unknown>,
+                    });
+                  }
+                }}
+              >
+                Reset to Default Timing
+              </button>
+            )}
+          </section>
+        )}
+
         {isMobility && (
           <section
             className="analytics-detail-card mobility-traveller-card"
@@ -965,8 +1213,61 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
           groundElevation !== null ||
           coordsLabel !== null ||
           bclassLabel !== null ||
-          poiCount !== null) && (
+          poiCount !== null ||
+          isPowerGrid) && (
           <div className="metrics-grid">
+            {isPowerGrid && powerKind !== null && (
+              <div className="metric-box">
+                <div className="metric-label">Power Type</div>
+                <div className="metric-value" style={{ fontSize: 13 }}>
+                  {formatClassLabel(powerKind)}
+                </div>
+              </div>
+            )}
+            {isPowerGrid && powerVoltageKv !== null && (
+              <div className="metric-box">
+                <div className="metric-label">Voltage</div>
+                <div className="metric-value" style={{ fontSize: 13 }}>
+                  {powerVoltageKv} kV
+                </div>
+              </div>
+            )}
+            {isPowerGrid && powerOperator !== null && (
+              <div className="metric-box">
+                <div className="metric-label">Operator</div>
+                <div className="metric-value" style={{ fontSize: 12.5 }}>
+                  {powerOperator}
+                </div>
+              </div>
+            )}
+            {isPowerGrid && powerLengthKm !== null && (
+              <div className="metric-box">
+                <div className="metric-label">Segment Length</div>
+                <div className="metric-value" style={{ fontSize: 13 }}>
+                  {powerLengthKm.toFixed(2)} km
+                </div>
+              </div>
+            )}
+            {isPowerGrid && (powerPlantSource !== null || powerOutputMw !== null) && (
+              <div className="metric-box">
+                <div className="metric-label">Generation</div>
+                <div className="metric-value" style={{ fontSize: 12.5 }}>
+                  {[powerPlantSource ? formatClassLabel(powerPlantSource) : null, powerOutputMw]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+              </div>
+            )}
+            {isPowerGrid && (powerSource !== null || powerConfidence !== null) && (
+              <div className="metric-box">
+                <div className="metric-label">Source / Confidence</div>
+                <div className="metric-value" style={{ fontSize: 12.5 }}>
+                  {[powerSource?.toUpperCase(), powerConfidence ? formatClassLabel(powerConfidence) : null]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+              </div>
+            )}
             {bclassLabel !== null && (
               <div className="metric-box">
                 <div className="metric-label">Class</div>
@@ -1303,6 +1604,52 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
             )}
           </section>
         )}
+
+        {import.meta.env?.DEV &&
+          isPowerGrid &&
+          gersId &&
+          (powerConfidence === 'inferred' || (powerSource && powerSource.startsWith('ml'))) && (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+                padding: '8px 9px',
+                borderRadius: 'var(--radius-sm)',
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              <div className="metric-label">ML Detection Review (Dev)</div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ flex: 1, justifyContent: 'center' }}
+                  disabled={curationBusy}
+                  onClick={() => void handleCuratePower('approve')}
+                >
+                  <Check size={13} />
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  style={{ flex: 1, justifyContent: 'center' }}
+                  disabled={curationBusy}
+                  onClick={() => void handleCuratePower('reject')}
+                >
+                  <X size={13} />
+                  Reject FP
+                </button>
+              </div>
+              {curationStatus && (
+                <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                  {curationStatus}
+                </div>
+              )}
+            </div>
+          )}
 
         {!isMobility && gersId && (
           <div

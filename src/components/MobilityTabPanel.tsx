@@ -1,5 +1,5 @@
 import { MapPin } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getActiveSimulation } from '../utils/mobilitySim';
 import { useTwinStore } from '../layers/registry';
 import {
@@ -9,6 +9,7 @@ import {
   type MobilityColorMode,
   type MobilityModeId,
   type MobilityPurposeId,
+  type SignalControlMode,
 } from '../utils/mobilityTypes';
 
 const MODE_CHIP_ITEMS: Array<{
@@ -52,6 +53,11 @@ const MODE_CHIP_ITEMS: Array<{
 const COLOR_MODE_OPTIONS: Array<{ value: MobilityColorMode; label: string }> = [
   { value: 'mode', label: 'Mode' },
   { value: 'speed', label: 'Traffic Speed' },
+];
+
+const SIGNAL_MODE_OPTIONS: Array<{ value: SignalControlMode; label: string }> = [
+  { value: 'fixed', label: 'Fixed' },
+  { value: 'adaptive', label: 'Adaptive' },
 ];
 
 const BARANGAY_FLOW_OPTIONS: Array<{
@@ -150,6 +156,12 @@ export function MobilityTabPanel({
     setMobilityColorMode,
     mobilityShowCongestedRoads,
     setMobilityShowCongestedRoads,
+    mobilitySignalsEnabled,
+    setMobilitySignalsEnabled,
+    mobilitySignalControlMode,
+    setMobilitySignalControlMode,
+    mobilityShowSignals,
+    setMobilityShowSignals,
     mobilityStats,
   } = useTwinStore();
 
@@ -174,12 +186,67 @@ export function MobilityTabPanel({
     0
   );
   const tti = mobilityStats.travelTimeIndex ?? 1.0;
+  const speedRatio = mobilityStats.avgSpeedRatio ?? 1.0;
+  const losGrade =
+    !mobilityCongestionEnabled || speedRatio >= 0.85
+      ? 'A'
+      : speedRatio >= 0.7
+        ? 'B'
+        : speedRatio >= 0.55
+          ? 'C'
+          : speedRatio >= 0.4
+            ? 'D'
+            : speedRatio >= 0.3
+              ? 'E'
+              : 'F';
   const ttiColor =
     !mobilityCongestionEnabled || tti < 1.1
       ? 'var(--success)'
       : tti < 1.35
         ? 'var(--warning)'
         : 'var(--danger)';
+
+  const [telemetryHistory, setTelemetryHistory] = useState<
+    Array<{ tti: number; queued: number }>
+  >([]);
+
+  useEffect(() => {
+    if (!mobilityStats.loaded) return;
+    setTelemetryHistory((prev) => {
+      const next = [
+        ...prev,
+        {
+          tti: mobilityStats.travelTimeIndex ?? 1.0,
+          queued: mobilityStats.queuedAgentsAtSignals ?? 0,
+        },
+      ];
+      return next.length > 48 ? next.slice(next.length - 48) : next;
+    });
+  }, [mobilityStats]);
+
+  const sparklinePaths = useMemo(() => {
+    if (telemetryHistory.length < 2) return null;
+    const w = 220;
+    const h = 34;
+    const maxTti = Math.max(1.5, ...telemetryHistory.map((p) => p.tti));
+    const maxQ = Math.max(10, ...telemetryHistory.map((p) => p.queued));
+    const n = telemetryHistory.length - 1;
+    const ttiPts = telemetryHistory
+      .map((p, i) => {
+        const x = (i / n) * w;
+        const y = h - 3 - ((Math.max(1, p.tti) - 1) / Math.max(0.1, maxTti - 1)) * (h - 6);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+    const qPts = telemetryHistory
+      .map((p, i) => {
+        const x = (i / n) * w;
+        const y = h - 3 - (p.queued / maxQ) * (h - 6);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+    return { ttiPts, qPts, w, h };
+  }, [telemetryHistory]);
 
   return (
     <>
@@ -202,7 +269,23 @@ export function MobilityTabPanel({
         </div>
 
         <div className="metric-box">
-          <div className="metric-label">Traffic Delay (TTI)</div>
+          <div className="metric-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>Traffic Delay (TTI)</span>
+            {mobilityStats.loaded && (
+              <span
+                style={{
+                  fontSize: 9.5,
+                  fontWeight: 700,
+                  padding: '1px 4px',
+                  borderRadius: 4,
+                  background: 'rgba(148, 163, 184, 0.16)',
+                  color: ttiColor,
+                }}
+              >
+                LoS {losGrade}
+              </span>
+            )}
+          </div>
           <div className="metric-value" style={{ fontSize: 13, color: ttiColor }}>
             {mobilityStats.loaded ? `${tti.toFixed(2)}×` : '—'}
             <span
@@ -330,6 +413,132 @@ export function MobilityTabPanel({
         />
         <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
           Jeepney = 15–20 pax (2.0 PCU) · Walk = separate sidewalk (0 PCU)
+        </span>
+      </section>
+
+      <section className="layer-card">
+        <div className="layer-row">
+          <span style={{ fontWeight: 600, fontSize: 12 }}>
+            Junction Signals (N-Way)
+          </span>
+          <input
+            type="checkbox"
+            switch=""
+            checked={mobilitySignalsEnabled}
+            aria-label="Toggle N-way junction signals"
+            onChange={(e) => setMobilitySignalsEnabled(e.target.checked)}
+          />
+        </div>
+
+        <div className="layer-row">
+          <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+            Show Signal Heads
+          </span>
+          <input
+            type="checkbox"
+            switch=""
+            checked={mobilityShowSignals}
+            disabled={!mobilitySignalsEnabled}
+            aria-label="Toggle signal head markers on map"
+            onChange={(e) => setMobilityShowSignals(e.target.checked)}
+          />
+        </div>
+
+        <div className="control-row" style={{ marginTop: 2 }}>
+          <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Timing</span>
+          <div className="segmented-control" role="group" aria-label="Signal timing mode">
+            {SIGNAL_MODE_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                disabled={!mobilitySignalsEnabled}
+                className={`segmented-btn ${mobilitySignalControlMode === opt.value ? 'active' : ''}`}
+                aria-pressed={mobilitySignalControlMode === opt.value}
+                onClick={() => setMobilitySignalControlMode(opt.value)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: 6,
+            marginTop: 6,
+            paddingTop: 6,
+            borderTop: '1px dashed var(--border-subtle)',
+            fontSize: 11,
+          }}
+        >
+          <div>
+            <div style={{ color: 'var(--text-muted)', fontSize: 10 }}>Junctions</div>
+            <div style={{ fontWeight: 600, fontFamily: 'var(--font-mono)' }}>
+              {mobilitySignalsEnabled ? mobilityStats.signalizedJunctionCount : 0}
+            </div>
+          </div>
+          <div>
+            <div style={{ color: 'var(--text-muted)', fontSize: 10 }}>At Red</div>
+            <div style={{ fontWeight: 600, fontFamily: 'var(--font-mono)' }}>
+              {mobilitySignalsEnabled ? mobilityStats.queuedAgentsAtSignals : 0}
+            </div>
+          </div>
+          <div>
+            <div style={{ color: 'var(--text-muted)', fontSize: 10 }}>Avg Delay</div>
+            <div style={{ fontWeight: 600, fontFamily: 'var(--font-mono)' }}>
+              {mobilitySignalsEnabled ? `${mobilityStats.avgSignalDelaySec.toFixed(0)}s` : '0s'}
+            </div>
+          </div>
+        </div>
+
+        {sparklinePaths && (
+          <div style={{ marginTop: 4 }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: 9.5,
+                color: 'var(--text-muted)',
+                marginBottom: 2,
+              }}
+            >
+              <span style={{ color: '#38bdf8' }}>— TTI Trend</span>
+              <span style={{ color: '#f87171' }}>— Red-Light Queue</span>
+            </div>
+            <svg
+              viewBox={`0 0 ${sparklinePaths.w} ${sparklinePaths.h}`}
+              width="100%"
+              height={34}
+              role="img"
+              aria-label="Live traffic delay and red-light queue trend"
+              style={{
+                display: 'block',
+                background: 'rgba(15, 23, 42, 0.35)',
+                borderRadius: 6,
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              <polyline
+                fill="none"
+                stroke="#f87171"
+                strokeWidth="1.4"
+                strokeOpacity="0.85"
+                points={sparklinePaths.qPts}
+              />
+              <polyline
+                fill="none"
+                stroke="#38bdf8"
+                strokeWidth="1.6"
+                points={sparklinePaths.ttiPts}
+              />
+            </svg>
+          </div>
+        )}
+
+        <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+          Click any junction marker on the map to inspect N-way phases or edit timing.
         </span>
       </section>
 

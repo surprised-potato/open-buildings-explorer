@@ -8,6 +8,8 @@ export type MobilityBarangayFilter = 'all' | 'from' | 'to' | 'both';
 
 export type MobilityColorMode = 'mode' | 'speed';
 
+export type SignalControlMode = 'fixed' | 'adaptive';
+
 export type MobilityPhaseLabel = 'AM Rush' | 'Midday' | 'PM Rush' | 'Night';
 
 export interface MobilityModeMeta {
@@ -103,6 +105,9 @@ export interface MobilitySimStats {
   travelTimeIndex: number;
   congestedEdgeCount: number;
   peakVcRatio: number;
+  signalizedJunctionCount: number;
+  queuedAgentsAtSignals: number;
+  avgSignalDelaySec: number;
   selectedBarangayOutbound: number;
   /** Purposes of active trips whose home end is in the selected barangay (residents' trips). */
   selectedBarangayPurposes: Record<MobilityPurposeId, number>;
@@ -151,9 +156,14 @@ export interface SelectedAgentInfo {
   destBuilding: MobilityBuildingRef | null;
 }
 
+export type TrafficLosGrade = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
+
 export interface CongestedEdgeSegment {
   path: [number, number, number][];
   vc: number;
+  pcu: number;
+  speedRatio: number;
+  los: TrafficLosGrade;
 }
 
 export const BUILDING_WEIGHT_SCALE = 64;
@@ -214,6 +224,8 @@ export interface MobilityDataset {
   ptCumFrac: Float32Array;
   /** Optional building-level origin/destination table (mobility_buildings.bin). */
   buildings?: MobilityBuildings;
+  /** Optional OSM highway=traffic_signals coordinates [lon, lat] from transport_osm.json. */
+  osmSignals?: Array<[number, number]>;
 }
 
 export interface MobilitySimParams {
@@ -227,6 +239,8 @@ export interface MobilitySimParams {
   opacity: number;
   congestionEnabled?: boolean;
   congestionLoadScale?: number;
+  signalsEnabled?: boolean;
+  signalControlMode?: SignalControlMode;
   colorMode?: MobilityColorMode;
   /** Exponential deterrence length (km) in f(d)=d^-beta*exp(-d/lambda). */
   gravityLambdaKm?: number;
@@ -238,9 +252,13 @@ export interface MobilitySimParams {
 
 export interface MobilityRenderSlice {
   count: number;
-  positions: Float32Array;
+  positions: Float64Array;
+  tailPositions: Float64Array;
   colors: Uint8Array;
   radii: Float32Array;
+  widths: Float32Array;
+  brakeCount: number;
+  brakePositions: Float64Array;
 }
 
 export interface MobilityDiurnalState {
@@ -321,6 +339,9 @@ export function createEmptyMobilityStats(): MobilitySimStats {
     travelTimeIndex: 1,
     congestedEdgeCount: 0,
     peakVcRatio: 0,
+    signalizedJunctionCount: 0,
+    queuedAgentsAtSignals: 0,
+    avgSignalDelaySec: 0,
     selectedBarangayOutbound: 0,
     selectedBarangayPurposes: { hbw: 0, hbe: 0, hbo: 0 },
     selectedBarangayInbound: 0,
