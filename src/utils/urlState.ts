@@ -19,7 +19,7 @@ export interface UrlViewState {
   place?: string;
 }
 
-const VALID_THEMES = new Set<BasemapTheme>(['dark', 'light', 'satellite']);
+const VALID_THEMES = new Set<BasemapTheme>(['dark', 'light', 'satellite', 'night']);
 const VALID_VIEWS = new Set<AppView>(['explore', 'analyze', 'simulate', 'reports']);
 const VALID_COLOR_MODES = new Set<BuildingColorMode>([
   'height',

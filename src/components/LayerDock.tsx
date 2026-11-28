@@ -15,6 +15,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useTwinStore } from '../layers/registry';
 import { POWER_GRID_FILTER_OPTIONS } from '../layers/builtins/powerGridLayer';
 import { Tooltip } from './Tooltip';
+import { OpacityScrubber } from './OpacityScrubber';
 import type {
   BuildingClassConfidenceFilter,
   BuildingColorMode,
@@ -466,6 +467,25 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
                           {layer.name}
                         </div>
                       </Tooltip>
+                      {entry.visible && (
+                        <Tooltip
+                          side="right"
+                          content={
+                            <>
+                              <strong>Opacity</strong>
+                              Drag sideways (hold Shift for finer steps), scroll, or use the arrow keys. Double-click
+                              to reset to {Math.round(layer.defaultOpacity * 100)}%.
+                            </>
+                          }
+                        >
+                          <OpacityScrubber
+                            value={entry.opacity}
+                            defaultValue={layer.defaultOpacity}
+                            label={`${layer.name} opacity`}
+                            onChange={(val) => setOpacity(layer.id, val)}
+                          />
+                        </Tooltip>
+                      )}
                       <input
                         type="checkbox"
                         switch=""
@@ -477,20 +497,6 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
 
                     {entry.visible && (
                       <>
-                        <div className="control-row">
-                          <span>Opacity</span>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>
-                            {Math.round(entry.opacity * 100)}%
-                          </span>
-                        </div>
-                        <RangeSlider
-                          value={entry.opacity}
-                          min={0}
-                          max={1}
-                          step={0.05}
-                          ariaLabel={`${layer.name} opacity`}
-                          onChange={(val) => setOpacity(layer.id, val)}
-                        />
 
                         {layer.id === 'power-grid' && (
                           <div

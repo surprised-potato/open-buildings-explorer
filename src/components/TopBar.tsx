@@ -2,11 +2,16 @@ import {
   Building2,
   Check,
   Compass,
+  Lightbulb,
   MapPin,
+  Moon,
   Ruler,
+  Satellite,
   Search,
   Share2,
+  Sun,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { placeLandmarks } from '../layers/builtins';
@@ -16,6 +21,7 @@ import type { BasemapTheme, SearchablePlaceItem } from '../layers/types';
 import type { MeasureMode } from './MeasureControl';
 import { PlaceSwitcher } from './PlaceSwitcher';
 import { ViewSwitcher } from './ViewSwitcher';
+import { Tooltip } from './Tooltip';
 
 export type { CameraPreset } from '../utils/place';
 
@@ -42,10 +48,16 @@ interface SearchOption {
   place?: SearchablePlaceItem;
 }
 
-const THEMES: Array<{ value: BasemapTheme; label: string }> = [
-  { value: 'dark', label: 'Dark' },
-  { value: 'light', label: 'Light' },
-  { value: 'satellite', label: 'Satellite' },
+const THEMES: Array<{ value: BasemapTheme; label: string; hint: string; Icon: LucideIcon }> = [
+  { value: 'dark', label: 'Dark', hint: 'Dark street map (CARTO)', Icon: Moon },
+  { value: 'light', label: 'Light', hint: 'Light street map (CARTO)', Icon: Sun },
+  { value: 'satellite', label: 'Satellite', hint: 'Satellite imagery (Esri, or Google with your key)', Icon: Satellite },
+  {
+    value: 'night',
+    label: 'Night lights',
+    hint: 'NASA Black Marble 2016 (about 500 m), with HREA 2020 settlement lights (30 m) over Negros Occidental',
+    Icon: Lightbulb,
+  },
 ];
 
 export function TopBar({
@@ -264,22 +276,41 @@ export function TopBar({
   return (
     <header className="hud-topbar glass-panel">
       <div className="hud-topbar-left">
-        <div
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: 'var(--radius-sm)',
-            background: 'var(--accent-soft)',
-            border: '1px solid var(--accent)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'var(--accent)',
-            flexShrink: 0,
-          }}
+        <Tooltip
+          side="bottom"
+          content={
+            countsSummary ? (
+              <>
+                <strong>{countsSummary.total.toLocaleString()} buildings</strong>
+                Heights: {countsSummary.pctMeasured}% measured, {countsSummary.pctFloors}% from floor counts,{' '}
+                {countsSummary.pctEstimated}% estimated.
+                {typeof countsSummary.commercial === 'number' && countsSummary.commercial > 0
+                  ? ` ${countsSummary.commercial.toLocaleString()} commercial.`
+                  : ''}
+                {typeof countsSummary.linkedPlaces === 'number' && countsSummary.linkedPlaces > 0
+                  ? ` ${countsSummary.linkedPlaces.toLocaleString()} linked places.`
+                  : ''}
+              </>
+            ) : null
+          }
         >
-          <Building2 size={17} />
-        </div>
+          <div
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--accent-soft)',
+              border: '1px solid var(--accent)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--accent)',
+              flexShrink: 0,
+            }}
+          >
+            <Building2 size={17} />
+          </div>
+        </Tooltip>
         <div className="hud-topbar-brand">
           <PlaceSwitcher />
           <span className="hud-topbar-subtitle">
@@ -289,7 +320,7 @@ export function TopBar({
 
         {countsSummary && (
           <div
-            className="pill"
+            className="pill topbar-stats"
             title={`Measured (${countsSummary.pctMeasured}%) / Floors (${countsSummary.pctFloors}%) / Estimated (${countsSummary.pctEstimated}%) heights`}
           >
             <strong>{countsSummary.total.toLocaleString()}</strong> buildings
@@ -303,7 +334,7 @@ export function TopBar({
         )}
       </div>
 
-      <div className="hud-topbar-center" style={{ flexWrap: 'wrap' }}>
+      <div className="hud-topbar-center">
         <div
           ref={searchContainerRef}
           className="search-combobox"
@@ -449,10 +480,7 @@ export function TopBar({
           </div>
         )}
 
-        <nav
-          aria-label="Camera presets"
-          style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}
-        >
+        <nav aria-label="Camera presets" className="camera-presets">
           {getPlaceMeta().cameraPresets.map((preset) => (
             <button
               key={preset.id}
@@ -468,17 +496,29 @@ export function TopBar({
 
       <div className="hud-topbar-right">
         <ViewSwitcher />
-        <div className="segmented-control" role="group" aria-label="Basemap theme">
-          {THEMES.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              className={`segmented-btn ${theme === item.value ? 'active' : ''}`}
-              onClick={() => setTheme(item.value)}
-              aria-pressed={theme === item.value}
+        <div className="segmented-control basemap-switcher" role="group" aria-label="Basemap theme">
+          {THEMES.map(({ value, label, hint, Icon }) => (
+            <Tooltip
+              key={value}
+              side="bottom"
+              content={
+                <>
+                  <strong>{label}</strong>
+                  {hint}
+                </>
+              }
+              style={{ display: 'flex' }}
             >
-              {item.label}
-            </button>
+              <button
+                type="button"
+                className={`segmented-btn basemap-btn ${theme === value ? 'active' : ''}`}
+                onClick={() => setTheme(value)}
+                aria-pressed={theme === value}
+                aria-label={`${label} basemap`}
+              >
+                <Icon size={14} aria-hidden="true" />
+              </button>
+            </Tooltip>
           ))}
         </div>
 

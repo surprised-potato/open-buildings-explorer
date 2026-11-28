@@ -1,7 +1,7 @@
 import type { Layer as DeckLayer } from '@deck.gl/core';
 import type maplibregl from 'maplibre-gl';
 
-export type BasemapTheme = 'dark' | 'light' | 'satellite';
+export type BasemapTheme = 'dark' | 'light' | 'satellite' | 'night';
 
 export type BuildingColorMode =
   | 'height'

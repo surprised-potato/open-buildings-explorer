@@ -297,6 +297,85 @@ input[type='range']:hover::-moz-range-thumb {
   color: var(--text-muted);
 }
 
+/* Fixed-size top bar: one row at a set height; long content scrolls or truncates instead of wrapping. */
+.hud-topbar {
+  height: var(--hud-topbar-height);
+  flex-wrap: nowrap;
+}
+.hud-topbar-left {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.hud-topbar-brand {
+  width: 200px;
+  min-width: 0;
+}
+.hud-topbar-brand .place-switcher select {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hud-topbar-subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar-stats {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.hud-topbar-center {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.hud-topbar-center > .search-combobox,
+.hud-topbar-center > .active-barangay-chip {
+  flex-shrink: 0;
+}
+.active-barangay-chip {
+  max-width: 180px;
+}
+.active-barangay-focus > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.camera-presets {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+}
+.camera-presets::-webkit-scrollbar {
+  display: none;
+}
+.camera-presets > .pill-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.hud-topbar-right {
+  flex: 0 0 auto;
+}
+.basemap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  padding-left: 0;
+  padding-right: 0;
+}
+/* The building counts stay in the logo's tooltip when the bar is too narrow for the pill. */
+@media (max-width: 1700px) {
+  .hud-topbar .topbar-stats { display: none; }
+}
+
 /* Left Layer Dock */
 .hud-dock {
   grid-column: 1;
@@ -717,6 +796,33 @@ input[type='range']:hover::-moz-range-thumb {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+/* Compact opacity control in a layer row (see OpacityScrubber). */
+.opacity-scrubber {
+  flex-shrink: 0;
+  width: 44px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: linear-gradient(90deg, var(--accent-soft) var(--fill), transparent var(--fill));
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+}
+.opacity-scrubber:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+.opacity-scrubber:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .layer-title {
@@ -1627,12 +1733,14 @@ dialog.hud-modal::backdrop {
 
   /* Top bar: brand + theme/measure/share on one row, search on the next. */
   .hud-topbar {
+    height: auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 6px 8px;
     padding: 8px;
   }
   .hud-topbar-left { grid-column: 1; grid-row: 1; min-width: 0; }
+  .hud-topbar-brand { width: auto; }
   .hud-topbar-right { grid-column: 2; grid-row: 1; gap: 6px; }
   .hud-topbar-center { grid-column: 1 / -1; grid-row: 2; width: 100%; }
   .hud-topbar-subtitle,

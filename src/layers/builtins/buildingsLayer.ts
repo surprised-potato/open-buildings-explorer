@@ -1,5 +1,6 @@
 import type { ExpressionSpecification } from 'maplibre-gl';
 import type {
+  BasemapTheme,
   BuildingClassConfidenceFilter,
   BuildingColorMode,
   LegendItem,
@@ -101,7 +102,7 @@ export const POI_CATEGORY_COLORS: Record<string, string> = {
 
 function buildBuildingColorExpression(
   mode: BuildingColorMode,
-  theme: 'dark' | 'light' | 'satellite',
+  theme: BasemapTheme,
   poiCategoryFilter?: string,
   confidenceFilter?: BuildingClassConfidenceFilter
 ): ExpressionSpecification {

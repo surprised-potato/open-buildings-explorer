@@ -54,6 +54,7 @@ import type {
   SelectedAgentInfo,
 } from '../utils/mobilityTypes';
 import { decodeUrlState, encodeUrlState } from '../utils/urlState';
+import { buildNightStyle, loadNightLightsMeta } from '../utils/nightBasemap';
 import type { MeasureMode } from './MeasureControl';
 import { PLACE_SLUG, getPlaceMeta } from '../utils/place';
 import { idAt, loadBuildingPopulation, residentsAt } from '../utils/buildingPopulation';
@@ -163,6 +164,9 @@ function getBasemapStyle(theme: BasemapTheme): string | StyleSpecification {
   }
   if (theme === 'satellite') {
     return ESRI_SATELLITE_STYLE;
+  }
+  if (theme === 'night') {
+    return buildNightStyle(null, '');
   }
   return 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
 }
@@ -484,7 +488,8 @@ export function TwinViewport({
   } | null>(null);
   const overlayRef = useRef<MapLibreOverlay | null>(null);
   const styleReadyRef = useRef(false);
-  const prevStyleKeyRef = useRef<string>(`${theme}:default`);
+  // Night starts with Black Marble only; the theme effect then swaps in the style with settlement lights.
+  const prevStyleKeyRef = useRef<string>(theme === 'night' ? 'night:initial' : `${theme}:default`);
   const hoveredBuildingIdRef = useRef<string | number | null>(null);
   const prevSelectedBuildingIdRef = useRef<string | number | null>(null);
   const prevCatMatchIdsRef = useRef<string[]>([]);
@@ -1789,9 +1794,11 @@ export function TwinViewport({
         : `${theme}:default`;
 
     if (prevStyleKeyRef.current === styleKey) return;
+    const prevKey = prevStyleKeyRef.current;
     prevStyleKeyRef.current = styleKey;
 
     let cancelled = false;
+    let applied = false;
 
     async function applyThemeStyle() {
       if (!map) return;
@@ -1805,6 +1812,7 @@ export function TwinViewport({
           // Ignore if terrain already cleared
         }
         map.setStyle(nextStyle, { diff: false });
+        applied = true;
       };
 
       if (theme === 'satellite' && trimmedKey) {
@@ -1820,6 +1828,14 @@ export function TwinViewport({
         }
       }
 
+      if (theme === 'night') {
+        const dataBase = `${import.meta.env?.BASE_URL ?? '/'}data/_region/`;
+        const meta = await loadNightLightsMeta(dataBase);
+        if (cancelled) return;
+        swapStyle(buildNightStyle(meta, dataBase));
+        return;
+      }
+
       if (cancelled) return;
       swapStyle(getBasemapStyle(theme));
     }
@@ -1827,6 +1843,8 @@ export function TwinViewport({
     void applyThemeStyle();
     return () => {
       cancelled = true;
+      // Cancelled before the (async) swap: forget the key so the next run applies it (StrictMode re-runs effects).
+      if (!applied) prevStyleKeyRef.current = prevKey;
     };
   }, [theme, googleMapsApiKey, onNotify]);
 
