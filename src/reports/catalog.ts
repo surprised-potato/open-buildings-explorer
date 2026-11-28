@@ -715,6 +715,132 @@ const propertyReport: ReportDefinition = {
   },
 };
 
+const ELECTRICITY_CLASS_SHORT = [
+  'No data',
+  'Built after 2020',
+  'Electrified',
+  'Uncertain',
+  'Unelectrified',
+  'Unelectrified, remote',
+  'Remote, no score',
+];
+
+const electricityReport: ReportDefinition = {
+  id: 'electricity-access',
+  title: 'Electricity access (night lights)',
+  description:
+    'Buildings and people by likely electricity access from HREA night-time light (2020), by barangay, with the remote dark clusters to check first.',
+  category: 'City',
+  build: (ctx): ReportOutput => {
+    const e = ctx.electrification;
+    if (!e) {
+      return {
+        title: 'Electricity access (night lights)',
+        subtitle: 'Loading data…',
+        sections: [{ heading: 'Loading', note: 'Electrification estimates are still loading, or not built for this place yet.' }],
+        caveats: [],
+      };
+    }
+    const m = e.meta;
+    const dark = (v: number[]) => (v[4] ?? 0) + (v[5] ?? 0) + (v[6] ?? 0);
+    const remote = (v: number[]) => (v[5] ?? 0) + (v[6] ?? 0);
+    const total = (v: number[]) => v.reduce((a, b) => a + b, 0);
+    const rows = Object.entries(m.perBarangay)
+      .map(([name, b]) => ({ name, b, darkPeople: dark(b.peoplePsa) }))
+      .sort((x, y) => y.darkPeople - x.darkPeople);
+    const clusters = [...e.clusters].sort((a, b) => b.people_psa - a.people_psa);
+    const remoteClusters = clusters.filter((c) => c.remote);
+    return {
+      title: 'Electricity access (night lights)',
+      subtitle: `${placeName()} · ${n0(total(m.buildings))} buildings · HREA ${m.years[m.years.length - 1]}`,
+      sections: [
+        {
+          heading: 'Totals (estimate)',
+          facts: [
+            ['Buildings likely electrified', `${n0(m.buildings[2])} (${pct(m.buildings[2], total(m.buildings))})`],
+            ['Buildings likely unelectrified', `${n0(dark(m.buildings))} (${pct(dark(m.buildings), total(m.buildings))})`],
+            ['… of which remote (1 km+ from light)', n0(remote(m.buildings))],
+            ['People in likely unelectrified buildings (census-matched)', n0(dark(m.peoplePsa))],
+            ['People in likely unelectrified buildings (WorldPop)', n0(dark(m.peopleWorldpop))],
+            ['Uncertain (light score 0.2–0.5)', `${n0(m.buildings[3])} buildings, ${n0(m.peoplePsa[3])} people`],
+            ['Built after 2020 (not scored)', n0(m.buildings[1])],
+            ['Dark clusters (250 m cells)', `${n0(clusters.length)}, ${n0(remoteClusters.length)} remote`],
+          ],
+          charts: [
+            {
+              kind: 'donut',
+              title: 'People by class (census-matched)',
+              centerLabel: 'people',
+              items: m.peoplePsa.map((v, i) => ({ label: ELECTRICITY_CLASS_SHORT[i], value: v })).filter((x) => x.value > 0),
+            },
+          ],
+        },
+        {
+          heading: 'Lit settlements over time',
+          charts: [
+            {
+              kind: 'bar',
+              title: 'Share of scored buildings lit (light score ≥ 0.5)',
+              items: m.years.map((y, i) => ({
+                label: String(y),
+                value: (m.litShareByYear[i] ?? 0) * 100,
+                display: m.litShareByYear[i] === null ? '–' : `${((m.litShareByYear[i] ?? 0) * 100).toFixed(1)}%`,
+              })),
+            },
+          ],
+          note: 'Same footprints scored against each year of HREA; buildings that did not exist yet still count, so this tracks light reaching existing places.',
+        },
+        {
+          heading: 'By barangay',
+          charts: [
+            {
+              kind: 'stack',
+              title: 'People by class, top 15 barangays by people in dark buildings',
+              series: ['Electrified', 'Uncertain', 'Unelectrified', 'Remote'],
+              normalize: false,
+              rows: rows.slice(0, 15).map((r) => ({
+                label: r.name,
+                values: [r.b.peoplePsa[2], r.b.peoplePsa[3], r.b.peoplePsa[4], remote(r.b.peoplePsa)],
+              })),
+            },
+          ],
+          table: {
+            columns: [
+              'Barangay', 'Buildings', 'Electrified', 'Uncertain', 'Unelectrified', 'Remote',
+              'People dark (census)', 'People dark (WorldPop)', 'Lit 2013', 'Lit 2020',
+            ],
+            rows: rows.map(({ name, b }) => [
+              name, n0(total(b.buildings)), pct(b.buildings[2], total(b.buildings)), n0(b.buildings[3]),
+              n0(b.buildings[4]), n0(remote(b.buildings)), n0(dark(b.peoplePsa)), n0(dark(b.peopleWorldpop)),
+              b.litShareByYear[0] === null ? '–' : `${(100 * (b.litShareByYear[0] ?? 0)).toFixed(0)}%`,
+              b.litShareByYear[b.litShareByYear.length - 1] === null
+                ? '–'
+                : `${(100 * (b.litShareByYear[b.litShareByYear.length - 1] ?? 0)).toFixed(0)}%`,
+            ]),
+          },
+        },
+        {
+          heading: 'Largest remote dark clusters',
+          table: {
+            columns: ['Barangay', 'Buildings', 'People (census)', 'People (WorldPop)', 'To lit area km', 'Lat, lon'],
+            rows: remoteClusters.slice(0, 25).map((c) => [
+              c.barangay, c.buildings, n1(c.people_psa), n1(c.people_wp),
+              c.dist_lit_km === null ? '25+' : c.dist_lit_km.toFixed(1),
+              `${c.center[1].toFixed(5)}, ${c.center[0].toFixed(5)}`,
+            ]),
+          },
+          note: 'Turn on the "Likely Unelectrified Areas" layer to see every cluster on the map, province-wide.',
+        },
+      ],
+      caveats: [
+        m.note,
+        m.source,
+        'People are modelled per building: census-matched spreads each barangay’s PSA 2020 total over its homes; WorldPop keeps WorldPop’s own 2020 grid totals.',
+      ],
+    };
+  },
+};
+
 const terrainReport: ReportDefinition = {
   id: 'terrain-exposure',
   title: 'Flood and surge exposure',
@@ -1124,4 +1250,5 @@ export const REPORTS: ReportDefinition[] = [
   purposeReport,
   propertyReport,
   terrainReport,
+  electricityReport,
 ];

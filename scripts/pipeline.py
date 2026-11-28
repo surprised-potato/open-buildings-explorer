@@ -107,6 +107,12 @@ def _network_raw(p: Place) -> list[Path]:
     return [REGION_OSM / "meta.json", ref / "state.json"]
 
 
+def _hrea(p: Place) -> list[Path]:
+    """HREA night-light rasters (scripts/fetch_hrea.py, downloaded once)."""
+    hrea = REPO_ROOT / "data" / "hrea"
+    return [hrea / str(y) / "lightscore.tif" for y in range(2013, 2021)] + [hrea / "2020" / "prplit.tif"]
+
+
 def _obt(p: Place) -> list[Path]:
     """Open Buildings 2.5D Temporal mosaics (scripts/fetch_open_buildings_temporal.py, downloaded once)."""
     obt = REPO_ROOT / "data" / "obt"
@@ -170,13 +176,17 @@ STAGES: list[Stage] = [
     Stage("landcover", "compute_landcover_stats.py", ("mobility", "analytics"), _o("barangay_landcover.json"), raw_inputs=_landcover,
           description="ESA WorldCover shares per barangay (runs after mobility, which rewrites boundaries)"),
     Stage("population", "estimate_building_population.py", ("mobility", "building-values", "landcover", "demographics"),
-          _o("building_population.bin", "building_population.json"), isolated=False,
+          _o("building_population.bin", "building_population_worldpop.bin", "building_population.json"), isolated=False,
           helpers=("export_trafficsim_network.py",),
           description="Residents per building (census spread by home weight); population fields for choropleths"),
     Stage("first-seen", "estimate_building_first_seen.py", ("fetch", "overrides", "mobility"),
           _o("building_first_seen.bin", "building_first_seen.json", "new_building_sites.geojson"), raw_inputs=_obt,
           isolated=False, helpers=("fetch_open_buildings_temporal.py", "enrich_osm_buildings.py"),
           description="Year each building first appears in Open Buildings 2.5D Temporal; new sites with no footprint"),
+    Stage("electrification", "estimate_building_electrification.py", ("fetch", "overrides", "population", "first-seen"),
+          _o("building_electrification.bin", "building_electrification.json", "unelectrified_clusters.geojson"),
+          raw_inputs=_hrea, isolated=False, helpers=("fetch_hrea.py", "enrich_osm_buildings.py"),
+          description="Likely electricity access per building from HREA night lights; unelectrified clusters"),
 ]
 STAGE_BY_NAME = {s.name: s for s in STAGES}
 

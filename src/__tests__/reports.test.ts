@@ -113,4 +113,18 @@ describe('reports', () => {
     expect(prof.sections.some((s) => s.heading.includes('trip purpose'))).toBe(true);
     expect(REPORTS.find((r) => r.id === 'trip-purpose')!.build(ctx({ purposeMix: null })).subtitle).toBe('Loading data…');
   });
+
+  it('electricity report: totals, barangays and remote clusters from a rural LGU', () => {
+    const meta = JSON.parse(readFileSync('public/data/kabankalan/building_electrification.json', 'utf8'));
+    const fc = JSON.parse(readFileSync('public/data/kabankalan/unelectrified_clusters.geojson', 'utf8'));
+    const clusters = fc.features.map((f: { properties: Record<string, unknown> }) => ({ ...f.properties, center: [122.8, 9.9] }));
+    const def = REPORTS.find((r) => r.id === 'electricity-access')!;
+    expect(def.build(ctx({ electrification: null })).subtitle).toBe('Loading data…');
+    const out = def.build(ctx({ electrification: { meta, clusters } }));
+    expect(out.sections.map((x) => x.heading)).toContain('Largest remote dark clusters');
+    const remote = out.sections.find((x) => x.heading === 'Largest remote dark clusters')!;
+    expect(remote.table!.rows.length).toBeGreaterThan(0);
+    expect(out.sections.find((x) => x.heading === 'By barangay')!.table!.rows.length).toBe(Object.keys(meta.perBarangay).length);
+    expect(reportToHtml(out)).toContain('<svg');
+  });
 });

@@ -863,6 +863,20 @@ def read_ascii_grid(path: Path) -> tuple[np.ndarray, float, float, float]:
     return data, header["xllcorner"], header["yllcorner"] + header["nrows"] * cs, cs
 
 
+def read_pop_grid(grid_tif: Path, bbox: tuple[float, float, float, float]) -> tuple[np.ndarray, float, float, float]:
+    """Clip a WorldPop-style lon/lat grid to bbox (west, south, east, north): (people[row, col], west, north, cell)."""
+    import subprocess
+
+    west, south, east, north = bbox
+    with tempfile.TemporaryDirectory(prefix=f"{PLACE.slug}_pop_") as d:
+        clip = Path(d) / "clip.asc"
+        subprocess.run(
+            ["gdal_translate", "-q", "-of", "AAIGrid", "-projwin", str(west), str(north), str(east), str(south), str(grid_tif), str(clip)],
+            check=True,
+        )
+        return read_ascii_grid(clip)
+
+
 def apply_population_grid(
     buildings: list[dict[str, Any]],
     grid_tif: Path,
@@ -872,8 +886,6 @@ def apply_population_grid(
 ) -> dict[str, float] | None:
     """Set `home_factor` on each building record from a WorldPop-style 100 m grid (see
     population_home_factors). Returns stats, or None when an input file is missing."""
-    import subprocess
-
     if not (grid_tif.exists() and boundaries_path.exists() and demographics_path.exists()):
         return None
     from shapely import points as shp_points
@@ -885,14 +897,7 @@ def apply_population_grid(
     names = [n for n, _ in brgys]
     psa = np.array([float(demo.get(n, {}).get("population", 0.0)) for n in names])
 
-    west, south, east, north = PLACE.analysis_bbox
-    with tempfile.TemporaryDirectory(prefix=f"{PLACE.slug}_pop_") as d:
-        clip = Path(d) / "clip.asc"
-        subprocess.run(
-            ["gdal_translate", "-q", "-of", "AAIGrid", "-projwin", str(west), str(north), str(east), str(south), str(grid_tif), str(clip)],
-            check=True,
-        )
-        grid, gw, gn, cs = read_ascii_grid(clip)
+    grid, gw, gn, cs = read_pop_grid(grid_tif, PLACE.analysis_bbox)
     nrows, ncols = grid.shape
 
     xs = gw + (np.arange(ncols) + 0.5) * cs

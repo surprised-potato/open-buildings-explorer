@@ -1,8 +1,13 @@
-/** Estimated residents per building (building_population.bin, written by
- *  scripts/estimate_building_population.py): each barangay's PSA 2020 population spread over its buildings
- *  by the simulation's home weights. Ids are sorted 16-byte UUIDs; lookup is a binary search. */
+/** Estimated residents per building, written by scripts/estimate_building_population.py. Two estimates share
+ *  one layout: building_population.bin ('psa': each barangay's PSA 2020 population spread over its buildings by
+ *  the simulation's home weights) and building_population_worldpop.bin ('worldpop': each WorldPop 100 m cell's
+ *  people split among the buildings in it, not rescaled to the census). Ids are sorted 16-byte UUIDs; lookup is
+ *  a binary search. */
 
+import type { PopulationSource } from '../layers/types';
 import { placeFile } from './place';
+
+export type { PopulationSource };
 
 export const BUILDING_POPULATION_MAGIC = 0x504f5042;
 export const AGE_BAND_LABELS: Record<string, string> = {
@@ -20,6 +25,24 @@ export interface BarangayPopulation {
   age_shares: Record<string, number>;
   /** Residents by lowest storm-surge advisory reaching their building: [none, 2-3 m, 3-4 m, 4-5 m, >5 m]. */
   surge_residents: number[];
+  /** WorldPop-only estimate for the barangay (buildings plus cells holding no building). */
+  worldpop?: number;
+  worldpop_placed?: number;
+}
+
+export const POPULATION_SOURCE_LABELS: Record<PopulationSource, string> = {
+  psa: 'Census-matched',
+  worldpop: 'WorldPop',
+};
+
+export interface WorldPopEstimateMeta {
+  source: string;
+  method: string;
+  note: string;
+  file: string;
+  population: number;
+  placed: number;
+  unplacedPopulation: number;
 }
 
 export interface BuildingPopulationMeta {
@@ -34,6 +57,7 @@ export interface BuildingPopulationMeta {
   population: number;
   placed: number;
   unplacedPopulation: number;
+  worldpop?: WorldPopEstimateMeta;
 }
 
 export interface BuildingPopulationTable {
@@ -42,6 +66,7 @@ export interface BuildingPopulationTable {
   residents: Uint16Array;
   barangay: Uint16Array;
   meta: BuildingPopulationMeta;
+  source: PopulationSource;
 }
 
 export interface BuildingPopulation {
@@ -51,7 +76,11 @@ export interface BuildingPopulation {
   byAge: Array<{ band: string; label: string; count: number }>;
 }
 
-export function parseBuildingPopulation(buf: ArrayBuffer, meta: BuildingPopulationMeta): BuildingPopulationTable {
+export function parseBuildingPopulation(
+  buf: ArrayBuffer,
+  meta: BuildingPopulationMeta,
+  source: PopulationSource = 'psa'
+): BuildingPopulationTable {
   const head = new Uint32Array(buf, 0, 4);
   if (head[0] !== BUILDING_POPULATION_MAGIC) throw new Error('Bad building_population.bin magic');
   const n = head[2];
@@ -63,6 +92,7 @@ export function parseBuildingPopulation(buf: ArrayBuffer, meta: BuildingPopulati
     residents: new Uint16Array(buf.slice(idsEnd, idsEnd + n * 2)),
     barangay: new Uint16Array(buf.slice(idsEnd + n * 2, idsEnd + n * 4)),
     meta,
+    source,
   };
 }
 
@@ -116,23 +146,33 @@ export function lookupBuildingPopulation(table: BuildingPopulationTable, gersId:
   return null;
 }
 
-let cached: Promise<BuildingPopulationTable | null> | null = null;
+const cached = new Map<PopulationSource, Promise<BuildingPopulationTable | null>>();
 
-/** Fetch once. Resolves null when the files are absent. */
-export function loadBuildingPopulation(base: string): Promise<BuildingPopulationTable | null> {
-  if (!cached) {
-    cached = (async () => {
+const BIN_FILE: Record<PopulationSource, string> = {
+  psa: 'building_population.bin',
+  worldpop: 'building_population_worldpop.bin',
+};
+
+/** Fetch once per estimate. Resolves null when the files are absent. */
+export function loadBuildingPopulation(
+  base: string,
+  source: PopulationSource = 'psa'
+): Promise<BuildingPopulationTable | null> {
+  let p = cached.get(source);
+  if (!p) {
+    p = (async () => {
       try {
         const [b, j] = await Promise.all([
-          fetch(`${base}${placeFile('building_population.bin')}`),
+          fetch(`${base}${placeFile(BIN_FILE[source])}`),
           fetch(`${base}${placeFile('building_population.json')}`),
         ]);
         if (!b.ok || !j.ok) return null;
-        return parseBuildingPopulation(await b.arrayBuffer(), (await j.json()) as BuildingPopulationMeta);
+        return parseBuildingPopulation(await b.arrayBuffer(), (await j.json()) as BuildingPopulationMeta, source);
       } catch {
         return null;
       }
     })();
+    cached.set(source, p);
   }
-  return cached;
+  return p;
 }

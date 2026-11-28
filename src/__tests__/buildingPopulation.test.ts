@@ -55,4 +55,9 @@ describe('building population table', () => {
     expect(lookupBuildingPopulation(t, '00000000-0000-0000-0000-000000000009')).toBeNull();
     expect(lookupBuildingPopulation(t, 'not-a-uuid')).toBeNull();
   });
+
+  it('keeps which estimate a table came from', () => {
+    expect(parseBuildingPopulation(fixture(), meta).source).toBe('psa');
+    expect(parseBuildingPopulation(fixture(), meta, 'worldpop').source).toBe('worldpop');
+  });
 });

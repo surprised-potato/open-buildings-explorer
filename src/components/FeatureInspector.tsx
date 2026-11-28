@@ -1,6 +1,16 @@
 import { getActiveSimulation } from '../utils/mobilitySim';
 import { loadBuildingHazard, lookupBuildingHazard, type BuildingHazard } from '../utils/buildingHazard';
 import { loadBuildingPopulation, lookupBuildingPopulation, type BuildingPopulation } from '../utils/buildingPopulation';
+import {
+  loadBuildingElectrification,
+  lookupBuildingElectrification,
+  type BuildingElectrification,
+} from '../utils/buildingElectrification';
+
+function fmtResidents(r: number): string {
+  if (r < 0.5) return 'None (est.)';
+  return `≈ ${r < 10 ? r.toFixed(1) : Math.round(r)}`;
+}
 import { loadBuildingFirstSeen, lookupBuildingFirstSeen, type BuildingFirstSeen } from '../utils/buildingFirstSeen';
 import { buildGersIndex, gersKey } from '../reports/tripGeneration';
 import type { MobilityBuildings } from '../utils/mobilityTypes';
@@ -310,6 +320,7 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
     setFollowAgent,
     sampleElevation,
     buildingPois,
+    populationSource,
   } = useTwinStore();
   const [copiedId, setCopiedId] = useState(false);
   const [poisExpanded, setPoisExpanded] = useState(false);
@@ -320,6 +331,8 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
   const [tripStat, setTripStat] = useState<{ out: number; in: number; hours: number } | null>(null);
 
   const [firstSeen, setFirstSeen] = useState<BuildingFirstSeen | null>(null);
+  const [populationWp, setPopulationWp] = useState<BuildingPopulation | null>(null);
+  const [electricity, setElectricity] = useState<BuildingElectrification | null>(null);
   useEffect(() => {
     setCopiedId(false);
     setPoisExpanded(false);
@@ -357,16 +370,24 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
   useEffect(() => {
     setHazard(null);
     setPopulation(null);
+    setPopulationWp(null);
+    setFirstSeen(null);
+    setElectricity(null);
     if (!isBuildingFeature || !gersId) return;
     let live = true;
-    void loadBuildingHazard(import.meta.env?.BASE_URL ?? '/').then((t) => {
-      if (live && t) setHazard(lookupBuildingHazard(t, gersId));
-    setFirstSeen(null);
+    void loadBuildingPopulation(import.meta.env?.BASE_URL ?? '/', 'worldpop').then((t) => {
+      if (live && t) setPopulationWp(lookupBuildingPopulation(t, gersId));
     });
-    void loadBuildingPopulation(import.meta.env?.BASE_URL ?? '/').then((t) => {
+    void loadBuildingElectrification(import.meta.env?.BASE_URL ?? '/').then((t) => {
+      if (live && t) setElectricity(lookupBuildingElectrification(t, gersId));
+    });
     void loadBuildingFirstSeen(import.meta.env?.BASE_URL ?? '/').then((t) => {
       if (live && t) setFirstSeen(lookupBuildingFirstSeen(t, gersId));
     });
+    void loadBuildingHazard(import.meta.env?.BASE_URL ?? '/').then((t) => {
+      if (live && t) setHazard(lookupBuildingHazard(t, gersId));
+    });
+    void loadBuildingPopulation(import.meta.env?.BASE_URL ?? '/').then((t) => {
       if (live && t) setPopulation(lookupBuildingPopulation(t, gersId));
     });
     return () => {
@@ -973,9 +994,11 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
                 className="metric-box"
                 title={`Estimate: ${population.barangay ?? 'the barangay'}'s PSA 2020 population spread over its buildings by residential floor area and the WorldPop density grid. Barangay totals match the census; this building's figure is modelled, not counted. Age mix is the barangay's.`}
               >
-                <div className="metric-label">Estimated residents</div>
+                <div className="metric-label">
+                  Estimated residents{populationSource === 'worldpop' && populationWp ? ' (WorldPop)' : ''}
+                </div>
                 <div className="metric-value" style={{ fontSize: 13 }}>
-                  {population.residents < 0.5 ? 'None (est.)' : `≈ ${population.residents < 10 ? population.residents.toFixed(1) : Math.round(population.residents)}`}
+                  {fmtResidents(populationSource === 'worldpop' && populationWp ? populationWp.residents : population.residents)}
                 </div>
                 {population.residents >= 0.5 && (
                   <div style={{ fontSize: 10, opacity: 0.7 }}>
@@ -985,6 +1008,58 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
                       .join(' · ')}
                   </div>
                 )}
+                {populationWp !== null && (
+                  <div
+                    style={{ fontSize: 10, opacity: 0.7 }}
+                    title="Second estimate: WorldPop 2020 people in this building's 100 m cell, split among the cell's homes by floor area. Not rescaled to the census."
+                  >
+                    {populationSource === 'worldpop' ? 'Census-matched' : 'WorldPop'}{' '}
+                    {fmtResidents((populationSource === 'worldpop' ? population : populationWp).residents)}
+                  </div>
+                )}
+              </div>
+            )}
+            {electricity !== null && (
+              <div
+                className="metric-box"
+                title="HREA v1.1 (University of Michigan / World Bank, from NASA/NOAA VIIRS night lights; CC BY 4.0). Light score = probability the settlement was electrified in 2020. VIIRS pixels are about 500 m and HREA ends in 2020; homes with a few bulbs or solar can look dark, so 'unelectrified' is a place to check, not a fact."
+              >
+                <div className="metric-label">Electricity (night lights)</div>
+                <div className="metric-value" style={{ fontSize: 13 }}>
+                  {electricity.label}
+                </div>
+                <div style={{ fontSize: 10, opacity: 0.7 }}>
+                  {[
+                    electricity.lightscore !== null ? `Light score ${electricity.lightscore.toFixed(2)}` : 'No settlement pixel',
+                    electricity.nightsLit !== null ? `${Math.round(electricity.nightsLit * 100)}% of nights lit` : null,
+                    electricity.litSince,
+                    electricity.distanceToLitM === null
+                      ? 'Over 25 km to a lit area'
+                      : electricity.distanceToLitM > 0
+                        ? `${(electricity.distanceToLitM / 1000).toFixed(1)} km to a lit area`
+                        : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+              </div>
+            )}
+            {firstSeen !== null && (
+              <div
+                className="metric-box"
+                title="Google Open Buildings 2.5D Temporal (Sentinel-2, 2016-2023; CC BY 4.0). The first mid-year image in which this footprint is built up and stays so. Estimated from 10 m imagery: small houses may never show, and 'By 2016' means it was already there when the record starts."
+              >
+                <div className="metric-label">First seen (satellite)</div>
+                <div className="metric-value" style={{ fontSize: 13 }}>
+                  {firstSeen.code === 0 ? 'No signal' : firstSeen.label}
+                </div>
+                <div style={{ fontSize: 10, opacity: 0.7 }}>
+                  {firstSeen.code === 0
+                    ? 'Not detected in the 2023 image'
+                    : firstSeen.height2023 !== null
+                      ? `2023 height ≈ ${firstSeen.height2023.toFixed(1)} m`
+                      : 'Open Buildings 2.5D'}
+                </div>
               </div>
             )}
             {hazard !== null && (
@@ -1101,24 +1176,6 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
                 <div className="metric-value" style={{ fontSize: 13 }}>
                   {formatPhp(valueEst.landValue)}
                 </div>
-            {firstSeen !== null && (
-              <div
-                className="metric-box"
-                title="Google Open Buildings 2.5D Temporal (Sentinel-2, 2016-2023; CC BY 4.0). The first mid-year image in which this footprint is built up and stays so. Estimated from 10 m imagery: small houses may never show, and 'By 2016' means it was already there when the record starts."
-              >
-                <div className="metric-label">First seen (satellite)</div>
-                <div className="metric-value" style={{ fontSize: 13 }}>
-                  {firstSeen.code === 0 ? 'No signal' : firstSeen.label}
-                </div>
-                <div style={{ fontSize: 10, opacity: 0.7 }}>
-                  {firstSeen.code === 0
-                    ? 'Not detected in the 2023 image'
-                    : firstSeen.height2023 !== null
-                      ? `2023 height ≈ ${firstSeen.height2023.toFixed(1)} m`
-                      : 'Open Buildings 2.5D'}
-                </div>
-              </div>
-            )}
                 <div style={{ fontSize: 10, opacity: 0.7 }}>
                   {Math.round(valueEst.lotAreaM2).toLocaleString('en-PH')} m² lot × ₱
                   {zonal.value.toLocaleString('en-PH')}/m²

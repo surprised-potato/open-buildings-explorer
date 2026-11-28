@@ -12,6 +12,9 @@ barangay's (the census has no finer level).
 Inputs : <place>_buildings.pmtiles, building_pois.json, WorldPop grid, boundaries.geojson, barangay_demographics.json,
          building_hazard.bin (storm surge per building, for exposure totals)
 Outputs: building_population.bin   sorted 16-byte building ids, residents u16 (x10), barangay index u16
+         building_population_worldpop.bin   same layout, second estimate that keeps WorldPop's own totals:
+           each 100 m WorldPop cell's people split among the buildings in that cell by home weight
+           (no rescaling to the census; cells with people but no building are reported as unplaced)
          building_population.json  barangay names, age shares, totals, residents reached by storm surge
          population fields merged into barangay_analytics.json and boundaries.geojson
            (population, pop_density_per_km2, children_pct (0-14), seniors_pct (60+))
@@ -85,6 +88,9 @@ def read_surge(path: Path) -> dict[bytes, int]:
     return {ids[16 * i:16 * i + 16]: vals[i] & 7 for i in range(n) if vals[i] & 7}
 
 
+POP_GRID = Path(__file__).resolve().parents[1] / "data" / "popgrid" / "phl_pop_2020_CN_100m_R2025A_v1.tif"
+
+
 def all_buildings() -> dict[str, Any]:
     """Every building in the place's tiles with the simulation's home weight (WorldPop-adjusted)."""
     import uuid
@@ -94,7 +100,7 @@ def all_buildings() -> dict[str, Any]:
     recs = extract_building_points(PLACE.pmtiles("buildings"), OUT_DIR / "building_pois.json")
     apply_population_grid(
         recs,
-        OUT_DIR.parents[2] / "data" / "popgrid" / "phl_pop_2020_CN_100m_R2025A_v1.tif",
+        POP_GRID,
         OUT_DIR / "boundaries.geojson",
         OUT_DIR / "barangay_demographics.json",
     )
@@ -128,6 +134,60 @@ def distribute(brgy_of: np.ndarray, weights: np.ndarray, pops: list[float]) -> n
     return res
 
 
+def distribute_by_cell(cell_of: np.ndarray, weights: np.ndarray, cell_pop: np.ndarray) -> np.ndarray:
+    """Residents per building from a population grid: each cell's people split among the buildings in it in
+    proportion to weight (equal split when none of them has weight). cell_of = flat cell index, -1 = off grid."""
+    res = np.zeros(len(weights))
+    ok = cell_of >= 0
+    if not ok.any():
+        return res
+    cells = cell_of[ok]
+    w = weights[ok].astype(np.float64)
+    wsum = np.bincount(cells, weights=w, minlength=len(cell_pop))
+    count = np.bincount(cells, minlength=len(cell_pop))
+    share = np.where(wsum[cells] > 0, w / np.where(wsum[cells] > 0, wsum[cells], 1), 1.0 / count[cells])
+    res[ok] = cell_pop[cells] * share
+    return res
+
+
+def worldpop_estimate(mb: dict[str, Any], geoms: list[Any]) -> tuple[np.ndarray, np.ndarray]:
+    """WorldPop-only residents per building, and people per barangay in cells that hold no building."""
+    from shapely import points
+    from shapely.strtree import STRtree
+
+    from export_trafficsim_network import read_pop_grid
+
+    grid, gw, gn, cs = read_pop_grid(POP_GRID, PLACE.analysis_bbox)
+    nrows, ncols = grid.shape
+    col = np.floor((mb["lon"] - gw) / cs).astype(np.int64)
+    row = np.floor((gn - mb["lat"]) / cs).astype(np.int64)
+    ok = (col >= 0) & (col < ncols) & (row >= 0) & (row < nrows)
+    cell_of = np.where(ok, row * ncols + col, -1)
+    flat = grid.ravel()
+    residents = distribute_by_cell(cell_of, mb["w_home"], flat)
+
+    # People in cells with no building at all, by the barangay holding the cell centre.
+    empty = np.ones(flat.size, dtype=bool)
+    empty[cell_of[ok]] = False
+    cand = np.flatnonzero(empty & (flat > 0))
+    unplaced = np.zeros(len(geoms))
+    if len(cand):
+        cx = gw + (cand % ncols + 0.5) * cs
+        cy = gn - (cand // ncols + 0.5) * cs
+        ci, bi = STRtree(geoms).query(points(cx, cy), predicate="within")
+        np.add.at(unplaced, bi, flat[cand[ci]])
+    return residents, unplaced
+
+
+def write_bpop(path: Path, mb: dict[str, Any], order: list[int], residents: np.ndarray, bidx: np.ndarray) -> None:
+    stored = np.minimum(np.round(residents * RESIDENT_SCALE), 65535).astype("<u2")
+    with path.open("wb") as fh:
+        fh.write(struct.pack("<4I", MAGIC_BPOP, 1, len(order), RESIDENT_SCALE))
+        fh.write(b"".join(mb["ids"][i].tobytes() for i in order))
+        fh.write(stored[order].tobytes())
+        fh.write(bidx[order].tobytes())
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_place_argument(ap)
@@ -157,13 +217,10 @@ def main() -> int:
     # tiles cover a box that reaches into neighbouring LGUs) are left out: they have residents in the
     # neighbour's own table, so here the app shows them as "outside this LGU" rather than as empty.
     order = sorted((i for i in range(mb["n"]) if brgy_of[i] >= 0), key=lambda i: mb["ids"][i].tobytes())
-    stored = np.minimum(np.round(residents * RESIDENT_SCALE), 65535).astype("<u2")
     bidx = np.where(brgy_of >= 0, brgy_of, NO_BARANGAY).astype("<u2")
-    with (OUT_DIR / "building_population.bin").open("wb") as fh:
-        fh.write(struct.pack("<4I", MAGIC_BPOP, 1, len(order), RESIDENT_SCALE))
-        fh.write(b"".join(mb["ids"][i].tobytes() for i in order))
-        fh.write(stored[order].tobytes())
-        fh.write(bidx[order].tobytes())
+    write_bpop(OUT_DIR / "building_population.bin", mb, order, residents, bidx)
+    wp_res, wp_unplaced = worldpop_estimate(mb, geoms)
+    write_bpop(OUT_DIR / "building_population_worldpop.bin", mb, order, wp_res, bidx)
 
     surge = read_surge(OUT_DIR / "building_hazard.bin")
     area_km2 = {f["properties"]["name"]: float(f["properties"].get("area_km2") or 0) for f in brgys}
@@ -183,6 +240,8 @@ def main() -> int:
             "buildings_with_residents": int((residents[idx] >= 0.05).sum()),
             "age_shares": shares,
             "surge_residents": [round(v) for v in surge_by],
+            "worldpop": int(round(wp_res[idx].sum() + wp_unplaced[b])),
+            "worldpop_placed": int(round(wp_res[idx].sum())),
         }
     unplaced = float(sum(p for b, p in enumerate(pops) if not np.any(brgy_of == b)))
     meta = {
@@ -197,6 +256,15 @@ def main() -> int:
         "population": int(round(sum(pops))),
         "placed": int(round(residents.sum())),
         "unplacedPopulation": int(round(unplaced)),
+        "worldpop": {
+            "source": "WorldPop 2020 constrained 100 m, R2025A v1 (University of Southampton, CC BY 4.0)",
+            "method": "residents = WorldPop people in the building's 100 m cell x building home weight / cell total home weight",
+            "note": "Second estimate, not rescaled to the census: WorldPop's own modelled totals. Barangay sums differ from PSA by design.",
+            "file": "building_population_worldpop.bin",
+            "population": int(round(float(wp_res[order].sum()) + float(wp_unplaced.sum()))),
+            "placed": int(round(float(wp_res[order].sum()))),
+            "unplacedPopulation": int(round(float(wp_unplaced.sum()))),
+        },
     }
     (OUT_DIR / "building_population.json").write_text(json.dumps(meta, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 

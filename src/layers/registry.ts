@@ -33,6 +33,7 @@ import type {
   BasemapTheme,
   BuildingClassConfidenceFilter,
   BuildingColorMode,
+  PopulationSource,
   BuildingPoiRecord,
   CustomVectorStyle,
   DemManifest,
@@ -57,6 +58,7 @@ interface PersistedRemoteLayer {
 interface PersistedPrefs {
   theme?: BasemapTheme;
   buildingColorMode?: BuildingColorMode;
+  populationSource?: PopulationSource;
   buildingConfidenceFilter?: BuildingClassConfidenceFilter;
   terrainEnabled?: boolean;
   terrainExaggeration?: number;
@@ -73,6 +75,8 @@ export interface TwinStoreContextValue {
   setTheme: (theme: BasemapTheme) => void;
   buildingColorMode: BuildingColorMode;
   setBuildingColorMode: (mode: BuildingColorMode) => void;
+  populationSource: PopulationSource;
+  setPopulationSource: (source: PopulationSource) => void;
   buildingConfidenceFilter: BuildingClassConfidenceFilter;
   setBuildingConfidenceFilter: (filter: BuildingClassConfidenceFilter) => void;
   terrainEnabled: boolean;
@@ -316,6 +320,9 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
   );
   const [buildingColorMode, setBuildingColorMode] = useState<BuildingColorMode>(
     () => initialUrlState.colorMode ?? persisted.buildingColorMode ?? 'class'
+  );
+  const [populationSource, setPopulationSource] = useState<PopulationSource>(
+    () => initialUrlState.populationSource ?? persisted.populationSource ?? 'psa'
   );
   const [buildingConfidenceFilter, setBuildingConfidenceFilter] =
     useState<BuildingClassConfidenceFilter>(
@@ -602,6 +609,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     writePersistedPrefs({
       theme,
       buildingColorMode,
+      populationSource,
       buildingConfidenceFilter,
       terrainEnabled,
       terrainExaggeration,
@@ -613,6 +621,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
   }, [
     theme,
     buildingColorMode,
+    populationSource,
     buildingConfidenceFilter,
     terrainEnabled,
     terrainExaggeration,
@@ -819,6 +828,8 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       setTheme,
       buildingColorMode,
       setBuildingColorMode,
+      populationSource,
+      setPopulationSource,
       buildingConfidenceFilter,
       setBuildingConfidenceFilter,
       terrainEnabled,
@@ -894,6 +905,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       layerState,
       theme,
       buildingColorMode,
+      populationSource,
       buildingConfidenceFilter,
       terrainEnabled,
       setTerrainEnabled,

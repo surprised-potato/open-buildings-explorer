@@ -61,6 +61,17 @@ export function getBuildingLegend(mode: BuildingColorMode): LegendItem[] {
         { label: 'No signal in 2023 imagery', color: '#1e293b', shape: 'swatch' },
         { label: 'Outside this LGU', color: '#64748b', shape: 'swatch' },
       ];
+    case 'electricity':
+      return [
+        { label: 'Likely electrified', color: '#facc15', shape: 'swatch' },
+        { label: 'Uncertain', color: '#a3a3a3', shape: 'swatch' },
+        { label: 'Likely unelectrified', color: '#3b82f6', shape: 'swatch' },
+        { label: 'Unelectrified, remote (1 km+)', color: '#ef4444', shape: 'swatch' },
+        { label: 'Remote, no settlement score', color: '#f97316', shape: 'swatch' },
+        { label: 'Built after 2020', color: '#475569', shape: 'swatch' },
+        { label: 'No data', color: '#1e293b', shape: 'swatch' },
+        { label: 'Outside this LGU', color: '#64748b', shape: 'swatch' },
+      ];
     case 'height':
     default:
       return [
@@ -244,6 +255,29 @@ function buildBuildingColorExpression(
       7,
       '#facc15',
       8,
+      '#f97316',
+      '#64748b',
+    ] as unknown as ExpressionSpecification;
+  } else if (mode === 'electricity') {
+    // Night-light electrification class (HREA 2020), set as feature state 'el' (see TwinViewport) from
+    // building_electrification.bin: 0 no data, 1 built after 2020, 2 electrified, 3 uncertain,
+    // 4 unelectrified, 5 unelectrified and remote, 6 remote without a settlement score; -1 = not in the table.
+    baseExpr = [
+      'match',
+      ['coalesce', ['feature-state', 'el'], -1],
+      0,
+      '#1e293b',
+      1,
+      '#475569',
+      2,
+      '#facc15',
+      3,
+      '#a3a3a3',
+      4,
+      '#3b82f6',
+      5,
+      '#ef4444',
+      6,
       '#f97316',
       '#64748b',
     ] as unknown as ExpressionSpecification;

@@ -17,6 +17,7 @@ import { Tooltip } from './Tooltip';
 import type {
   BuildingClassConfidenceFilter,
   BuildingColorMode,
+  PopulationSource,
   LayerCategory,
   TwinLayerDefinition,
 } from '../layers/types';
@@ -66,12 +67,30 @@ const COLOR_MODES: Array<{ value: BuildingColorMode; label: string; hint: string
   {
     value: 'population',
     label: 'People',
-    hint: 'Estimated residents per building: census totals per barangay spread over its homes.',
+    hint: 'Estimated residents per building. Pick the estimate below: census-matched or WorldPop.',
   },
   {
     value: 'yearBuilt',
     label: 'Year built',
     hint: 'First year the building shows up in satellite imagery (Open Buildings 2.5D, 2016-2023).',
+  },
+  {
+    value: 'electricity',
+    label: 'Electricity',
+    hint: 'Likely electricity access from night-time satellite light (HREA, 2020). Red = dark and over 1 km from any lit area; a place to check, not a fact.',
+  },
+];
+
+const POPULATION_SOURCES: Array<{ value: PopulationSource; label: string; hint: string }> = [
+  {
+    value: 'psa',
+    label: 'Census-matched',
+    hint: 'PSA 2020 census total of each barangay spread over its homes by floor area. Barangay sums equal the census.',
+  },
+  {
+    value: 'worldpop',
+    label: 'WorldPop',
+    hint: "WorldPop 2020 (100 m grid) people in each cell split among that cell's homes. Keeps WorldPop's own totals, not the census.",
   },
 ];
 
@@ -150,6 +169,8 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
     layerState,
     buildingColorMode,
     setBuildingColorMode,
+    populationSource,
+    setPopulationSource,
     buildingConfidenceFilter,
     setBuildingConfidenceFilter,
     terrainEnabled,
@@ -241,6 +262,34 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
                 </Tooltip>
               ))}
             </div>
+
+            {(buildingColorMode === 'population' || buildingColorMode === 'electricity') && (
+              <div style={{ marginTop: 8 }}>
+                <div className="control-row" style={{ marginBottom: 4 }}>
+                  <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Population estimate</span>
+                </div>
+                <div
+                  className="segmented-control"
+                  style={{ width: '100%' }}
+                  role="group"
+                  aria-label="Population estimate"
+                >
+                  {POPULATION_SOURCES.map((item) => (
+                    <Tooltip key={item.value} content={item.hint} style={{ flex: 1, display: 'flex' }}>
+                      <button
+                        type="button"
+                        className={`segmented-btn ${populationSource === item.value ? 'active' : ''}`}
+                        style={{ flex: 1, fontSize: 11 }}
+                        onClick={() => setPopulationSource(item.value)}
+                        aria-pressed={populationSource === item.value}
+                      >
+                        {item.label}
+                      </button>
+                    </Tooltip>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {buildingColorMode === 'class' && (
               <div style={{ marginTop: 8 }}>

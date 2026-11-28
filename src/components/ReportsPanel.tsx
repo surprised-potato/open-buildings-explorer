@@ -20,9 +20,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTwinStore } from '../layers/registry';
 import { REPORTS } from '../reports/catalog';
 import { downloadText, openPrintable, reportToCsv, reportToHtml } from '../reports/export';
-import type { PropertyData, PurposeMixData, ReportContext, ReportOutput } from '../reports/types';
+import type { ElectrificationData, PropertyData, PurposeMixData, ReportContext, ReportOutput, UnelectrifiedCluster } from '../reports/types';
 import { chartToSvg } from '../reports/charts';
 import type { BuildingPopulationMeta } from '../utils/buildingPopulation';
+import type { BuildingElectrificationMeta } from '../utils/buildingElectrification';
 import { loadBuildingZonal } from '../utils/buildingZonal';
 import {
   BACKGROUND_LABEL,
@@ -73,6 +74,7 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
   const [purposeMix, setPurposeMix] = useState<PurposeMixData | null>(null);
   const [property, setProperty] = useState<PropertyData | null>(null);
   const [population, setPopulation] = useState<BuildingPopulationMeta | null>(null);
+  const [electrification, setElectrification] = useState<ElectrificationData | null>(null);
   const [zonal, setZonal] = useState<{ counts: number[]; labels: string[] } | null>(null);
 
   useEffect(() => {
@@ -99,6 +101,26 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
         if (live && d) setPopulation(d);
       })
       .catch(() => undefined);
+    const getJson = <T,>(f: string) =>
+      fetch(`${import.meta.env.BASE_URL}${placeFile(f)}`)
+        .then((r) => (r.ok ? (r.json() as Promise<T>) : null))
+        .catch(() => null);
+    void Promise.all([
+      getJson<BuildingElectrificationMeta>('building_electrification.json'),
+      getJson<{ features: Array<{ geometry: { coordinates: number[][][] }; properties: Omit<UnelectrifiedCluster, 'center'> }> }>(
+        'unelectrified_clusters.geojson'
+      ),
+    ]).then(([meta, fc]) => {
+      if (!live || !meta) return;
+      const clusters = (fc?.features ?? []).map((f) => {
+        const ring = f.geometry.coordinates[0];
+        return {
+          ...f.properties,
+          center: [(ring[0][0] + ring[2][0]) / 2, (ring[0][1] + ring[2][1]) / 2] as [number, number],
+        };
+      });
+      setElectrification({ meta, clusters });
+    });
     return () => {
       live = false;
     };
@@ -212,6 +234,7 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
     const ctx: ReportContext = {
       property,
       population,
+      electrification,
       purposeMix,
       tripGen,
       corridors,
@@ -225,7 +248,7 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
       zonalTierLabels: zonal?.labels ?? null,
     };
     return def.build(ctx);
-  }, [def, barangayAnalytics, buildingPois, selectedBarangayName, mobilityStats, simVersion, zonal, property, population, purposeMix, tripGen, corridors, corridorA, corridorB]);
+  }, [def, barangayAnalytics, buildingPois, selectedBarangayName, mobilityStats, simVersion, zonal, property, population, electrification, purposeMix, tripGen, corridors, corridorA, corridorB]);
 
   const slug = `${def.id}${def.needsBarangay && selectedBarangayName ? `-${selectedBarangayName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}`;
   const blocked = Boolean(def.needsBarangay && !selectedBarangayName);

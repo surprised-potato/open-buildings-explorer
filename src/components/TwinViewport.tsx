@@ -47,6 +47,7 @@ import { decodeUrlState, encodeUrlState } from '../utils/urlState';
 import type { MeasureMode } from './MeasureControl';
 import { PLACE_SLUG, getPlaceMeta } from '../utils/place';
 import { idAt, loadBuildingPopulation, residentsAt } from '../utils/buildingPopulation';
+import { electrificationIdAt, loadBuildingElectrification } from '../utils/buildingElectrification';
 
 import { firstSeenIdAt, loadBuildingFirstSeen } from '../utils/buildingFirstSeen';
 
@@ -383,6 +384,7 @@ export function TwinViewport({
     layerState,
     theme,
     buildingColorMode,
+    populationSource,
     buildingConfidenceFilter,
     barangayChoropleth,
     selectedBarangayName,
@@ -444,16 +446,21 @@ export function TwinViewport({
   const mobilitySimRef = useRef<MobilitySimulation | null>(null);
 
   // "People" colour mode: give every building its estimated residents as feature state 'res'
-  // (building_population.bin), in chunks so the map stays responsive.
+  // (building_population.bin, or the WorldPop-only estimate), in chunks so the map stays responsive.
   useEffect(() => {
     if (buildingColorMode !== 'population') return;
     let cancelled = false;
-    void loadBuildingPopulation(import.meta.env?.BASE_URL ?? '/').then((table) => {
+    void loadBuildingPopulation(import.meta.env?.BASE_URL ?? '/', populationSource).then((table) => {
       if (!table || cancelled) return;
       let i = 0;
       const step = () => {
         const map = mapRef.current;
-        if (cancelled || !map || !map.getSource(BUILDINGS_SOURCE_ID)) return;
+        if (cancelled) return;
+        if (!map || !map.getSource(BUILDINGS_SOURCE_ID)) {
+          // Map or building tiles not ready yet (first load with this mode in the URL): try again shortly.
+          window.setTimeout(step, 300);
+          return;
+        }
         const end = Math.min(table.n, i + 6000);
         for (; i < end; i += 1) {
           map.setFeatureState(
@@ -468,7 +475,7 @@ export function TwinViewport({
     return () => {
       cancelled = true;
     };
-  }, [buildingColorMode, theme]);
+  }, [buildingColorMode, populationSource, theme]);
   const groundTimerRef = useRef<number | null>(null);
 
 
@@ -482,12 +489,49 @@ export function TwinViewport({
       let i = 0;
       const step = () => {
         const map = mapRef.current;
-        if (cancelled || !map || !map.getSource(BUILDINGS_SOURCE_ID)) return;
+        if (cancelled) return;
+        if (!map || !map.getSource(BUILDINGS_SOURCE_ID)) {
+          // Map or building tiles not ready yet (first load with this mode in the URL): try again shortly.
+          window.setTimeout(step, 300);
+          return;
+        }
         const end = Math.min(table.n, i + 6000);
         for (; i < end; i += 1) {
           map.setFeatureState(
             { source: BUILDINGS_SOURCE_ID, sourceLayer: 'buildings', id: firstSeenIdAt(table, i) },
             { fy: table.code[i] }
+          );
+        }
+        if (i < table.n) requestAnimationFrame(step);
+      };
+      step();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [buildingColorMode, theme]);
+
+  // "Electricity" colour mode: night-light electrification class per building (HREA 2020) as feature
+  // state 'el' (building_electrification.bin), in chunks like the People mode above.
+  useEffect(() => {
+    if (buildingColorMode !== 'electricity') return;
+    let cancelled = false;
+    void loadBuildingElectrification(import.meta.env?.BASE_URL ?? '/').then((table) => {
+      if (!table || cancelled) return;
+      let i = 0;
+      const step = () => {
+        const map = mapRef.current;
+        if (cancelled) return;
+        if (!map || !map.getSource(BUILDINGS_SOURCE_ID)) {
+          // Map or building tiles not ready yet (first load with this mode in the URL): try again shortly.
+          window.setTimeout(step, 300);
+          return;
+        }
+        const end = Math.min(table.n, i + 6000);
+        for (; i < end; i += 1) {
+          map.setFeatureState(
+            { source: BUILDINGS_SOURCE_ID, sourceLayer: 'buildings', id: electrificationIdAt(table, i) },
+            { el: table.cls[i] }
           );
         }
         if (i < table.n) requestAnimationFrame(step);
@@ -553,6 +597,7 @@ export function TwinViewport({
     layerState,
     theme,
     buildingColorMode,
+    populationSource,
     buildingConfidenceFilter,
     barangayChoropleth,
     selectedBarangayName,
@@ -592,6 +637,7 @@ export function TwinViewport({
     layerState,
     theme,
     buildingColorMode,
+    populationSource,
     buildingConfidenceFilter,
     barangayChoropleth,
     selectedBarangayName,
@@ -1045,6 +1091,7 @@ export function TwinViewport({
           opacity: entry.opacity,
           theme: snap.theme,
           buildingColorMode: snap.buildingColorMode,
+          populationSource: snap.populationSource,
           buildingConfidenceFilter: snap.buildingConfidenceFilter,
           barangayChoropleth: snap.barangayChoropleth,
           selectedBarangayName: snap.selectedBarangayName,
@@ -1102,6 +1149,7 @@ export function TwinViewport({
       bearing: map.getBearing(),
       theme: snap.theme,
       colorMode: snap.buildingColorMode,
+      populationSource: snap.populationSource,
       terrainEnabled: snap.terrainEnabled,
       terrainExaggeration: snap.terrainExaggeration,
       sunHour: snap.sunHour,
@@ -1451,6 +1499,7 @@ export function TwinViewport({
     layerState,
     theme,
     buildingColorMode,
+    populationSource,
     buildingConfidenceFilter,
     barangayChoropleth,
     selectedBarangayName,

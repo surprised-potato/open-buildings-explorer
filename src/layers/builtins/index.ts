@@ -13,6 +13,7 @@ import { poiHeatmapLayer } from './poiHeatmapLayer';
 import { roadsLayer } from './roadsLayer';
 import { terrainLayer } from './terrainLayer';
 import { transitLayer } from './transitLayer';
+import { unelectrifiedLayer } from './unelectrifiedLayer';
 
 export const BUILTIN_LAYERS: TwinLayerDefinition[] = [
   baseLayer,
@@ -23,6 +24,7 @@ export const BUILTIN_LAYERS: TwinLayerDefinition[] = [
   contoursLayer,
   roadsLayer,
   transitLayer,
+  unelectrifiedLayer,
   boundariesLayer,
   poiHeatmapLayer,
   buildingsLayer,
@@ -48,4 +50,5 @@ export {
   newBuildingsLayer,
   terrainLayer,
   transitLayer,
+  unelectrifiedLayer,
 };

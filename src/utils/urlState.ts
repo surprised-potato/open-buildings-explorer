@@ -1,4 +1,4 @@
-import type { AppView, BasemapTheme, BuildingColorMode } from '../layers/types';
+import type { AppView, BasemapTheme, BuildingColorMode, PopulationSource } from '../layers/types';
 import { DEFAULT_PLACE_SLUG } from './place';
 
 export interface UrlViewState {
@@ -8,6 +8,8 @@ export interface UrlViewState {
   bearing?: number;
   theme?: BasemapTheme;
   colorMode?: BuildingColorMode;
+  /** Population estimate; omitted from the hash for the default ('psa'). */
+  populationSource?: PopulationSource;
   terrainEnabled?: boolean;
   terrainExaggeration?: number;
   sunHour?: number;
@@ -26,6 +28,7 @@ const VALID_COLOR_MODES = new Set<BuildingColorMode>([
   'clay',
   'population',
   'yearBuilt',
+  'electricity',
 ]);
 
 function parseFinite(value: string | null): number | undefined {
@@ -66,6 +69,9 @@ export function encodeUrlState(state: UrlViewState): string {
   }
   if (state.colorMode && VALID_COLOR_MODES.has(state.colorMode)) {
     params.set('cm', state.colorMode);
+  }
+  if (state.populationSource === 'worldpop') {
+    params.set('ps', 'wp');
   }
   if (typeof state.terrainEnabled === 'boolean') {
     params.set('ter', state.terrainEnabled ? '1' : '0');
@@ -146,6 +152,10 @@ export function decodeUrlState(hash: string): UrlViewState {
     if (colorMode && VALID_COLOR_MODES.has(colorMode)) {
       result.colorMode = colorMode;
     }
+
+    const ps = params.get('ps');
+    if (ps === 'wp') result.populationSource = 'worldpop';
+    else if (ps === 'psa') result.populationSource = 'psa';
 
     const ter = params.get('ter');
     if (ter === '1' || ter === 'true') {

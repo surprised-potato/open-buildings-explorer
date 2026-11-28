@@ -4,6 +4,7 @@ import type {
 } from '../layers/types';
 import type { ReportChart } from './charts';
 import type { BuildingPopulationMeta } from '../utils/buildingPopulation';
+import type { BuildingElectrificationMeta } from '../utils/buildingElectrification';
 import type { MobilitySimStats } from '../utils/mobilityTypes';
 import type { CorridorSnapshot } from './corridors';
 import type { TripGenSnapshot } from './tripGeneration';
@@ -67,6 +68,23 @@ export interface PurposeMixData {
   typology: { barangays: Record<string, { type: string; label: string }> } | null;
 }
 
+export interface UnelectrifiedCluster {
+  barangay: string;
+  buildings: number;
+  remote_buildings: number;
+  people_psa: number;
+  people_wp: number;
+  dist_lit_km: number | null;
+  remote: boolean;
+  /** Cell centre [lon, lat]. */
+  center: [number, number];
+}
+
+export interface ElectrificationData {
+  meta: BuildingElectrificationMeta;
+  clusters: UnelectrifiedCluster[];
+}
+
 export interface ReportContext {
   /** Null until the age-based purpose model files have loaded. */
   purposeMix: PurposeMixData | null;
@@ -81,6 +99,8 @@ export interface ReportContext {
   property: PropertyData | null;
   /** Estimated residents per building / barangay (building_population.json); absent until loaded. */
   population?: BuildingPopulationMeta | null;
+  /** Night-light electrification (building_electrification.json + unelectrified_clusters.geojson); absent until loaded. */
+  electrification?: ElectrificationData | null;
   analytics: BarangayAnalyticsDataset;
   pois: Record<string, BuildingPoiRecord>;
   barangay: string | null;

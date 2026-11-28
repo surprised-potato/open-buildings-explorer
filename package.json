@@ -21,6 +21,8 @@
     "data:mobility": "uv run scripts/export_trafficsim_network.py && uv run python -I scripts/export_edge_streets.py",
     "data:zonal": "uv run python -I scripts/parse_bir_zonal_values.py",
     "data:landcover": "uv run python -I scripts/compute_landcover_stats.py",
+    "data:hrea": "uv run python -I scripts/fetch_hrea.py",
+    "data:unelectrified": "uv run python -I scripts/build_region_unelectrified.py",
     "data:hazards": "uv run python -I scripts/build_hazard_layers.py",
     "data:transport": "uv run python -I scripts/fetch_osm_transport.py",
     "data:demand": "uv run python -I scripts/parse_psa_age_sex.py && uv run python -I scripts/build_barangay_demand.py && uv run python -I scripts/classify_barangays.py"

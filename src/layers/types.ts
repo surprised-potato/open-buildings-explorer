@@ -3,7 +3,17 @@ import type maplibregl from 'maplibre-gl';
 
 export type BasemapTheme = 'dark' | 'light' | 'satellite';
 
-export type BuildingColorMode = 'height' | 'source' | 'class' | 'clay' | 'population' | 'yearBuilt';
+export type BuildingColorMode =
+  | 'height'
+  | 'source'
+  | 'class'
+  | 'clay'
+  | 'population'
+  | 'yearBuilt'
+  | 'electricity';
+
+/** Which per-building population estimate the People mode, inspector and layers use. */
+export type PopulationSource = 'psa' | 'worldpop';
 
 export type BuildingClassConfidenceFilter = 'all' | 'hide_inferred' | 'verified_only';
 
@@ -312,6 +322,7 @@ export interface MapLibreLayerContext {
   opacity: number;
   theme: BasemapTheme;
   buildingColorMode: BuildingColorMode;
+  populationSource?: PopulationSource;
   buildingConfidenceFilter?: BuildingClassConfidenceFilter;
   terrainEnabled: boolean;
   terrainExaggeration: number;
