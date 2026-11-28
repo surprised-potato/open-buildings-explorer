@@ -165,6 +165,13 @@ def resolve_value(
             v = _pick(groups, group) if groups else None
             if v is not None:
                 return v, 3, None
+        if bir.BIR.get("name_matching") != "legacy":
+            # Rural barangays often list only agricultural and 'GP' (general purpose) rates: the barangay's
+            # own GP rate fits a house there better than the town's residential median.
+            groups = tables["brgy"].get(barangay_key)
+            v = _pick({"gp": groups["general_purpose"]}, "gp") if groups and groups.get("general_purpose") else None
+            if v is not None:
+                return v, 3, None
     city = tables["city"]
     return city.get(group, city["residential"]), 4, None
 
