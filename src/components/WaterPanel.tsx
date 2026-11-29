@@ -393,11 +393,10 @@ export function WaterPanel({ open, onClose, onFlyTo }: WaterPanelProps) {
                         </span>
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
-                        {h.lgu || 'Negros Occ.'} · Head {h.head_m} m (±{h.head_diff_m} m) · Q80 {h.q80} m³/s
+                        {h.lgu || 'Negros Occ.'} · {h.turbine || 'Hydro'} · Net {h.net_head_m ?? h.head_m} m (±{h.head_diff_m} m)
                       </div>
                       <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                        {h.gwh_yr} GWh/yr · ₱{h.lcoe_php}/kWh · Grid {h.grid_km} km
-                        {h.offgrid_fit ? ' · Off-grid fit' : ''}
+                        HR {h.headrace_m ?? '–'} m · Pen {h.penstock_m} m · Rd {h.road_km ?? '–'} km · Grid {h.grid_km} km · ₱{h.lcoe_php}/kWh
                       </div>
                     </button>
                   ))}

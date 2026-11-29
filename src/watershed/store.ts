@@ -395,7 +395,7 @@ export function clearHydroLayout(): void {
 export function waterOverlayGeoJson(): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
 
-  // Candidate project pins
+  // Candidate project pins + province-wide pre-screened hydro layouts
   if (state.candidates) {
     for (const h of state.candidates.hydro) {
       features.push({
@@ -406,8 +406,22 @@ export function waterOverlayGeoJson(): GeoJSON.FeatureCollection {
           reach_id: h.reach_id,
           label: `${h.name} · ${Math.round(h.design_kw)} kW`,
         },
-        geometry: { type: 'Point', coordinates: h.coord },
+        geometry: { type: 'Point', coordinates: h.weir_coord ?? h.coord },
       });
+      if (h.weir_coord && h.forebay_coord && h.powerhouse_coord) {
+        features.push(
+          {
+            type: 'Feature',
+            properties: { overlayKind: 'cand-headrace', reach_id: h.reach_id },
+            geometry: { type: 'LineString', coordinates: [h.weir_coord, h.forebay_coord] },
+          },
+          {
+            type: 'Feature',
+            properties: { overlayKind: 'cand-penstock', reach_id: h.reach_id },
+            geometry: { type: 'LineString', coordinates: [h.forebay_coord, h.powerhouse_coord] },
+          }
+        );
+      }
     }
     for (const b of state.candidates.bulk_water) {
       features.push({

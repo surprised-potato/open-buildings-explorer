@@ -69,6 +69,20 @@ export interface HydroCandidate {
   offgrid_fit: boolean;
   capex_m_php: number;
   lcoe_php: number;
+  weir_coord?: [number, number];
+  weir_elev_m?: number;
+  forebay_coord?: [number, number];
+  forebay_elev_m?: number;
+  powerhouse_coord?: [number, number];
+  powerhouse_elev_m?: number;
+  chosen_bank?: 'left' | 'right';
+  headrace_m?: number;
+  penstock_diam_m?: number;
+  penstock_tons?: number;
+  gross_head_m?: number;
+  net_head_m?: number;
+  turbine?: TurbineType;
+  road_km?: number | null;
 }
 
 export interface BulkWaterCandidate {

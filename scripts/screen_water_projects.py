@@ -74,6 +74,152 @@ def bulk_water_economics(yield_mld: float, pipe_km: float, gravity: bool) -> tup
     return round(capex_php / 1e6, 1), round(unit_cost, 2)
 
 
+def select_turbine(net_head_m: float, q_design: float) -> str:
+    if net_head_m >= 100.0 and q_design < 4.0:
+        return "Pelton"
+    if net_head_m >= 35.0 and q_design >= 1.2:
+        return "Francis"
+    if net_head_m >= 65.0:
+        return "Francis"
+    if net_head_m < 30.0 and q_design >= 2.5:
+        return "Kaplan"
+    return "Crossflow"
+
+
+def compute_hydro_layout(
+    fab_grid: np.ndarray,
+    ged_grid: np.ndarray,
+    meta: dict,
+    weir_ll: list[float],
+    ph_ll: list[float],
+    q_des: float,
+    q_firm: float,
+    grid_km: float,
+) -> dict | None:
+    """Compute Weir -> Forebay -> Penstock -> Flood-Safe Powerhouse layout on 90m bare-earth DEM."""
+    w, h = int(meta["width"]), int(meta["height"])
+    west, south, east, north = meta["bbox"]
+    scale = float(meta["scale"])
+    nd = int(meta["nodata"])
+
+    def sample(grid: np.ndarray, lon: float, lat: float) -> float | None:
+        if lon < west or lon > east or lat < south or lat > north:
+            return None
+        c = int(round((lon - west) / (east - west) * (w - 1)))
+        r = int(round((north - lat) / (north - south) * (h - 1)))
+        if not (0 <= r < h and 0 <= c < w):
+            return None
+        v = int(grid[r, c])
+        return None if v == nd else v * scale
+
+    zw = sample(fab_grid, weir_ll[0], weir_ll[1])
+    zp = sample(fab_grid, ph_ll[0], ph_ll[1])
+    if zw is None or zp is None:
+        return None
+    if zp > zw:
+        weir_ll, ph_ll = ph_ll, weir_ll
+        zw, zp = zp, zw
+    if zw - zp < 12.0:
+        return None
+
+    dx = ph_ll[0] - weir_ll[0]
+    dy = ph_ll[1] - weir_ll[1]
+    chord = math.hypot(dx, dy)
+    if chord < 1e-5:
+        return None
+
+    best_fb = None
+    best_bank = "left"
+    best_score = -1e9
+    for bank, sign in (("left", 1.0), ("right", -1.0)):
+        nx, ny = (sign * -dy) / chord, (sign * dx) / chord
+        for along in (0.58, 0.70, 0.80, 0.88):
+            for off_m in (120.0, 240.0, 380.0, 550.0, 750.0):
+                off_deg = off_m / 111320.0
+                lon = weir_ll[0] + dx * along + nx * off_deg
+                lat = weir_ll[1] + dy * along + ny * off_deg
+                zf = sample(fab_grid, lon, lat)
+                if zf is None:
+                    continue
+                drop = zw - zf
+                if drop < 1.5 or drop > 35.0:
+                    continue
+                head_pres = zf - zp
+                if head_pres < 12.0:
+                    continue
+                pen_m = haversine_km(lon, lat, ph_ll[0], ph_ll[1]) * 1000.0
+                score = head_pres * 1.4 - pen_m * 0.08 - abs(drop - 5.0) * 1.2
+                if score > best_score:
+                    best_score = score
+                    best_bank = bank
+                    best_fb = ([round(lon, 5), round(lat, 5)], round(zf, 1), round(pen_m, 0))
+
+    if best_fb is None:
+        mid_lon = round(weir_ll[0] + dx * 0.7, 5)
+        mid_lat = round(weir_ll[1] + dy * 0.7, 5)
+        pen_m = round(haversine_km(mid_lon, mid_lat, ph_ll[0], ph_ll[1]) * 1000.0, 0)
+        best_fb = ([mid_lon, mid_lat], round(zw - 4.0, 1), pen_m)
+
+    fb_ll, _, pen_m = best_fb
+    hr_m = round(haversine_km(weir_ll[0], weir_ll[1], fb_ll[0], fb_ll[1]) * 1120.0, 0)  # ~1.12x contour sinuosity
+    ph_elev = round(zp + 4.0, 1)  # +4 m flood-safe bench above thalweg
+    weir_elev = round(zw, 1)
+    gross_h = max(8.0, round(weir_elev - ph_elev, 1))
+    hr_loss = round(min(gross_h * 0.15, hr_m * 0.0035), 1)
+    fb_elev = round(weir_elev - hr_loss, 1)
+
+    # Darcy-Weisbach penstock sizing
+    raw_d = math.sqrt((4.0 * max(0.05, q_des)) / (math.pi * 3.0))
+    diam_m = max(0.25, min(2.4, math.ceil(raw_d * 20.0) / 20.0))
+    vel = max(0.05, q_des) / (math.pi * diam_m * diam_m / 4.0)
+    hf = 0.018 * (max(30.0, pen_m) / diam_m) * (vel * vel / (2.0 * G)) * 1.15
+    net_h = max(5.0, round(gross_h - hr_loss - hf, 1))
+
+    surge_h = max(10.0, (fb_elev - ph_elev) * 1.25)
+    t_mm = max(6, math.ceil((1000.0 * G * surge_h * diam_m) / (2.0 * 140e6) * 1000.0 + 2.0))
+    steel_tons = round(math.pi * diam_m * (t_mm * 0.75 / 1000.0) * max(30.0, pen_m) * 7850.0 / 1000.0, 1)
+
+    turbine = select_turbine(net_h, q_des)
+    design_kw = round(ETA_HYDRO * G * q_des * net_h)
+    firm_kw = round(ETA_HYDRO * G * q_firm * net_h)
+    gwh_yr = round(design_kw * 0.56 * 8760.0 / 1e6, 2)
+
+    capex_php = (
+        22e6 + design_kw * 14_000.0
+        + hr_m * 18_000.0
+        + steel_tons * 195_000.0
+        + (design_kw * 1650.0 + grid_km * 85_000.0) * PHP_PER_USD
+    )
+    lcoe = round((capex_php * (0.1102 + 0.025)) / max(1.0, gwh_yr * 1e6), 2)
+
+    gzw = sample(ged_grid, weir_ll[0], weir_ll[1])
+    gzp = sample(ged_grid, ph_ll[0], ph_ll[1])
+    head_diff = round(abs((zw - zp) - ((gzw or zw) - (gzp or zp))), 1)
+
+    return {
+        "weir_coord": [round(weir_ll[0], 5), round(weir_ll[1], 5)],
+        "weir_elev_m": weir_elev,
+        "forebay_coord": fb_ll,
+        "forebay_elev_m": fb_elev,
+        "powerhouse_coord": [round(ph_ll[0], 5), round(ph_ll[1], 5)],
+        "powerhouse_elev_m": ph_elev,
+        "chosen_bank": best_bank,
+        "headrace_m": int(hr_m),
+        "penstock_m": int(pen_m),
+        "penstock_diam_m": round(diam_m, 2),
+        "penstock_tons": steel_tons,
+        "gross_head_m": gross_h,
+        "net_head_m": net_h,
+        "head_diff_m": head_diff,
+        "turbine": turbine,
+        "design_kw": design_kw,
+        "firm_kw": firm_kw,
+        "gwh_yr": gwh_yr,
+        "capex_m_php": round(capex_php / 1e6, 1),
+        "lcoe_php": lcoe,
+    }
+
+
 def screen_impounding_at(
     grid: np.ndarray,
     meta: dict,
@@ -224,6 +370,26 @@ def main() -> int:
     reaches = graph["reaches"]
     grid_meta = json.loads(grid_meta_path.read_text(encoding="utf-8"))
     fab_grid = np.fromfile(fab_bin_path, dtype="<i2").reshape((grid_meta["height"], grid_meta["width"]))
+    ged_grid = np.fromfile(ws_dir / "gedtm30_90m.bin", dtype="<i2").reshape((grid_meta["height"], grid_meta["width"]))
+
+    # Load OSM road nodes for powerhouse road-access distance
+    road_pts: list[Point] = []
+    roads_path = REPO_ROOT / "data" / "osm" / args.region / "roads.json"
+    if roads_path.exists():
+        rdata = json.loads(roads_path.read_text(encoding="utf-8"))
+        elems = rdata.get("elements", []) if isinstance(rdata, dict) else []
+        node_idx = 0
+        for el in elems:
+            if el.get("type") == "node" and "lon" in el and "lat" in el:
+                if node_idx % 8 == 0:
+                    road_pts.append(Point(float(el["lon"]), float(el["lat"])))
+                node_idx += 1
+            elif el.get("geometry"):
+                g = el["geometry"]
+                pt = g[len(g) // 2]
+                if "lon" in pt and "lat" in pt:
+                    road_pts.append(Point(float(pt["lon"]), float(pt["lat"])))
+    road_tree = STRtree(road_pts) if road_pts else None
 
     # Load power grid points/lines for hydro grid-tie distance
     grid_geoms = []
@@ -394,6 +560,34 @@ def main() -> int:
                 break
         return kept
 
+    top_hydro = thin_spatial(hydro_cands, 2.0, 75)
+    # Enrich every screened hydro candidate with explicit Weir, Forebay, Penstock, Powerhouse & Road Access
+    reach_by_id = {r["id"]: r for r in reaches}
+    enriched_hydro: list[dict] = []
+    for h in top_hydro:
+        rec = reach_by_id.get(h["reach_id"])
+        if not rec:
+            continue
+        q_des = max(0.08, rec["q50"] * (1.0 - EFLOW_FRAC))
+        q_firm = max(0.04, rec["q80"] * (1.0 - EFLOW_FRAC))
+        lay = compute_hydro_layout(
+            fab_grid, ged_grid, grid_meta, rec["start"], rec["end"], q_des, q_firm, h["grid_km"]
+        )
+        if lay and lay["net_head_m"] >= 10.0 and lay["design_kw"] >= 50:
+            h.update(lay)
+            ph_pt = Point(lay["powerhouse_coord"][0], lay["powerhouse_coord"][1])
+            road_km = None
+            if road_tree is not None:
+                ridx = road_tree.nearest(ph_pt)
+                if ridx is not None:
+                    rp = road_pts[int(ridx)]
+                    road_km = round(haversine_km(ph_pt.x, ph_pt.y, rp.x, rp.y), 2)
+            h["road_km"] = road_km
+            enriched_hydro.append(h)
+
+    enriched_hydro.sort(key=lambda x: (-x["design_kw"], x["lcoe_php"]))
+    top_hydro = enriched_hydro[:60]
+
     out = {
         "meta": {
             "region": args.region,
@@ -405,7 +599,7 @@ def main() -> int:
                 "stream gauging and geotechnical surveys are still required for detailed engineering."
             ),
         },
-        "hydro": thin_spatial(hydro_cands, 2.0, 60),
+        "hydro": top_hydro,
         "bulk_water": thin_spatial(bulk_cands, 2.5, 50),
         "impounding": thin_spatial(impound_cands, 3.0, 40),
     }
