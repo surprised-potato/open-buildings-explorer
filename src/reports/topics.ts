@@ -994,7 +994,14 @@ const roads: Topic = {
   title: 'Roads',
   description: 'Road inventory: length by class, jurisdiction and surface, bridges, junctions and data gaps.',
   needs: { roads: true },
-  build: ({ data, roads: file }) => {
+  views: (level) =>
+    level === 'province'
+      ? []
+      : [
+          { id: 'main', label: 'Summary' },
+          { id: 'segments', label: 'All segments' },
+        ],
+  build: ({ data, roads: file, view }) => {
     const s = data.subject;
     const head = header(data, 'Roads');
     if (s.level === 'province') {
@@ -1010,6 +1017,30 @@ const roads: Topic = {
     }
     const sum_ = file.summary;
     const caveats = [`${file.source}.`, ...file.notes];
+
+    if (view === 'segments') {
+      // The table itself is interactive (RoadSegmentTable in the Reports panel); this is its header.
+      const b = s.level === 'barangay' ? sum_.by_barangay[s.name] : null;
+      const brgyCol = file.columns.brgy as { values: string[]; index: number[] };
+      const bi = b ? brgyCol.values.indexOf(s.name) : -1;
+      const segCount = b ? brgyCol.index.filter((i) => i === bi).length : sum_.segments;
+      return {
+        ...head,
+        title: `Road segments: ${s.name}`,
+        sections: [
+          tilesSection([
+            { label: 'Road length', value: `${n1(b ? b.km : sum_.km)} km` },
+            { label: 'Segments', value: n0(segCount), sub: 'junction to junction' },
+            { label: 'Bridges and flyovers', value: n0(b ? b.bridges : file.bridges.length) },
+          ]),
+          {
+            heading: 'Every road segment',
+            note: 'Search, filter and sort below; tick “One row per road” to merge the pieces of each named road. Click a row to show it on the map. The CSV has every attribute with its source.',
+          },
+        ],
+        caveats,
+      };
+    }
 
     if (s.level === 'barangay') {
       const b = sum_.by_barangay[s.name];

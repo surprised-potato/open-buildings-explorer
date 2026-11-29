@@ -114,6 +114,9 @@ class Columnar(unittest.TestCase):
         self.assertEqual(cols["name"]["index"], [0, 1])
         self.assertEqual(cols["hw"], {"values": ["primary"], "index": [0, 0]})
         self.assertEqual(cols["way"], [1, 2])
+        # halfway point and bounding box for zooming to a segment
+        self.assertAlmostEqual(cols["lon"][0], 123.0015, places=6)
+        self.assertEqual((cols["x0"][0], cols["x1"][0], cols["y0"][0]), (123.001, 123.002, 10.0))
 
 
 if __name__ == "__main__":

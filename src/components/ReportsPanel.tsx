@@ -33,7 +33,8 @@ import {
 import { aggregateTripGeneration, type TripGenSnapshot } from '../reports/tripGeneration';
 import { aggregateCorridors, findStreet, loadEdgeStreets, type CorridorSnapshot, type EdgeStreets } from '../reports/corridors';
 import { TOPICS, findTopic, lguContext } from '../reports/topics';
-import { loadRoadInventory, type RoadInventoryFile } from '../utils/roadInventory';
+import { loadRoadInventory, type RoadInventoryFile, type RoadSegment } from '../utils/roadInventory';
+import { RoadSegmentTable, type Bbox } from './reports/RoadSegmentTable';
 import {
   loadProvince,
   parseScopeKey,
@@ -95,7 +96,7 @@ function storedTopic(): string | null {
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; onFitBounds?: (bbox: [number, number, number, number]) => void }) {
-  const { buildingPois, mobilityStats, selectedBarangayName, setSelectedBarangayName, setActiveView, placeVersion } = useTwinStore();
+  const { buildingPois, mobilityStats, selectedBarangayName, setSelectedBarangayName, setActiveView, placeVersion, toggleLayer, setSelectedFeature } = useTwinStore();
 
   // ------------------------------------------------------------ what to show
   const [initial] = useState(() => {
@@ -316,6 +317,30 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
     if (bbox && onFitBounds) window.setTimeout(() => onFitBounds(bbox), 60);
   }, [data, onClose, onFitBounds, setActiveView, setSelectedBarangayName]);
 
+  /** Road table row: open that road on the map, selected in the inspector. */
+  const showRoad = useCallback(
+    async (seg: RoadSegment, bbox: Bbox) => {
+      const lgu = data?.scope.lgu;
+      if (lgu && lgu !== PLACE_SLUG) {
+        try {
+          await setActivePlace(BASE, lgu);
+        } catch {
+          return;
+        }
+      }
+      toggleLayer('road-inventory', true);
+      setActiveView('explore');
+      onClose();
+      const { lon, lat, x0, y0, x1, y1, ...rest } = seg;
+      setSelectedFeature({ layerId: 'road-inventory', layerName: 'Road Inventory', id: seg.seg, coordinates: [lon, lat], properties: rest });
+      // pad very short segments so the map does not zoom in all the way
+      const pad = 0.0015;
+      const box: Bbox = [Math.min(bbox[0], x0) - pad, Math.min(bbox[1], y0) - pad, Math.max(bbox[2], x1) + pad, Math.max(bbox[3], y1) + pad];
+      if (onFitBounds) window.setTimeout(() => onFitBounds(box), 60);
+    },
+    [data, onClose, onFitBounds, setActiveView, setSelectedFeature, toggleLayer]
+  );
+
   const fileSlug = data
     ? [topic.id, view && views.length > 1 ? view.id : null, data.scope.level === 'province' ? 'negros-occidental' : data.scope.lgu, data.scope.barangay ? slugify(data.scope.barangay) : null]
         .filter(Boolean)
@@ -524,6 +549,14 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
               <p className="report-note">Preparing this report: simulating the morning peak in the background. The map and other reports stay usable.</p>
             )}
             {report && !(wantsSim && bg.running) && <ReportView report={report} onOpenRow={(id) => go(scopeOfUnitId(id))} />}
+            {report && topic.id === 'roads' && view?.id === 'segments' && roadInventory && (
+              <RoadSegmentTable
+                file={roadInventory}
+                barangay={data?.scope.level === 'barangay' ? data.subject.name : null}
+                fileSlug={fileSlug}
+                onZoom={(seg, bbox) => void showRoad(seg, bbox)}
+              />
+            )}
           </section>
         </div>
       </div>

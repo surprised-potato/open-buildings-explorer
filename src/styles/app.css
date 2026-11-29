@@ -2207,3 +2207,33 @@ dialog.hud-modal::backdrop {
 .insp-table td { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
 .insp-id-row { display: flex; align-items: center; gap: 8px; }
 .insp-id-row code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+
+/* Road inventory segment table (Reports > Roads > All segments) */
+.road-table-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.road-table-filters .report-filter { flex: 1 1 260px; max-width: none; }
+.road-table-filters .select-input { width: auto; font-size: 11.5px; padding-top: 4px; padding-bottom: 4px; }
+.road-table-check { display: inline-flex; gap: 4px; align-items: center; font-size: 11.5px; color: var(--text-secondary); }
+.road-table-summary { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.road-table-pager { display: inline-flex; gap: 6px; align-items: center; }
+.road-src {
+  display: inline-block;
+  margin-left: 3px;
+  padding: 0 3px;
+  border-radius: 3px;
+  font-size: 9px;
+  line-height: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  vertical-align: 1px;
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.road-class-swatch { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.road-bridge-tag {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 9.5px;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+}

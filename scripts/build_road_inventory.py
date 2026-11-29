@@ -459,7 +459,7 @@ def bridges(segments: list[Segment], brgy: list[str]) -> list[dict[str, Any]]:
 
 COLUMNS = ("way", "hw", "name", "ref", "juris", "juris_src", "oneway", "lanes", "lanes_src", "lanes_dir", "speed_kmh",
            "speed_src", "surface", "surface_src", "paved", "width_m", "width_src", "sidewalk", "lit", "bridge", "tunnel",
-           "layer", "bridge_name", "cap_dir", "length_m", "brgy", "conf")
+           "layer", "bridge_name", "cap_dir", "length_m", "brgy", "conf", "lon", "lat", "x0", "y0", "x1", "y1")
 STRING_COLUMNS = {"hw", "name", "ref", "juris", "juris_src", "lanes_src", "speed_src", "surface", "surface_src",
                   "width_src", "sidewalk", "lit", "bridge_name", "brgy"}
 
@@ -472,7 +472,26 @@ def segment_row(i: int, s: Segment, brgy: str) -> dict[str, Any]:
             "paved": -1 if a.paved is None else int(a.paved), "width_m": a.width_m, "width_src": a.width_src,
             "sidewalk": a.sidewalk, "lit": a.lit, "bridge": int(a.bridge), "tunnel": int(a.tunnel), "layer": a.layer,
             "bridge_name": a.bridge_name, "cap_dir": a.cap_dir, "length_m": s.length_m, "brgy": brgy,
-            "conf": a.confidence}
+            "conf": a.confidence, **segment_position(s)}
+
+
+def segment_position(s: Segment) -> dict[str, float]:
+    """Point halfway along the segment and its bounding box (lon / lat, 6 decimals), for zooming to it."""
+    pts = s.coords
+    half = sum(math.dist(a, b) for a, b in zip(pts, pts[1:])) / 2
+    mid = pts[0]
+    acc = 0.0
+    for a, b in zip(pts, pts[1:]):
+        d = math.dist(a, b)
+        if acc + d >= half and d > 0:
+            f = (half - acc) / d
+            mid = (a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]))
+            break
+        acc += d
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    r = lambda v: round(v, 6)  # noqa: E731
+    return {"lon": r(mid[0]), "lat": r(mid[1]), "x0": r(min(xs)), "y0": r(min(ys)), "x1": r(max(xs)), "y1": r(max(ys))}
 
 
 def columnar(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -494,7 +513,8 @@ def write_pmtiles(rows: list[dict[str, Any]], segments: list[Segment], out: Path
         src = Path(tmp) / "road_inventory.geojsonl"
         with src.open("w", encoding="utf-8") as fh:
             for r, s in zip(rows, segments):
-                fh.write(json.dumps({"type": "Feature", "properties": r,
+                props = {k: v for k, v in r.items() if k not in ("lon", "lat", "x0", "y0", "x1", "y1")}
+                fh.write(json.dumps({"type": "Feature", "properties": props,
                                      "geometry": {"type": "LineString", "coordinates": [[round(x, 7), round(y, 7)] for x, y in s.coords]}},
                                     ensure_ascii=False, separators=(",", ":")) + "\n")
         if out.exists():

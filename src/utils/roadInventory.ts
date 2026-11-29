@@ -85,6 +85,13 @@ export interface RoadSegment {
   length_m: number;
   brgy: string;
   conf: number;
+  /** Halfway point and bounding box (absent in inventories built before 2026-11-29). */
+  lon: number;
+  lat: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
 }
 
 export interface EdgeInventoryLink {
