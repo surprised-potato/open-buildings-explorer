@@ -4,6 +4,7 @@ import {
   ChevronRight,
   ChevronUp,
   Layers,
+  Lightbulb,
   Mountain,
   Plus,
   SlidersHorizontal,
@@ -17,6 +18,7 @@ import { POWER_GRID_FILTER_OPTIONS } from '../layers/builtins/powerGridLayer';
 import { Tooltip } from './Tooltip';
 import { OpacityScrubber } from './OpacityScrubber';
 import type {
+  BasemapTheme,
   BuildingClassConfidenceFilter,
   BuildingColorMode,
   PopulationSource,
@@ -186,11 +188,17 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
     setSunHour,
     googleMapsApiKey,
     setGoogleMapsApiKey,
+    theme,
+    setTheme,
     toggleLayer,
     setOpacity,
     updateLayerStyle,
     unregisterLayer,
   } = useTwinStore();
+
+  // The basemap to return to when night lights are turned off.
+  const lastDayTheme = useRef<Exclude<BasemapTheme, 'night'>>('dark');
+  if (theme !== 'night') lastDayTheme.current = theme;
 
   const [collapsed, setCollapsed] = useState(false);
   const [expandedStyleIds, setExpandedStyleIds] = useState<Record<string, boolean>>({});
@@ -359,6 +367,34 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
               ariaLabel="Terrain exaggeration"
               onChange={setTerrainExaggeration}
             />
+
+            <div
+              className="layer-row"
+              style={{ marginTop: 4, paddingTop: 6, borderTop: '1px dashed var(--border-subtle)' }}
+            >
+              <Tooltip
+                content={
+                  <>
+                    <strong>Night lights basemap</strong>
+                    NASA Black Marble 2016 (about 500 m), with HREA 2020 settlement lights (30 m) over Negros
+                    Occidental. Turn off to go back to the{' '}
+                    {lastDayTheme.current} basemap.
+                  </>
+                }
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'help' }}>
+                  <Lightbulb size={14} style={{ color: 'var(--warning)' }} />
+                  <span className="layer-title">Night Lights</span>
+                </span>
+              </Tooltip>
+              <input
+                type="checkbox"
+                switch=""
+                checked={theme === 'night'}
+                aria-label="Toggle night lights basemap"
+                onChange={(e) => setTheme(e.target.checked ? 'night' : lastDayTheme.current)}
+              />
+            </div>
 
             <div
               className="control-row"

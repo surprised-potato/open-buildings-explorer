@@ -2,7 +2,6 @@ import {
   Building2,
   Check,
   Compass,
-  Lightbulb,
   MapPin,
   Moon,
   Ruler,
@@ -52,12 +51,6 @@ const THEMES: Array<{ value: BasemapTheme; label: string; hint: string; Icon: Lu
   { value: 'dark', label: 'Dark', hint: 'Dark street map (CARTO)', Icon: Moon },
   { value: 'light', label: 'Light', hint: 'Light street map (CARTO)', Icon: Sun },
   { value: 'satellite', label: 'Satellite', hint: 'Satellite imagery (Esri, or Google with your key)', Icon: Satellite },
-  {
-    value: 'night',
-    label: 'Night lights',
-    hint: 'NASA Black Marble 2016 (about 500 m), with HREA 2020 settlement lights (30 m) over Negros Occidental',
-    Icon: Lightbulb,
-  },
 ];
 
 export function TopBar({

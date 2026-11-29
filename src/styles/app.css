@@ -1443,7 +1443,10 @@ dialog.hud-modal::backdrop {
 .view-switcher .segmented-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  width: 30px;
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .hud-reports {

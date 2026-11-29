@@ -2,6 +2,7 @@ import { BarChart3, Compass, FileText, Play } from 'lucide-react';
 import { useEffect } from 'react';
 import { useTwinStore } from '../layers/registry';
 import { APP_VIEWS, type AppView } from '../layers/types';
+import { Tooltip } from './Tooltip';
 
 const VIEW_META: Record<AppView, { label: string; hint: string; icon: typeof Compass }> = {
   explore: { label: 'Explore', hint: 'Layers, search and building details', icon: Compass },
@@ -34,18 +35,28 @@ export function ViewSwitcher() {
       {APP_VIEWS.map((v, i) => {
         const { label, hint, icon: Icon } = VIEW_META[v];
         return (
-          <button
+          <Tooltip
             key={v}
-            type="button"
-            role="tab"
-            aria-selected={activeView === v}
-            className={`segmented-btn ${activeView === v ? 'active' : ''}`}
-            onClick={() => setActiveView(v)}
-            title={`${hint} (${i + 1})`}
+            side="bottom"
+            content={
+              <>
+                <strong>{label}</strong>
+                {hint}. Shortcut: {i + 1}
+              </>
+            }
+            style={{ display: 'flex' }}
           >
-            <Icon size={13} />
-            {label}
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === v}
+              aria-label={label}
+              className={`segmented-btn view-btn ${activeView === v ? 'active' : ''}`}
+              onClick={() => setActiveView(v)}
+            >
+              <Icon size={14} aria-hidden="true" />
+            </button>
+          </Tooltip>
         );
       })}
     </div>
