@@ -9,6 +9,18 @@ import type {
 } from '../types';
 import { placeFile, placePmtiles } from '../../utils/place';
 import { regionBuildingShards, regionFile } from '../../utils/regionTiles';
+import {
+  CAT,
+  CLASS_GROUPS,
+  HEIGHT_SOURCE_COLORS,
+  HIGHLIGHT,
+  NEUTRAL,
+  POI_COLORS,
+  STATUS,
+  electricityColors,
+  seqSteps,
+  yearColors,
+} from '../../theme/palette';
 
 function getOriginAndBase(): string {
   const origin =
@@ -19,88 +31,91 @@ function getOriginAndBase(): string {
   return `${origin}${base}`;
 }
 
-export function getBuildingLegend(mode: BuildingColorMode): LegendItem[] {
+export function getBuildingLegend(mode: BuildingColorMode, theme: BasemapTheme = 'dark'): LegendItem[] {
+  const sw = (label: string, color: string): LegendItem => ({ label, color, shape: 'swatch' });
   switch (mode) {
     case 'source':
       return [
-        { label: 'Measured Height', color: '#10b981', shape: 'swatch' },
-        { label: 'From Floor Count', color: '#3b82f6', shape: 'swatch' },
-        { label: 'Class/Area Heuristic', color: '#f59e0b', shape: 'swatch' },
+        sw('Measured height', HEIGHT_SOURCE_COLORS.measured),
+        sw('From floor count', HEIGHT_SOURCE_COLORS.floors),
+        sw('Estimated from class / area', HEIGHT_SOURCE_COLORS.estimated),
       ];
     case 'class':
-      return [
-        { label: 'Residential', color: '#60a5fa', shape: 'swatch' },
-        { label: 'Commercial / Retail', color: '#f59e0b', shape: 'swatch' },
-        { label: 'Mixed-Use', color: '#ec4899', shape: 'swatch' },
-        { label: 'Office', color: '#818cf8', shape: 'swatch' },
-        { label: 'Civic / Edu', color: '#2dd4bf', shape: 'swatch' },
-        { label: 'Healthcare', color: '#f43f5e', shape: 'swatch' },
-        { label: 'Industrial', color: '#a78bfa', shape: 'swatch' },
-        { label: 'Religious', color: '#e879f9', shape: 'swatch' },
-        { label: 'Other / Unknown', color: '#94a3b8', shape: 'swatch' },
-      ];
+      return CLASS_GROUPS.map((g) => sw(g.label, g.color));
     case 'clay':
-      return [{ label: 'Architectural Clay', color: '#cbd5e1', shape: 'swatch' }];
-    case 'population':
+      return [sw('Architectural clay', NEUTRAL.clay(theme))];
+    case 'population': {
+      const ramp = seqSteps(5, theme);
       return [
-        { label: 'No residents (est.)', color: '#334155', shape: 'swatch' },
-        { label: '1–2 residents', color: '#38bdf8', shape: 'swatch' },
-        { label: '3–5', color: '#2dd4bf', shape: 'swatch' },
-        { label: '6–11', color: '#f59e0b', shape: 'swatch' },
-        { label: '12–29', color: '#f97316', shape: 'swatch' },
-        { label: '30+', color: '#ef4444', shape: 'swatch' },
-        { label: 'Outside this LGU', color: '#64748b', shape: 'swatch' },
+        sw('No residents (est.)', NEUTRAL.none(theme)),
+        ...POPULATION_BREAKS.map((label, i) => sw(label, ramp[i])),
+        sw('Outside this LGU', NEUTRAL.outside),
       ];
-    case 'yearBuilt':
+    }
+    case 'yearBuilt': {
+      const c = yearColors(theme);
       return [
-        { label: 'By 2016', color: '#475569', shape: 'swatch' },
-        { label: '2017', color: '#3b82f6', shape: 'swatch' },
-        { label: '2018', color: '#06b6d4', shape: 'swatch' },
-        { label: '2019', color: '#14b8a6', shape: 'swatch' },
-        { label: '2020', color: '#22c55e', shape: 'swatch' },
-        { label: '2021', color: '#a3e635', shape: 'swatch' },
-        { label: '2022', color: '#facc15', shape: 'swatch' },
-        { label: '2023', color: '#f97316', shape: 'swatch' },
-        { label: 'No signal in 2023 imagery', color: '#1e293b', shape: 'swatch' },
-        { label: 'Outside this LGU', color: '#64748b', shape: 'swatch' },
+        sw('By 2016', c[1]),
+        ...['2017', '2018', '2019', '2020', '2021', '2022', '2023'].map((y, i) => sw(y, c[i + 2])),
+        sw('No signal in 2023 imagery', c[0]),
+        sw('Outside this LGU', NEUTRAL.outside),
       ];
-    case 'electricity':
+    }
+    case 'electricity': {
+      const c = electricityColors(theme);
       return [
-        { label: 'Likely electrified', color: '#facc15', shape: 'swatch' },
-        { label: 'Uncertain', color: '#a3a3a3', shape: 'swatch' },
-        { label: 'Likely unelectrified', color: '#3b82f6', shape: 'swatch' },
-        { label: 'Unelectrified, remote (1 km+)', color: '#ef4444', shape: 'swatch' },
-        { label: 'Remote, no settlement score', color: '#f97316', shape: 'swatch' },
-        { label: 'Built after 2020', color: '#475569', shape: 'swatch' },
-        { label: 'No data', color: '#1e293b', shape: 'swatch' },
-        { label: 'Outside this LGU', color: '#64748b', shape: 'swatch' },
+        sw('Likely electrified', c[2]),
+        sw('Uncertain', c[3]),
+        sw('Likely unelectrified', c[4]),
+        sw('Unelectrified, remote (1 km+)', c[5]),
+        sw('Remote, no settlement score', c[6]),
+        sw('Built after 2020', c[1]),
+        sw('No data', c[0]),
+        sw('Outside this LGU', NEUTRAL.outside),
       ];
+    }
     case 'height':
-    default:
-      return [
-        { label: '< 6 m (Low-rise)', color: '#38bdf8', shape: 'swatch' },
-        { label: '6–12 m', color: '#2dd4bf', shape: 'swatch' },
-        { label: '12–24 m', color: '#f59e0b', shape: 'swatch' },
-        { label: '24–45 m', color: '#f97316', shape: 'swatch' },
-        { label: '45 m+ (High-rise)', color: '#ef4444', shape: 'swatch' },
-      ];
+    default: {
+      const ramp = seqSteps(5, theme);
+      return HEIGHT_BREAKS.map((label, i) => sw(label, ramp[i]));
+    }
   }
 }
 
-export const POI_CATEGORY_COLORS: Record<string, string> = {
-  commercial: '#f59e0b',
-  retail: '#fb923c',
-  food: '#f97316',
-  hotel: '#fbbf24',
-  office: '#818cf8',
-  healthcare: '#f43f5e',
-  education: '#2dd4bf',
-  civic: '#34d399',
-  religious: '#e879f9',
-  industrial: '#a78bfa',
-  leisure: '#38bdf8',
-  other: '#94a3b8',
-};
+const POPULATION_BREAKS = ['1–2 residents', '3–5', '6–11', '12–29', '30+'];
+const HEIGHT_BREAKS = ['< 6 m (low-rise)', '6–12 m', '12–24 m', '24–45 m', '45 m+ (high-rise)'];
+const HEIGHT_STOPS = [4, 10, 18, 32, 55];
+
+/** Same as the shared POI palette (kept as an export for existing imports). */
+export const POI_CATEGORY_COLORS: Record<string, string> = POI_COLORS;
+
+/** Bulk class -> colour pairs for a MapLibre match on the building class. */
+const CLASS_MATCH: Array<[string, string]> = [
+  ...['residential', 'house', 'detached', 'semidetached_house', 'terrace', 'bungalow', 'apartments', 'dormitory'].map((k) => [k, CAT.blue] as [string, string]),
+  ...['commercial', 'retail', 'supermarket', 'hotel', 'resort'].map((k) => [k, CAT.orange] as [string, string]),
+  ['mixed_use', CAT.magenta],
+  ['office', CAT.violet],
+  ...['civic', 'public', 'government', 'school', 'education', 'college', 'university'].map((k) => [k, CAT.aqua] as [string, string]),
+  ...['hospital', 'healthcare', 'clinic'].map((k) => [k, CAT.red] as [string, string]),
+  ...['industrial', 'warehouse', 'factory', 'manufacture'].map((k) => [k, CAT.yellow] as [string, string]),
+  ...['religious', 'church', 'cathedral', 'chapel', 'mosque', 'temple'].map((k) => [k, CAT.green] as [string, string]),
+];
+
+/** Selected / hover / trip endpoint highlight, then the given colour. */
+function withHighlights(rest: unknown[]): ExpressionSpecification {
+  return [
+    'case',
+    ['boolean', ['feature-state', 'tripOrigin'], false],
+    HIGHLIGHT.tripOrigin,
+    ['boolean', ['feature-state', 'tripDest'], false],
+    HIGHLIGHT.tripDest,
+    ['boolean', ['feature-state', 'selected'], false],
+    HIGHLIGHT.selected,
+    ['boolean', ['feature-state', 'hover'], false],
+    HIGHLIGHT.hover,
+    ...rest,
+  ] as unknown as ExpressionSpecification;
+}
 
 /** Per-building value: the tile attribute (region tiles bake it in), else feature state (per-LGU tiles), else -1. */
 function bakedOrState(attr: string, state: string): ExpressionSpecification {
@@ -115,245 +130,68 @@ function buildBuildingColorExpression(
   populationSource: PopulationSource = 'psa'
 ): ExpressionSpecification {
   if (poiCategoryFilter && poiCategoryFilter !== 'all') {
-    const matchColor = POI_CATEGORY_COLORS[poiCategoryFilter] ?? '#f59e0b';
-    const mutedColor = theme === 'light' ? '#cbd5e1' : '#334155';
-    return [
-      'case',
-      ['boolean', ['feature-state', 'tripOrigin'], false],
-      '#22c55e',
-      ['boolean', ['feature-state', 'tripDest'], false],
-      '#ef4444',
-      ['boolean', ['feature-state', 'selected'], false],
-      '#fde047',
-      ['boolean', ['feature-state', 'hover'], false],
-      '#38bdf8',
-      ['boolean', ['feature-state', 'catMatch'], false],
-      matchColor,
-      mutedColor,
-    ];
+    const matchColor = POI_COLORS[poiCategoryFilter] ?? CAT.orange;
+    return withHighlights([['boolean', ['feature-state', 'catMatch'], false], matchColor, NEUTRAL.none(theme)]);
   }
 
-  let baseExpr: ExpressionSpecification;
-
+  let baseExpr: unknown;
   if (mode === 'source') {
     baseExpr = [
       'match',
       ['get', 'height_source'],
       'measured',
-      '#10b981',
+      HEIGHT_SOURCE_COLORS.measured,
       'floors',
-      '#3b82f6',
+      HEIGHT_SOURCE_COLORS.floors,
       'estimated',
-      '#f59e0b',
-      '#94a3b8',
+      HEIGHT_SOURCE_COLORS.estimated,
+      NEUTRAL.other,
     ];
   } else if (mode === 'class') {
-    baseExpr = [
-      'match',
-      ['downcase', ['coalesce', ['get', 'bclass'], 'unknown']],
-      'residential',
-      '#60a5fa',
-      'house',
-      '#60a5fa',
-      'detached',
-      '#60a5fa',
-      'semidetached_house',
-      '#60a5fa',
-      'terrace',
-      '#60a5fa',
-      'bungalow',
-      '#60a5fa',
-      'apartments',
-      '#3b82f6',
-      'dormitory',
-      '#3b82f6',
-      'commercial',
-      '#f59e0b',
-      'retail',
-      '#fb923c',
-      'hotel',
-      '#fbbf24',
-      'resort',
-      '#fbbf24',
-      'mixed_use',
-      '#ec4899',
-      'office',
-      '#818cf8',
-      'civic',
-      '#34d399',
-      'public',
-      '#34d399',
-      'government',
-      '#34d399',
-      'school',
-      '#2dd4bf',
-      'education',
-      '#2dd4bf',
-      'college',
-      '#2dd4bf',
-      'university',
-      '#2dd4bf',
-      'hospital',
-      '#f43f5e',
-      'healthcare',
-      '#f43f5e',
-      'clinic',
-      '#f43f5e',
-      'industrial',
-      '#a78bfa',
-      'warehouse',
-      '#a78bfa',
-      'factory',
-      '#a78bfa',
-      'manufacture',
-      '#a78bfa',
-      'religious',
-      '#e879f9',
-      'church',
-      '#e879f9',
-      'cathedral',
-      '#e879f9',
-      'chapel',
-      '#e879f9',
-      'mosque',
-      '#e879f9',
-      'temple',
-      '#e879f9',
-      '#94a3b8',
-    ];
+    baseExpr = ['match', ['downcase', ['coalesce', ['get', 'bclass'], 'unknown']], ...CLASS_MATCH.flat(), NEUTRAL.other];
   } else if (mode === 'population') {
     // Estimated residents per building: tile attribute 'res' / 'res_wp' (region tiles), or feature state 'res'
     // (per-LGU tiles, see TwinViewport); -1 = building not in the table.
+    const r = seqSteps(5, theme);
     baseExpr = [
       'step',
       bakedOrState(populationSource === 'worldpop' ? 'res_wp' : 'res', 'res'),
-      '#64748b',
-      0,
-      '#334155',
-      0.5,
-      '#38bdf8',
-      2.5,
-      '#2dd4bf',
-      5.5,
-      '#f59e0b',
-      11.5,
-      '#f97316',
-      29.5,
-      '#ef4444',
-    ] as unknown as ExpressionSpecification;
-  } else if (mode === 'yearBuilt') {
-    // First year seen in Open Buildings 2.5D Temporal, set as feature state 'fy' (see TwinViewport) from
-    // building_first_seen.bin: 0 no signal, 1 by 2016, 2..8 = 2017..2023; -1 = not in the table.
-    baseExpr = [
-      'match',
-      bakedOrState('fy', 'fy'),
-      0,
-      '#1e293b',
-      1,
-      '#475569',
-      2,
-      '#3b82f6',
-      3,
-      '#06b6d4',
-      4,
-      '#14b8a6',
-      5,
-      '#22c55e',
-      6,
-      '#a3e635',
-      7,
-      '#facc15',
-      8,
-      '#f97316',
-      '#64748b',
-    ] as unknown as ExpressionSpecification;
-  } else if (mode === 'electricity') {
-    // Night-light electrification class (HREA 2020), set as feature state 'el' (see TwinViewport) from
-    // building_electrification.bin: 0 no data, 1 built after 2020, 2 electrified, 3 uncertain,
-    // 4 unelectrified, 5 unelectrified and remote, 6 remote without a settlement score; -1 = not in the table.
-    baseExpr = [
-      'match',
-      bakedOrState('el', 'el'),
-      0,
-      '#1e293b',
-      1,
-      '#475569',
-      2,
-      '#facc15',
-      3,
-      '#a3a3a3',
-      4,
-      '#3b82f6',
-      5,
-      '#ef4444',
-      6,
-      '#f97316',
-      '#64748b',
-    ] as unknown as ExpressionSpecification;
-  } else if (mode === 'clay') {
-    const clayColor = theme === 'dark' ? '#cbd5e1' : '#e2e8f0';
-    baseExpr = ['literal', clayColor] as unknown as ExpressionSpecification;
-    return [
-      'case',
-      ['boolean', ['feature-state', 'tripOrigin'], false],
-      '#22c55e',
-      ['boolean', ['feature-state', 'tripDest'], false],
-      '#ef4444',
-      ['boolean', ['feature-state', 'selected'], false],
-      '#fde047',
-      ['boolean', ['feature-state', 'hover'], false],
-      '#38bdf8',
-      clayColor,
+      NEUTRAL.outside,
+      0, NEUTRAL.none(theme),
+      0.5, r[0],
+      2.5, r[1],
+      5.5, r[2],
+      11.5, r[3],
+      29.5, r[4],
     ];
+  } else if (mode === 'yearBuilt') {
+    // First year seen in Open Buildings 2.5D Temporal: 0 no signal, 1 by 2016, 2..8 = 2017..2023; -1 = not in the table.
+    const c = yearColors(theme);
+    baseExpr = ['match', bakedOrState('fy', 'fy'), ...c.flatMap((col, code) => [code, col]), NEUTRAL.outside];
+  } else if (mode === 'electricity') {
+    // Night-light class (HREA 2020): 0 no data, 1 built after 2020, 2 electrified, 3 uncertain, 4 unelectrified,
+    // 5 unelectrified and remote, 6 remote without a settlement score; -1 = not in the table.
+    const c = electricityColors(theme);
+    baseExpr = ['match', bakedOrState('el', 'el'), ...c.flatMap((col, cls) => [cls, col]), NEUTRAL.outside];
+  } else if (mode === 'clay') {
+    return withHighlights([NEUTRAL.clay(theme)]);
   } else {
+    const r = seqSteps(5, theme);
     baseExpr = [
       'interpolate',
       ['linear'],
       ['coalesce', ['get', 'effective_height'], ['get', 'height'], 5],
-      4,
-      '#38bdf8',
-      10,
-      '#2dd4bf',
-      18,
-      '#f59e0b',
-      32,
-      '#f97316',
-      55,
-      '#ef4444',
+      ...HEIGHT_STOPS.flatMap((h, i) => [h, r[i]]),
     ];
   }
 
-  return [
-    'case',
-    ['boolean', ['feature-state', 'tripOrigin'], false],
-    '#22c55e',
-    ['boolean', ['feature-state', 'tripDest'], false],
-    '#ef4444',
-    ['boolean', ['feature-state', 'selected'], false],
-    '#fde047',
-    ['boolean', ['feature-state', 'hover'], false],
-    '#38bdf8',
-    ...(mode === 'class' && confidenceFilter === 'hide_inferred'
-      ? [
-          [
-            '==',
-            ['coalesce', ['get', 'class_confidence'], 'unknown'],
-            'inferred',
-          ] as unknown as ExpressionSpecification,
-          theme === 'light' ? '#cbd5e1' : '#475569',
-        ]
+  const greyOut =
+    mode === 'class' && confidenceFilter === 'hide_inferred'
+      ? [['==', ['coalesce', ['get', 'class_confidence'], 'unknown'], 'inferred'], NEUTRAL.none(theme)]
       : mode === 'class' && confidenceFilter === 'verified_only'
-        ? [
-            [
-              '!=',
-              ['coalesce', ['get', 'class_confidence'], 'unknown'],
-              'verified',
-            ] as unknown as ExpressionSpecification,
-            theme === 'light' ? '#cbd5e1' : '#475569',
-          ]
-        : []),
-    baseExpr,
-  ];
+        ? [['!=', ['coalesce', ['get', 'class_confidence'], 'unknown'], 'verified'], NEUTRAL.none(theme)]
+        : [];
+  return withHighlights([...greyOut, baseExpr]);
 }
 
 /** Colour of the zoomed-out 100 m / 400 m building-mass cells (region tiles), following the colour mode. */
@@ -362,30 +200,28 @@ export function buildMassColorExpression(
   theme: BasemapTheme,
   populationSource: PopulationSource = 'psa'
 ): ExpressionSpecification {
+  const r = seqSteps(5, theme);
   if (mode === 'height') {
-    return ['interpolate', ['linear'], ['get', 'h'], 4, '#38bdf8', 10, '#2dd4bf', 18, '#f59e0b', 32, '#f97316', 55, '#ef4444'] as unknown as ExpressionSpecification;
+    return ['interpolate', ['linear'], ['get', 'h'], ...HEIGHT_STOPS.flatMap((h, i) => [h, r[i]])] as unknown as ExpressionSpecification;
   }
   if (mode === 'population') {
     return [
       'step', ['get', populationSource === 'worldpop' ? 'res_wp' : 'res'],
-      '#334155', 1, '#38bdf8', 15, '#2dd4bf', 50, '#f59e0b', 150, '#f97316', 400, '#ef4444',
+      NEUTRAL.none(theme), 1, r[0], 15, r[1], 50, r[2], 150, r[3], 400, r[4],
     ] as unknown as ExpressionSpecification;
   }
   if (mode === 'electricity') {
+    // Share of the cell's buildings lit: same status colours as the buildings (unelectrified -> uncertain -> lit).
     return [
       'case', ['has', 'lit'],
-      ['interpolate', ['linear'], ['get', 'lit'], 0, '#ef4444', 0.5, '#a3a3a3', 1, '#facc15'],
-      '#1e293b',
+      ['interpolate', ['linear'], ['get', 'lit'], 0, STATUS.critical, 0.35, STATUS.serious, 0.5, STATUS.warning, 0.8, STATUS.good],
+      NEUTRAL.noData(theme),
     ] as unknown as ExpressionSpecification;
   }
   if (mode === 'class') {
-    const byClass = buildBuildingColorExpression('class', theme);
-    // Same palette as the buildings, keyed on the cell's most common class.
-    return JSON.parse(JSON.stringify(byClass[byClass.length - 1]).replace('["get","bclass"]', '["get","cls"]'));
+    return ['match', ['downcase', ['coalesce', ['get', 'cls'], 'unknown']], ...CLASS_MATCH.flat(), NEUTRAL.other] as unknown as ExpressionSpecification;
   }
-  const lo = theme === 'light' ? '#cbd5e1' : '#334155';
-  const hi = theme === 'light' ? '#64748b' : '#cbd5e1';
-  return ['interpolate', ['linear'], ['get', 'cov'], 0, lo, 40, hi] as unknown as ExpressionSpecification;
+  return ['interpolate', ['linear'], ['get', 'cov'], 0, NEUTRAL.none(theme), 40, NEUTRAL.clay(theme)] as unknown as ExpressionSpecification;
 }
 
 export const BUILDINGS_SOURCE_ID = 'bacolod-buildings';

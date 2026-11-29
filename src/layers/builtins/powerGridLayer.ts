@@ -1,4 +1,5 @@
 import type { ExpressionSpecification } from 'maplibre-gl';
+import { POWER_COLORS } from '../../theme/palette';
 import type { PowerGridFilterKey, PowerGridFilters, TwinLayerDefinition } from '../types';
 
 export const POWER_GRID_SOURCE_ID = 'region-power-grid';
@@ -31,31 +32,31 @@ export const POWER_GRID_FILTER_OPTIONS: Array<{
   label: string;
   color: string;
 }> = [
-  { key: 'ehv230', label: '230 kV+ (EHV / HVDC)', color: '#f43f5e' },
-  { key: 'hv138', label: '138 kV (HV)', color: '#f59e0b' },
-  { key: 'sub69', label: '69 kV (Sub-TX)', color: '#06b6d4' },
-  { key: 'dist', label: 'Dist / Cable / Other', color: '#a78bfa' },
-  { key: 'towers', label: 'Towers (z13+)', color: '#fbbf24' },
-  { key: 'substations', label: 'Substations', color: '#f97316' },
-  { key: 'plants', label: 'Power Plants', color: '#22c55e' },
+  { key: 'ehv230', label: '230 kV+ (EHV / HVDC)', color: POWER_COLORS.ehv },
+  { key: 'hv138', label: '138 kV (HV)', color: POWER_COLORS.hv },
+  { key: 'sub69', label: '69 kV (Sub-TX)', color: POWER_COLORS.subTx },
+  { key: 'dist', label: 'Dist / Cable / Other', color: POWER_COLORS.dist },
+  { key: 'towers', label: 'Towers (z13+)', color: POWER_COLORS.towers },
+  { key: 'substations', label: 'Substations', color: POWER_COLORS.substations },
+  { key: 'plants', label: 'Power Plants', color: POWER_COLORS.plants },
 ];
 
 const LINE_COLOR_EXPR: ExpressionSpecification = [
   'case',
   ['==', ['get', 'kind'], 'cable'],
-  '#a78bfa',
+  POWER_COLORS.dist,
   [
     'match',
     ['get', 'voltage_tier'],
     '230+',
-    '#f43f5e',
+    POWER_COLORS.ehv,
     '138',
-    '#f59e0b',
+    POWER_COLORS.hv,
     '69',
-    '#06b6d4',
+    POWER_COLORS.subTx,
     'dist',
-    '#94a3b8',
-    '#e879f9',
+    POWER_COLORS.unknown,
+    POWER_COLORS.dist,
   ],
 ];
 
@@ -97,12 +98,12 @@ export const powerGridLayer: TwinLayerDefinition = {
     POWER_TOWERS_POINT_ID,
   ],
   legend: [
-    { label: '230–350 kV (EHV / HVDC)', color: '#f43f5e', shape: 'line' },
-    { label: '138 kV Transmission', color: '#f59e0b', shape: 'line' },
-    { label: '69 kV Sub-transmission', color: '#06b6d4', shape: 'line' },
-    { label: 'Submarine / Dist / Inferred (dashed)', color: '#a78bfa', shape: 'line' },
-    { label: 'Substation', color: '#f97316', shape: 'circle' },
-    { label: 'Power Plant', color: '#22c55e', shape: 'swatch' },
+    { label: '230–350 kV (EHV / HVDC)', color: POWER_COLORS.ehv, shape: 'line' },
+    { label: '138 kV Transmission', color: POWER_COLORS.hv, shape: 'line' },
+    { label: '69 kV Sub-transmission', color: POWER_COLORS.subTx, shape: 'line' },
+    { label: 'Submarine / Dist / Inferred (dashed)', color: POWER_COLORS.dist, shape: 'line' },
+    { label: 'Substation', color: POWER_COLORS.substations, shape: 'circle' },
+    { label: 'Power Plant', color: POWER_COLORS.plants, shape: 'swatch' },
   ],
   maplibre(ctx) {
     const { map, visible, opacity, powerGridFilters, theme } = ctx;
@@ -187,7 +188,7 @@ export const powerGridLayer: TwinLayerDefinition = {
             ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]],
           ],
           layout: { visibility: plantVis },
-          paint: { 'fill-color': '#22c55e', 'fill-opacity': opacity * 0.28 },
+          paint: { 'fill-color': POWER_COLORS.plants, 'fill-opacity': opacity * 0.28 },
         },
         belowBuildings
       );
@@ -202,7 +203,7 @@ export const powerGridLayer: TwinLayerDefinition = {
             ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]],
           ],
           layout: { visibility: plantVis },
-          paint: { 'line-color': '#22c55e', 'line-width': 1.5, 'line-opacity': opacity },
+          paint: { 'line-color': POWER_COLORS.plants, 'line-width': 1.5, 'line-opacity': opacity },
         },
         belowBuildings
       );
@@ -217,7 +218,7 @@ export const powerGridLayer: TwinLayerDefinition = {
             ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]],
           ],
           layout: { visibility: subVis },
-          paint: { 'fill-color': '#f97316', 'fill-opacity': opacity * 0.35 },
+          paint: { 'fill-color': POWER_COLORS.substations, 'fill-opacity': opacity * 0.35 },
         },
         belowBuildings
       );
@@ -232,7 +233,7 @@ export const powerGridLayer: TwinLayerDefinition = {
             ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]],
           ],
           layout: { visibility: subVis },
-          paint: { 'line-color': '#fb923c', 'line-width': 1.8, 'line-opacity': opacity },
+          paint: { 'line-color': POWER_COLORS.substations, 'line-width': 1.8, 'line-opacity': opacity },
         },
         belowBuildings
       );
@@ -292,7 +293,7 @@ export const powerGridLayer: TwinLayerDefinition = {
         layout: { visibility: towerVis },
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 2.4, 16, 5.2],
-          'circle-color': '#fbbf24',
+          'circle-color': POWER_COLORS.towers,
           'circle-stroke-color': strokeColor,
           'circle-stroke-width': 1.2,
           'circle-opacity': opacity,
@@ -308,7 +309,7 @@ export const powerGridLayer: TwinLayerDefinition = {
         layout: { visibility: plantVis },
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 4.0, 14, 7.0],
-          'circle-color': '#22c55e',
+          'circle-color': POWER_COLORS.plants,
           'circle-stroke-color': strokeColor,
           'circle-stroke-width': 1.6,
           'circle-opacity': opacity,
@@ -324,7 +325,7 @@ export const powerGridLayer: TwinLayerDefinition = {
         layout: { visibility: subVis },
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 4.2, 14, 7.5],
-          'circle-color': '#f97316',
+          'circle-color': POWER_COLORS.substations,
           'circle-stroke-color': strokeColor,
           'circle-stroke-width': 1.8,
           'circle-opacity': opacity,

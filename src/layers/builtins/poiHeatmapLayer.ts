@@ -1,5 +1,11 @@
 import type maplibregl from 'maplibre-gl';
 import type { BuildingPoiRecord, TwinLayerDefinition } from '../types';
+import { seqSteps } from '../../theme/palette';
+
+/** Place density: the shared blue magnitude ramp. */
+const HEAT = seqSteps(4, 'dark');
+const withAlpha = (hex: string, a: number) =>
+  `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${a})`;
 
 export const POI_HEATMAP_SOURCE_ID = 'bacolod-poi-heatmap';
 export const POI_HEATMAP_LAYER_ID = 'poi-density-heatmap';
@@ -54,9 +60,9 @@ export const poiHeatmapLayer: TwinLayerDefinition = {
   defaultVisible: false,
   defaultOpacity: 0.85,
   legend: [
-    { label: 'Low POI Density', color: '#38bdf8', shape: 'circle' },
-    { label: 'Moderate Hub', color: '#f59e0b', shape: 'circle' },
-    { label: 'High Commercial Core', color: '#ef4444', shape: 'circle' },
+    { label: 'Low POI Density', color: HEAT[0], shape: 'circle' },
+    { label: 'Moderate Hub', color: HEAT[2], shape: 'circle' },
+    { label: 'High Commercial Core', color: HEAT[3], shape: 'circle' },
   ],
   maplibre(ctx) {
     const { map, visible, opacity, buildingPois, poiCategoryFilter } = ctx;
@@ -120,13 +126,13 @@ export const poiHeatmapLayer: TwinLayerDefinition = {
               0,
               'rgba(0, 0, 0, 0)',
               0.18,
-              'rgba(56, 189, 248, 0.55)',
+              withAlpha(HEAT[0], 0.55),
               0.42,
-              'rgba(45, 212, 191, 0.72)',
+              withAlpha(HEAT[1], 0.72),
               0.68,
-              'rgba(245, 158, 11, 0.86)',
+              withAlpha(HEAT[2], 0.86),
               0.9,
-              'rgba(239, 68, 68, 0.94)',
+              withAlpha(HEAT[3], 0.94),
             ],
             'heatmap-radius': [
               'interpolate',

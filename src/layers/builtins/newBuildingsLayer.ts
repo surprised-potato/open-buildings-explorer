@@ -1,20 +1,16 @@
 import type { TwinLayerDefinition } from '../types';
 import { placeFile } from '../../utils/place';
 import { overlaySource } from '../../utils/regionTiles';
+import { yearColors } from '../../theme/palette';
 
 export const NEW_SITES_SOURCE_ID = 'new-building-sites';
 export const NEW_SITES_EXTRUDE_ID = 'new-building-sites-3d';
 export const NEW_SITES_LINE_ID = 'new-building-sites-line';
 
-const YEAR_COLORS = [
-  2017, '#3b82f6',
-  2018, '#06b6d4',
-  2019, '#14b8a6',
-  2020, '#22c55e',
-  2021, '#a3e635',
-  2022, '#facc15',
-  2023, '#f97316',
-];
+/** Same year colours as the buildings' "Year built" mode (codes 2..8 = 2017..2023). */
+const YEARS = [2017, 2018, 2019, 2020, 2021, 2022, 2023];
+const YEAR_HEX = yearColors('dark').slice(2);
+const YEAR_COLORS = YEARS.flatMap((y, i) => [y, YEAR_HEX[i]]);
 
 /**
  * Building sites that appear in Google Open Buildings 2.5D Temporal (Sentinel-2, 2016-2023) after 2016
@@ -32,13 +28,7 @@ export const newBuildingsLayer: TwinLayerDefinition = {
   defaultVisible: false,
   defaultOpacity: 0.8,
   legend: [
-    { label: 'First seen 2017', color: '#3b82f6', shape: 'swatch' },
-    { label: '2018', color: '#06b6d4', shape: 'swatch' },
-    { label: '2019', color: '#14b8a6', shape: 'swatch' },
-    { label: '2020', color: '#22c55e', shape: 'swatch' },
-    { label: '2021', color: '#a3e635', shape: 'swatch' },
-    { label: '2022', color: '#facc15', shape: 'swatch' },
-    { label: '2023', color: '#f97316', shape: 'swatch' },
+    ...YEARS.map((y, i) => ({ label: i === 0 ? `First seen ${y}` : String(y), color: YEAR_HEX[i], shape: 'swatch' as const })),
   ],
   maplibre(ctx) {
     const { map, visible, opacity } = ctx;
@@ -50,7 +40,7 @@ export const newBuildingsLayer: TwinLayerDefinition = {
       map.addSource(NEW_SITES_SOURCE_ID, overlay.source);
     }
     const visibility = visible ? 'visible' : 'none';
-    const color = ['match', ['get', 'first_year'], ...YEAR_COLORS, '#f97316'];
+    const color = ['match', ['get', 'first_year'], ...YEAR_COLORS, YEAR_HEX[YEAR_HEX.length - 1]];
     if (!map.getLayer(NEW_SITES_EXTRUDE_ID)) {
       map.addLayer({
         id: NEW_SITES_EXTRUDE_ID,

@@ -2,25 +2,14 @@
 import { ExternalLink } from 'lucide-react';
 import type { BuildingPoiItem } from '../../layers/types';
 import { getPlaceMeta } from '../../utils/place';
+import { POI_COLORS, STATUS } from '../../theme/palette';
 export function fmtResidents(r: number): string {
   if (r < 0.5) return 'None (est.)';
   return `≈ ${r < 10 ? r.toFixed(1) : Math.round(r)}`;
 }
 
-export const CATEGORY_COLORS: Record<string, string> = {
-  commercial: '#f59e0b',
-  retail: '#fb923c',
-  food: '#f97316',
-  hotel: '#fbbf24',
-  office: '#818cf8',
-  healthcare: '#f43f5e',
-  education: '#2dd4bf',
-  civic: '#34d399',
-  religious: '#e879f9',
-  industrial: '#a78bfa',
-  leisure: '#38bdf8',
-  other: '#94a3b8',
-};
+/** Place categories: the shared palette (same hue as the matching building class). */
+export const CATEGORY_COLORS: Record<string, string> = POI_COLORS;
 
 export function formatPhp(v: number): string {
   if (v >= 1e9) return `₱${(v / 1e9).toFixed(2)}B`;
@@ -217,7 +206,7 @@ export function PoiCard({
         {poi.trust === 'unverified' && (
           <span
             className="poi-source-pill"
-            style={{ borderColor: '#f59e0b', color: '#f59e0b' }}
+            style={{ borderColor: STATUS.warning, color: STATUS.warning }}
             title={`Location may be wrong. Votes: ${(poi.votes ?? []).join(', ')} (street/barangay vs pin, duplicate phone elsewhere, source)`}
           >
             Location unverified

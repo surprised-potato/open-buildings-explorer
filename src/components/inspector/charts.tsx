@@ -1,11 +1,15 @@
 /**
  * Small charts for the inspector panel (about 300 px wide). Plain HTML/CSS bars so text stays crisp at any
- * width; the one line chart is SVG. Colours come from the --viz-* tokens in app.css (validated for the light
- * and dark panel surfaces); every chart has visible labels or a legend and an aria-label.
+ * width; the one line chart is SVG. Colours come from theme/palette.ts (the same palette as the map and the
+ * reports); every chart has visible labels or a legend and an aria-label.
  */
 import { useState, type ReactNode } from 'react';
+import { CAT, CAT_ORDER, seriesColors } from '../../theme/palette';
 
-export const VIZ = ['var(--viz-1)', 'var(--viz-2)', 'var(--viz-3)', 'var(--viz-4)', 'var(--viz-5)', 'var(--viz-6)', 'var(--viz-7)'];
+/** The shared categorical palette; single-series bars use slot 1, a highlighted bar slot 2. */
+export const VIZ = CAT_ORDER;
+const ONE = CAT.blue;
+const HL = CAT.orange;
 
 /** Compact number: 1,234 / 12.3k / 4.5M / 1.2B. */
 export function compact(v: number): string {
@@ -55,6 +59,8 @@ export interface BarItem {
   label: string;
   value: number;
   display?: string;
+  /** Own colour for a named category (e.g. a surge band); otherwise the single-series colour. */
+  color?: string;
 }
 
 /** Horizontal bars, one series. `highlight` marks one bar in the second colour (with its label in bold). */
@@ -68,7 +74,7 @@ export function BarList({ items, highlight, ariaLabel }: { items: BarItem[]; hig
           <span className="insp-bar-track">
             <span
               className="insp-bar-fill"
-              style={{ width: `${(100 * it.value) / max}%`, background: i === highlight ? VIZ[1] : VIZ[0] }}
+              style={{ width: `${(100 * it.value) / max}%`, background: i === highlight ? HL : it.color ?? ONE }}
             />
           </span>
           <span className="insp-bar-value">{it.display ?? compact(it.value)}</span>
@@ -89,7 +95,7 @@ export function Columns({ items, highlight, ariaLabel }: { items: BarItem[]; hig
           <span className="insp-col-track">
             <span
               className="insp-col-fill"
-              style={{ height: `${Math.max(it.value > 0 ? 2 : 0, (100 * it.value) / max)}%`, background: i === highlight ? VIZ[1] : VIZ[0] }}
+              style={{ height: `${Math.max(it.value > 0 ? 2 : 0, (100 * it.value) / max)}%`, background: i === highlight ? HL : it.color ?? ONE }}
             />
           </span>
           <span className="insp-col-label">{it.label}</span>
@@ -103,7 +109,7 @@ export function Columns({ items, highlight, ariaLabel }: { items: BarItem[]; hig
 export function StackBar({
   series,
   rows,
-  colors = VIZ,
+  colors = seriesColors(series),
   format = (v: number, total: number) => `${Math.round((100 * v) / total)}%`,
   ariaLabel,
 }: {
@@ -216,7 +222,7 @@ export function CompareBars({
             {[r.a, r.b].map((v, i) => (
               <div key={i} className="insp-bar-row" title={`${names[i]}: ${r.format(v)}`}>
                 <span className="insp-bar-track">
-                  <span className="insp-bar-fill" style={{ width: `${(100 * v) / max}%`, background: i === 0 ? VIZ[0] : 'var(--viz-ref)' }} />
+                  <span className="insp-bar-fill" style={{ width: `${(100 * v) / max}%`, background: i === 0 ? ONE : 'var(--viz-ref)' }} />
                 </span>
                 <span className="insp-bar-value">{r.format(v)}</span>
               </div>
@@ -227,7 +233,7 @@ export function CompareBars({
       <div className="insp-legend">
         {names.map((n, i) => (
           <span key={n} className="insp-legend-item">
-            <span className="insp-legend-swatch" style={{ background: i === 0 ? VIZ[0] : 'var(--viz-ref)' }} />
+            <span className="insp-legend-swatch" style={{ background: i === 0 ? ONE : 'var(--viz-ref)' }} />
             {n}
           </span>
         ))}
@@ -255,7 +261,7 @@ export function ShareLines({
   const hi = 1;
   const x = (i: number) => (W * i) / (years.length - 1);
   const y = (v: number) => H - (H * (v - lo)) / (hi - lo || 1);
-  const colors = [VIZ[0], 'var(--viz-ref)'];
+  const colors = [ONE, 'var(--viz-ref)'];
   const pct = (v: number | null) => (v === null ? '–' : `${Math.round(v * 100)}%`);
   return (
     <div className="insp-lines" role="img" aria-label={ariaLabel}>

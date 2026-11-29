@@ -1,3 +1,4 @@
+import { MODE_COLORS, hexToRgb } from '../theme/palette';
 export type MobilityModeId = 'walk' | 'motorcycle' | 'tricycle' | 'car' | 'puv';
 
 export type MobilityPurposeId = 'hbw' | 'hbe' | 'hbo';
@@ -275,20 +276,15 @@ export const MOBILITY_MODES_ORDER: readonly MobilityModeId[] = [
   'puv',
 ] as const;
 
-export const MOBILITY_MODE_COLORS: Record<MobilityModeId, [number, number, number]> = {
-  walk: [248, 250, 252],
-  motorcycle: [236, 72, 153],
-  tricycle: [16, 185, 129],
-  car: [56, 189, 248],
-  puv: [245, 158, 11],
-};
+/** Travel mode colours, from the shared palette (theme/palette.ts MODE_COLORS). */
+export const MOBILITY_MODE_HEX: Record<MobilityModeId, string> = { ...MODE_COLORS };
 
-export const MOBILITY_MODE_HEX: Record<MobilityModeId, string> = {
-  walk: '#f8fafc',
-  motorcycle: '#ec4899',
-  tricycle: '#10b981',
-  car: '#38bdf8',
-  puv: '#f59e0b',
+export const MOBILITY_MODE_COLORS: Record<MobilityModeId, [number, number, number]> = {
+  walk: hexToRgb(MODE_COLORS.walk),
+  motorcycle: hexToRgb(MODE_COLORS.motorcycle),
+  tricycle: hexToRgb(MODE_COLORS.tricycle),
+  car: hexToRgb(MODE_COLORS.car),
+  puv: hexToRgb(MODE_COLORS.puv),
 };
 
 export const MOBILITY_MODE_LABELS: Record<MobilityModeId, string> = {

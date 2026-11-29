@@ -11,6 +11,7 @@ import {
   type MobilityPurposeId,
   type SignalControlMode,
 } from '../utils/mobilityTypes';
+import { CAT, PURPOSE_COLORS } from '../theme/palette';
 
 const MODE_CHIP_ITEMS: Array<{
   id: MobilityModeId;
@@ -74,9 +75,9 @@ const PURPOSE_ITEMS: Array<{
   id: MobilityPurposeId;
   color: string;
 }> = [
-  { id: 'hbw', color: '#38bdf8' },
-  { id: 'hbe', color: '#10b981' },
-  { id: 'hbo', color: '#f59e0b' },
+  { id: 'hbw', color: PURPOSE_COLORS.hbw },
+  { id: 'hbe', color: PURPOSE_COLORS.hbe },
+  { id: 'hbo', color: PURPOSE_COLORS.hbo },
 ];
 
 interface MobilityRangeSliderProps {
@@ -504,8 +505,8 @@ export function MobilityTabPanel({
                 marginBottom: 2,
               }}
             >
-              <span style={{ color: '#38bdf8' }}>— TTI Trend</span>
-              <span style={{ color: '#f87171' }}>— Red-Light Queue</span>
+              <span style={{ color: CAT.blue }}>— TTI Trend</span>
+              <span style={{ color: CAT.red }}>— Red-Light Queue</span>
             </div>
             <svg
               viewBox={`0 0 ${sparklinePaths.w} ${sparklinePaths.h}`}
@@ -522,14 +523,14 @@ export function MobilityTabPanel({
             >
               <polyline
                 fill="none"
-                stroke="#f87171"
+                stroke={CAT.red}
                 strokeWidth="1.4"
                 strokeOpacity="0.85"
                 points={sparklinePaths.qPts}
               />
               <polyline
                 fill="none"
-                stroke="#38bdf8"
+                stroke={CAT.blue}
                 strokeWidth="1.6"
                 points={sparklinePaths.ttiPts}
               />

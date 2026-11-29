@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { getBuildingLegend } from '../layers/builtins';
 import { getChoroplethLegend } from '../layers/builtins/boundariesLayer';
-import { POI_CATEGORY_COLORS } from '../layers/builtins/buildingsLayer';
+import { CAT, POI_COLORS } from '../theme/palette';
 import { useTwinStore } from '../layers/registry';
 import type { LegendItem } from '../layers/types';
 import { SITE_CATEGORIES } from '../utils/siteSelection';
@@ -13,13 +13,14 @@ export function LegendBar() {
     buildingColorMode,
     barangayChoropleth,
     poiCategoryFilter,
+    theme,
   } = useTwinStore();
 
   const items = useMemo<LegendItem[]>(() => {
     const result: LegendItem[] = [];
 
     if (barangayChoropleth !== 'off') {
-      result.push(...getChoroplethLegend(barangayChoropleth));
+      result.push(...getChoroplethLegend(barangayChoropleth, theme));
     }
 
     const buildingsState = layerState.buildings;
@@ -28,11 +29,11 @@ export function LegendBar() {
         const catMeta = SITE_CATEGORIES.find((c) => c.value === poiCategoryFilter);
         result.push({
           label: `Filtered: ${catMeta?.label ?? poiCategoryFilter}`,
-          color: POI_CATEGORY_COLORS[poiCategoryFilter] ?? '#f59e0b',
+          color: POI_COLORS[poiCategoryFilter] ?? CAT.orange,
           shape: 'swatch',
         });
       } else {
-        result.push(...getBuildingLegend(buildingColorMode));
+        result.push(...getBuildingLegend(buildingColorMode, theme));
       }
     }
 
@@ -60,6 +61,7 @@ export function LegendBar() {
     buildingColorMode,
     barangayChoropleth,
     poiCategoryFilter,
+    theme,
   ]);
 
   if (items.length === 0) return null;

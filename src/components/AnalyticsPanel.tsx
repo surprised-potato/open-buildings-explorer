@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { CHOROPLETH_CONFIG } from '../layers/builtins/boundariesLayer';
-import { POI_CATEGORY_COLORS } from '../layers/builtins/buildingsLayer';
 import { useTwinStore } from '../layers/registry';
 import type {
   BarangayAnalyticsItem,
@@ -25,6 +24,7 @@ import {
 } from '../utils/siteSelection';
 import { MobilityTabPanel } from './MobilityTabPanel';
 import { getPlaceMeta } from '../utils/place';
+import { CAT, CAT_ORDER, POI_COLORS } from '../theme/palette';
 
 interface AnalyticsPanelProps {
   open: boolean;
@@ -446,28 +446,28 @@ export function AnalyticsPanel({
                       <span
                         style={{
                           width: `${(selectedBrgy.residential_count / selectedBrgy.building_count) * 100}%`,
-                          background: '#60a5fa',
+                          background: CAT.blue,
                         }}
                         title={`Residential: ${selectedBrgy.residential_count}`}
                       />
                       <span
                         style={{
                           width: `${(selectedBrgy.commercial_count / selectedBrgy.building_count) * 100}%`,
-                          background: '#f59e0b',
+                          background: CAT.orange,
                         }}
                         title={`Commercial/Mixed: ${selectedBrgy.commercial_count}`}
                       />
                       <span
                         style={{
                           width: `${(selectedBrgy.civic_edu_health_count / selectedBrgy.building_count) * 100}%`,
-                          background: '#2dd4bf',
+                          background: CAT.aqua,
                         }}
                         title={`Civic/Edu/Health: ${selectedBrgy.civic_edu_health_count}`}
                       />
                       <span
                         style={{
                           width: `${(selectedBrgy.industrial_count / selectedBrgy.building_count) * 100}%`,
-                          background: '#a78bfa',
+                          background: CAT.yellow,
                         }}
                         title={`Industrial: ${selectedBrgy.industrial_count}`}
                       />
@@ -686,7 +686,7 @@ export function AnalyticsPanel({
             <section className="layer-card">
               <div className="layer-row">
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 12 }}>
-                  <Flame size={14} style={{ color: '#f97316' }} />
+                  <Flame size={14} style={{ color: CAT.orange }} />
                   POI Density Heatmap
                 </span>
                 <input
@@ -720,7 +720,7 @@ export function AnalyticsPanel({
                   >
                     <span
                       className="poi-cat-dot"
-                      style={{ backgroundColor: POI_CATEGORY_COLORS[cat.value] ?? cat.color }}
+                      style={{ backgroundColor: POI_COLORS[cat.value] ?? cat.color }}
                       aria-hidden="true"
                     />
                     {cat.value}
@@ -810,11 +810,11 @@ export function AnalyticsPanel({
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
                   {[
-                    { label: 'Residential Demand (30%)', val: siteAnalysis.scores.demandScore, color: '#60a5fa' },
-                    { label: 'Foot Traffic / Anchors (25%)', val: siteAnalysis.scores.footTrafficScore, color: '#34d399' },
-                    { label: 'Competition Gap (25%)', val: siteAnalysis.scores.competitionGapScore, color: '#f59e0b' },
-                    { label: 'Arterial Road Access (10%)', val: siteAnalysis.scores.accessibilityScore, color: '#a78bfa' },
-                    { label: 'Elevation Safety (10%)', val: siteAnalysis.scores.elevationSafetyScore, color: '#38bdf8' },
+                    { label: 'Residential Demand (30%)', val: siteAnalysis.scores.demandScore, color: CAT_ORDER[0] },
+                    { label: 'Foot Traffic / Anchors (25%)', val: siteAnalysis.scores.footTrafficScore, color: CAT_ORDER[1] },
+                    { label: 'Competition Gap (25%)', val: siteAnalysis.scores.competitionGapScore, color: CAT_ORDER[2] },
+                    { label: 'Arterial Road Access (10%)', val: siteAnalysis.scores.accessibilityScore, color: CAT_ORDER[3] },
+                    { label: 'Elevation Safety (10%)', val: siteAnalysis.scores.elevationSafetyScore, color: CAT_ORDER[4] },
                   ].map((item) => (
                     <div key={item.label}>
                       <div className="control-row" style={{ fontSize: 11 }}>
@@ -874,7 +874,7 @@ export function AnalyticsPanel({
                           onClick={() => selectBuildingHub(comp.buildingId)}
                         >
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-                            <MapPin size={11} style={{ color: '#f59e0b', flexShrink: 0 }} />
+                            <MapPin size={11} style={{ color: CAT.orange, flexShrink: 0 }} />
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               {comp.name}
                             </span>

@@ -1,4 +1,7 @@
 import type { TwinLayerDefinition } from '../types';
+import { STATUS, seqSteps } from '../../theme/palette';
+
+const PEOPLE = seqSteps(4, 'dark');
 
 export const UNELECTRIFIED_SOURCE_ID = 'unelectrified-clusters';
 export const UNELECTRIFIED_FILL_ID = 'unelectrified-clusters-fill';
@@ -21,11 +24,12 @@ export const unelectrifiedLayer: TwinLayerDefinition = {
   defaultVisible: false,
   defaultOpacity: 0.75,
   legend: [
-    { label: 'Under 10 people', color: '#93c5fd', shape: 'swatch' },
-    { label: '10–49', color: '#3b82f6', shape: 'swatch' },
-    { label: '50–199', color: '#8b5cf6', shape: 'swatch' },
-    { label: '200+', color: '#db2777', shape: 'swatch' },
-    { label: 'Remote (1 km+ from light)', color: '#ef4444', shape: 'line' },
+    // People: the same blue magnitude ramp as residents per building; remote: the critical status colour.
+    { label: 'Under 10 people', color: PEOPLE[0], shape: 'swatch' },
+    { label: '10–49', color: PEOPLE[1], shape: 'swatch' },
+    { label: '50–199', color: PEOPLE[2], shape: 'swatch' },
+    { label: '200+', color: PEOPLE[3], shape: 'swatch' },
+    { label: 'Remote (1 km+ from light)', color: STATUS.critical, shape: 'line' },
   ],
   maplibre(ctx) {
     const { map, visible, opacity, populationSource } = ctx;
@@ -38,8 +42,8 @@ export const unelectrifiedLayer: TwinLayerDefinition = {
     }
     const visibility = visible ? 'visible' : 'none';
     const people = ['coalesce', ['get', populationSource === 'worldpop' ? 'people_wp' : 'people_psa'], 0];
-    const fill = ['step', people, '#93c5fd', 10, '#3b82f6', 50, '#8b5cf6', 200, '#db2777'];
-    const line = ['case', ['==', ['get', 'remote'], true], '#ef4444', 'rgba(148,163,184,0.6)'];
+    const fill = ['step', people, PEOPLE[0], 10, PEOPLE[1], 50, PEOPLE[2], 200, PEOPLE[3]];
+    const line = ['case', ['==', ['get', 'remote'], true], STATUS.critical, 'rgba(148,163,184,0.6)'];
     const belowBuildings = map.getLayer('buildings-3d') ? 'buildings-3d' : undefined;
     if (!map.getLayer(UNELECTRIFIED_FILL_ID)) {
       map.addLayer(

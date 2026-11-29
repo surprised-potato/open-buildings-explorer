@@ -1,11 +1,13 @@
 import type { ExpressionSpecification } from 'maplibre-gl';
 import type {
+  BasemapTheme,
   BarangayChoroplethMetric,
   LegendItem,
   TwinLayerDefinition,
 } from '../types';
 import { PLACE_SLUG, placeFile } from '../../utils/place';
 import { regionFile } from '../../utils/regionTiles';
+import { seqSteps } from '../../theme/palette';
 
 /** Every LGU's outlines and barangays when region files exist (tagged with `lgu`), else this LGU's. */
 function getBoundariesUrl(): string {
@@ -28,7 +30,8 @@ export interface ChoroplethMetricMeta {
   label: string;
   shortLabel: string;
   unit: string;
-  stops: Array<[number, string]>;
+  /** Breakpoints, low to high; coloured by the shared sequential ramp (choroplethStops). */
+  breaks: number[];
 }
 
 export const CHOROPLETH_CONFIG: Record<
@@ -40,163 +43,100 @@ export const CHOROPLETH_CONFIG: Record<
     label: 'Building Density (/km²)',
     shortLabel: 'Density',
     unit: '/km²',
-    stops: [
-      [0, '#0f172a'],
-      [500, '#0284c7'],
-      [2000, '#14b8a6'],
-      [5000, '#f59e0b'],
-      [9000, '#ef4444'],
-    ],
+    breaks: [0, 500, 2000, 5000, 9000],
   },
   commercial_share_pct: {
     metric: 'commercial_share_pct',
     label: 'Commercial Share (%)',
     shortLabel: 'Commercial %',
     unit: '%',
-    stops: [
-      [0, '#1e293b'],
-      [2, '#38bdf8'],
-      [6, '#2dd4bf'],
-      [12, '#f59e0b'],
-      [25, '#ec4899'],
-    ],
+    breaks: [0, 2, 6, 12, 25],
   },
   poi_count: {
     metric: 'poi_count',
     label: 'Linked Places (POIs)',
     shortLabel: 'POIs',
     unit: ' POIs',
-    stops: [
-      [0, '#1e293b'],
-      [15, '#0284c7'],
-      [60, '#10b981'],
-      [180, '#f59e0b'],
-      [450, '#ef4444'],
-    ],
+    breaks: [0, 15, 60, 180, 450],
   },
   built_coverage_pct: {
     metric: 'built_coverage_pct',
     label: 'Built Coverage (%)',
     shortLabel: 'Built %',
     unit: '%',
-    stops: [
-      [0, '#1e293b'],
-      [5, '#38bdf8'],
-      [15, '#2dd4bf'],
-      [30, '#f59e0b'],
-      [50, '#ef4444'],
-    ],
+    breaks: [0, 5, 15, 30, 50],
   },
   mean_elev_m: {
     metric: 'mean_elev_m',
     label: 'Mean Elevation (m ASL)',
     shortLabel: 'Elevation',
     unit: ' m',
-    stops: [
-      [0, '#ef4444'],
-      [3, '#f59e0b'],
-      [10, '#2dd4bf'],
-      [35, '#10b981'],
-      [120, '#38bdf8'],
-    ],
+    breaks: [0, 3, 10, 35, 120],
   },
   green_space_pct: {
     metric: 'green_space_pct',
     label: 'Green Space (%)',
     shortLabel: 'Green %',
     unit: '%',
-    stops: [
-      [0, '#1e293b'],
-      [2, '#38bdf8'],
-      [8, '#22c55e'],
-      [20, '#16a34a'],
-      [40, '#15803d'],
-    ],
+    breaks: [0, 2, 8, 20, 40],
   },
   pop_density_per_km2: {
     metric: 'pop_density_per_km2',
     label: 'Population Density (residents/km², PSA 2020)',
     shortLabel: 'Pop./km²',
     unit: '/km²',
-    stops: [
-      [0, '#0f172a'],
-      [500, '#0284c7'],
-      [3000, '#14b8a6'],
-      [10000, '#f59e0b'],
-      [30000, '#ef4444'],
-    ],
+    breaks: [0, 500, 3000, 10000, 30000],
   },
   children_pct: {
     metric: 'children_pct',
     label: 'Children aged 0–14 (% of residents, PSA 2020)',
     shortLabel: 'Children %',
     unit: '%',
-    stops: [
-      [18, '#1e293b'],
-      [22, '#38bdf8'],
-      [26, '#2dd4bf'],
-      [30, '#f59e0b'],
-      [34, '#ef4444'],
-    ],
+    breaks: [18, 22, 26, 30, 34],
   },
   seniors_pct: {
     metric: 'seniors_pct',
     label: 'Seniors aged 60+ (% of residents, PSA 2020)',
     shortLabel: 'Seniors %',
     unit: '%',
-    stops: [
-      [5, '#1e293b'],
-      [7, '#38bdf8'],
-      [9, '#a78bfa'],
-      [11, '#f59e0b'],
-      [14, '#ef4444'],
-    ],
+    breaks: [5, 7, 9, 11, 14],
   },
   tree_cover_pct: {
     metric: 'tree_cover_pct',
     label: 'Tree Cover (% of area, ESA WorldCover)',
     shortLabel: 'Tree %',
     unit: '%',
-    stops: [
-      [0, '#1e293b'],
-      [10, '#38bdf8'],
-      [25, '#22c55e'],
-      [45, '#16a34a'],
-      [70, '#14532d'],
-    ],
+    breaks: [0, 10, 25, 45, 70],
   },
   zonal_res_median: {
     metric: 'zonal_res_median',
     label: 'Residential Land Value (BIR zonal, ₱/m²)',
     shortLabel: 'Land ₱ (res)',
     unit: '',
-    stops: [
-      [1500, '#1e293b'],
-      [3000, '#38bdf8'],
-      [6000, '#2dd4bf'],
-      [12000, '#f59e0b'],
-      [20000, '#ef4444'],
-    ],
+    breaks: [1500, 3000, 6000, 12000, 20000],
   },
   zonal_com_median: {
     metric: 'zonal_com_median',
     label: 'Commercial Land Value (BIR zonal, ₱/m²)',
     shortLabel: 'Land ₱ (com)',
     unit: '',
-    stops: [
-      [3000, '#1e293b'],
-      [6000, '#38bdf8'],
-      [15000, '#2dd4bf'],
-      [30000, '#f59e0b'],
-      [45000, '#ec4899'],
-    ],
+    breaks: [3000, 6000, 15000, 30000, 45000],
   },
 };
 
-export function getChoroplethLegend(metric: BarangayChoroplethMetric): LegendItem[] {
+/**
+ * The metric's breakpoints coloured with the shared sequential ramp: every choropleth uses the same
+ * ramp, low to high, ordered for the map theme.
+ */
+export function choroplethStops(cfg: ChoroplethMetricMeta, theme: BasemapTheme = 'dark'): Array<[number, string]> {
+  const ramp = seqSteps(cfg.breaks.length, theme);
+  return cfg.breaks.map((v, i) => [v, ramp[i]]);
+}
+
+export function getChoroplethLegend(metric: BarangayChoroplethMetric, theme: BasemapTheme = 'dark'): LegendItem[] {
   if (metric === 'off') return [];
   const cfg = CHOROPLETH_CONFIG[metric];
-  return cfg.stops.map(([val, color]) => ({
+  return choroplethStops(cfg, theme).map(([val, color]) => ({
     label: cfg.unit === '' ? `₱${val.toLocaleString()}` : `${val}${cfg.unit}`,
     color,
     shape: 'swatch',
@@ -251,7 +191,7 @@ export const boundariesLayer: TwinLayerDefinition = {
           'interpolate',
           ['linear'],
           ['coalesce', ['get', activeMetric.metric], 0],
-          ...activeMetric.stops.flatMap(([val, color]) => [val, color]),
+          ...choroplethStops(activeMetric, theme).flatMap(([val, color]) => [val, color]),
         ] as unknown as ExpressionSpecification)
       : barangayColor;
     const fillOpacity = activeMetric ? 0.48 * opacity : 0.02 * opacity;

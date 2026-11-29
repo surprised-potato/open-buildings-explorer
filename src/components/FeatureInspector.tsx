@@ -23,6 +23,7 @@ import { formatArea } from '../utils/geometry';
 import { MOBILITY_MODE_HEX, type MobilityModeId } from '../utils/mobilityTypes';
 import type { JunctionSnapshot } from '../utils/junctionSignals';
 import { PLACE_SLUG } from '../utils/place';
+import { CAT, HIGHLIGHT, NEUTRAL, STATUS } from '../theme/palette';
 import {
   PoiCard,
   formatClassConfidenceBadge,
@@ -230,8 +231,8 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
   const originBldg = endpointBuilding('origin');
   const destBldg = endpointBuilding('dest');
   const mobilityModeColor = mobilityMode
-    ? MOBILITY_MODE_HEX[mobilityMode] ?? '#38bdf8'
-    : '#38bdf8';
+    ? MOBILITY_MODE_HEX[mobilityMode] ?? CAT.blue
+    : CAT.blue;
 
   const bclassLabel =
     typeof props.bclass === 'string' && props.bclass.trim()
@@ -521,7 +522,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
                   className="pill"
                   style={{
                     fontSize: 10.5,
-                    color: junctionSnap.source === 'osm' ? '#38bdf8' : '#a78bfa',
+                    color: junctionSnap.source === 'osm' ? CAT.blue : CAT.violet,
                   }}
                 >
                   {junctionSnap.source === 'osm' ? 'OSM Signal' : 'Inferred Arterial'}
@@ -560,10 +561,10 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
                     color: !junctionSnap.enabled
                       ? 'var(--text-muted)'
                       : junctionSnap.activeAspect === 'green'
-                        ? '#10b981'
+                        ? STATUS.good
                         : junctionSnap.activeAspect === 'amber'
-                          ? '#f59e0b'
-                          : '#ef4444',
+                          ? STATUS.warning
+                          : STATUS.critical,
                   }}
                 >
                   {junctionSnap.enabled
@@ -585,12 +586,12 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
               </div>
               {junctionSnap.phases.map((ph) => {
                 const dotColor = !junctionSnap.enabled
-                  ? '#64748b'
+                  ? NEUTRAL.outside
                   : ph.aspect === 'green'
-                    ? '#10b981'
+                    ? STATUS.good
                     : ph.aspect === 'amber'
-                      ? '#f59e0b'
-                      : '#ef4444';
+                      ? STATUS.warning
+                      : STATUS.critical;
                 return (
                   <div
                     key={ph.index}
@@ -699,8 +700,8 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
             {(originBldg || destBldg) && (
               <div style={{ display: 'grid', gap: 6, marginTop: 8 }}>
                 {[
-                  { key: 'from', label: 'From', color: '#4ade80', b: originBldg },
-                  { key: 'to', label: 'To', color: '#f87171', b: destBldg },
+                  { key: 'from', label: 'From', color: HIGHLIGHT.tripOrigin, b: originBldg },
+                  { key: 'to', label: 'To', color: HIGHLIGHT.tripDest, b: destBldg },
                 ].map(
                   ({ key, label, color, b }) =>
                     b && (

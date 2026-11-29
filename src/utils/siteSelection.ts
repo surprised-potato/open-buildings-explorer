@@ -1,5 +1,6 @@
 import type { BuildingPoiRecord } from '../layers/types';
 import { computePathLengthMeters } from './geometry';
+import { POI_COLORS } from '../theme/palette';
 
 export interface CatchmentGridData {
   cell_size_m: number;
@@ -15,17 +16,17 @@ export interface SiteCategoryOption {
 }
 
 export const SITE_CATEGORIES: SiteCategoryOption[] = [
-  { value: 'food', label: 'Food & Dining', color: '#f97316' },
-  { value: 'retail', label: 'Retail & Shops', color: '#fb923c' },
-  { value: 'commercial', label: 'Commercial Services', color: '#f59e0b' },
-  { value: 'office', label: 'Offices', color: '#818cf8' },
-  { value: 'hotel', label: 'Hotels & Lodging', color: '#fbbf24' },
-  { value: 'healthcare', label: 'Healthcare', color: '#f43f5e' },
-  { value: 'education', label: 'Education', color: '#2dd4bf' },
-  { value: 'civic', label: 'Civic & Gov', color: '#34d399' },
-  { value: 'religious', label: 'Religious', color: '#e879f9' },
-  { value: 'leisure', label: 'Leisure & Fitness', color: '#38bdf8' },
-  { value: 'industrial', label: 'Industrial', color: '#a78bfa' },
+  { value: 'food', label: 'Food & Dining', color: POI_COLORS.food },
+  { value: 'retail', label: 'Retail & Shops', color: POI_COLORS.retail },
+  { value: 'commercial', label: 'Commercial Services', color: POI_COLORS.commercial },
+  { value: 'office', label: 'Offices', color: POI_COLORS.office },
+  { value: 'hotel', label: 'Hotels & Lodging', color: POI_COLORS.hotel },
+  { value: 'healthcare', label: 'Healthcare', color: POI_COLORS.healthcare },
+  { value: 'education', label: 'Education', color: POI_COLORS.education },
+  { value: 'civic', label: 'Civic & Gov', color: POI_COLORS.civic },
+  { value: 'religious', label: 'Religious', color: POI_COLORS.religious },
+  { value: 'leisure', label: 'Leisure & Fitness', color: POI_COLORS.leisure },
+  { value: 'industrial', label: 'Industrial', color: POI_COLORS.industrial },
 ];
 
 export interface SiteCompetitor {

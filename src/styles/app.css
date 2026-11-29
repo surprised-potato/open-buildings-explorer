@@ -1993,27 +1993,17 @@ dialog.hud-modal::backdrop {
 }
 
 /* ---------- Inspector: key numbers, chips, small charts ---------- */
-/* Chart palette validated for the panel surfaces (light #fff / dark #111827): categorical slots, a grey
-   reference series, and the reserved status colours (always shown with a label). */
+/* Chart colours come from src/theme/palette.ts; these mirror its STATUS values for CSS-only uses
+   (tile and chip tones) and add the theme-aware grey reference series. */
 :root {
-  --viz-1: light-dark(#2a78d6, #3987e5);
-  --viz-2: light-dark(#eb6834, #d95926);
-  --viz-3: light-dark(#1baf7a, #199e70);
-  --viz-4: light-dark(#eda100, #c98500);
-  --viz-5: light-dark(#e87ba4, #d55181);
-  --viz-6: #008300;
-  --viz-7: light-dark(#6250d6, #9085e9);
   --viz-ref: light-dark(#9ca3af, #6b7280);
   --status-good: #0ca30c;
   --status-warning: #fab219;
   --status-serious: #ec835a;
   --status-critical: #d03b3b;
-  --status-critical-2: #8f2a2a;
 }
 @supports not (color: light-dark(#fff, #000)) {
-  :root {
-    --viz-1: #3987e5; --viz-2: #d95926; --viz-3: #199e70; --viz-4: #c98500; --viz-5: #d55181; --viz-7: #9085e9; --viz-ref: #6b7280;
-  }
+  :root { --viz-ref: #6b7280; }
 }
 
 .insp-tabs { width: 100%; display: flex; }

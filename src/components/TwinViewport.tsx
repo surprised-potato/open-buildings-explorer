@@ -71,6 +71,7 @@ import { PLACE_SLUG, getPlaceMeta, setActivePlace } from '../utils/place';
 import { idAt, loadBuildingPopulation, residentsAt } from '../utils/buildingPopulation';
 import { electrificationIdAt, loadBuildingElectrification } from '../utils/buildingElectrification';
 import { firstSeenIdAt, loadBuildingFirstSeen } from '../utils/buildingFirstSeen';
+import { STATUS, hexToRgb } from '../theme/palette';
 
 
 const TRAFFIC_LIGHT_SPRITE_SVG = (() => {
@@ -120,6 +121,14 @@ const PLACE_SCOPED_LAYERS = [
   CONTOURS_MINOR_LAYER_ID,
 ];
 const PLACE_SCOPED_SOURCES = [DEM_RELIEF_SOURCE_ID, DEM_SLOPE_SOURCE_ID, CONTOURS_SOURCE_ID];
+/** Congestion and queue colours: the shared status palette as RGB for deck.gl. */
+const LOS_RGB = {
+  good: hexToRgb(STATUS.good),
+  warning: hexToRgb(STATUS.warning),
+  serious: hexToRgb(STATUS.serious),
+  critical: hexToRgb(STATUS.critical),
+  severe: hexToRgb(STATUS.severe),
+};
 /** Share of the gap to a followed traveller closed each frame (smooth tracking, quick catch-up after a gesture). */
 const FOLLOW_GLIDE = 0.3;
 
@@ -960,10 +969,10 @@ export function TwinViewport({
               getPath: (d) => d.path,
               getColor: (d): [number, number, number, number] =>
                 d.vc >= 1.25
-                  ? [217, 70, 239, 70]
+                  ? [...LOS_RGB.severe, 70]
                   : d.vc >= 1.05
-                    ? [239, 68, 68, 68]
-                    : [249, 115, 22, 55],
+                    ? [...LOS_RGB.critical, 68]
+                    : [...LOS_RGB.serious, 55],
               getWidth: (d) =>
                 (3.5 + Math.min(7, Math.sqrt(Math.max(1, d.pcu)) * 0.55)) * 2.1,
               widthUnits: 'pixels',
@@ -980,15 +989,16 @@ export function TwinViewport({
             data: mobilityCongestedRoadsRef.current,
             getPath: (d) => d.path,
             getColor: (d): [number, number, number, number] =>
+              // Level of service in the shared status colours: B-C good, D warning, E serious, F critical, F+ severe.
               d.vc >= 1.25
-                ? [232, 121, 249, 235] // Hyper-saturated magenta (LoS F+)
+                ? [...LOS_RGB.severe, 235]
                 : d.vc >= 1.05
-                  ? [239, 68, 68, 230] // Jammed crimson (LoS F)
+                  ? [...LOS_RGB.critical, 230]
                   : d.vc >= 0.85
-                    ? [249, 115, 22, 210] // Heavy vermilion (LoS E)
+                    ? [...LOS_RGB.serious, 210]
                     : d.vc >= 0.6
-                      ? [245, 158, 11, 165] // Moderate amber (LoS D)
-                      : [20, 184, 166, 115], // Flowing teal (LoS B-C)
+                      ? [...LOS_RGB.warning, 165]
+                      : [...LOS_RGB.good, 115],
             getWidth: (d) =>
               1.6 + Math.min(5.5, Math.sqrt(Math.max(1, d.pcu)) * 0.48) + Math.min(2, d.vc),
             widthUnits: 'pixels',
@@ -1082,7 +1092,7 @@ export function TwinViewport({
                     getPosition: { value: slice.brakePositions, size: 3 },
                   },
                 },
-                getFillColor: [255, 56, 76, 235],
+                getFillColor: [...LOS_RGB.critical, 235],
                 getRadius: 1.0,
                 radiusUnits: 'meters',
                 radiusMinPixels: 1.8,
@@ -1167,9 +1177,9 @@ export function TwinViewport({
               data: queuedJunctions,
               getPosition: (d) => d.position,
               getFillColor: (d) =>
-                d.queuePcu >= 20 ? [239, 68, 68, 52] : [245, 158, 11, 44],
+                d.queuePcu >= 20 ? [...LOS_RGB.critical, 52] : [...LOS_RGB.warning, 44],
               getLineColor: (d) =>
-                d.queuePcu >= 20 ? [239, 68, 68, 175] : [245, 158, 11, 145],
+                d.queuePcu >= 20 ? [...LOS_RGB.critical, 175] : [...LOS_RGB.warning, 145],
               getRadius: (d) => Math.min(42, 10 + Math.sqrt(d.queuePcu) * 4.5),
               radiusUnits: 'meters',
               radiusMinPixels: 8,

@@ -11,7 +11,8 @@ import { requestReport } from '../../reports/request';
 import type { ReportContext } from '../../reports/types';
 import { barangayView, loadBarangayBundle, type BarangayBundle, type Rank } from '../../utils/barangayData';
 import { PLACE_SLUG, setActivePlace } from '../../utils/place';
-import { BarList, ChartCard, Columns, DetailSection, KvTable, ShareLines, StackBar, StatTile, VIZ, compact } from './charts';
+import { BarList, ChartCard, Columns, DetailSection, KvTable, ShareLines, StackBar, StatTile, compact } from './charts';
+import { SURGE_COLORS, electricityColors } from '../../theme/palette';
 import { formatPhp } from './format';
 
 const BASE = import.meta.env?.BASE_URL ?? '/';
@@ -20,15 +21,9 @@ const rankText = (r?: Rank) => (r ? `#${r.rank} of ${r.of}` : undefined);
 const n0 = (v: number | null | undefined) => (v === null || v === undefined ? '–' : Math.round(v).toLocaleString('en-PH'));
 const pct = (v: number, total: number) => (total > 0 ? `${((100 * v) / total).toFixed(1)}%` : '–');
 const YEAR_SHORT = (label: string) => (label.startsWith('By ') ? `≤${label.slice(-2)}` : /^\d{4}$/.test(label) ? `'${label.slice(2)}` : label);
-/** Electricity classes in display order with a status colour each (no data / built after 2020 in neutral). */
-const ELECTRICITY_ORDER: Array<{ cls: number; color: string }> = [
-  { cls: 2, color: 'var(--status-good)' },
-  { cls: 3, color: 'var(--status-warning)' },
-  { cls: 4, color: 'var(--status-serious)' },
-  { cls: 5, color: 'var(--status-critical)' },
-  { cls: 6, color: 'var(--status-critical-2)' },
-  { cls: 1, color: 'var(--viz-ref)' },
-];
+/** Electricity classes in display order, in the same colours as the map's Electricity mode. */
+const EL_COLORS = electricityColors('dark');
+const ELECTRICITY_ORDER: Array<{ cls: number; color: string }> = [2, 3, 4, 5, 6, 1].map((cls) => ({ cls, color: EL_COLORS[cls] }));
 
 export interface BarangayInspectorProps {
   mode: 'overview' | 'details';
@@ -206,7 +201,7 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
           >
             <BarList
               ariaLabel={`Residents of ${name} by storm surge band`}
-              items={view.surge.bands.slice(1).map((b) => ({ label: b.label.replace('Surge ', ''), value: b.residents, display: `${compact(b.residents)} people` }))}
+              items={view.surge.bands.slice(1).map((b, i) => ({ label: b.label.replace('Surge ', ''), value: b.residents, display: `${compact(b.residents)} people`, color: SURGE_COLORS[i + 1] }))}
             />
           </ChartCard>
         )}
@@ -217,7 +212,6 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
               ariaLabel={`Land cover of ${name}`}
               series={view.landcover.slice(0, 6).map((l) => l.label)}
               rows={[{ label: name, values: view.landcover.slice(0, 6).map((l) => l.value) }]}
-              colors={VIZ}
             />
           </ChartCard>
         )}
