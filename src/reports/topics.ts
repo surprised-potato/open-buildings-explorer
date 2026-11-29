@@ -27,7 +27,7 @@ import {
   zonalCaveat,
 } from './lguReports';
 import type { TripGenSnapshot } from './tripGeneration';
-import { decodeSegment, roadClassLabel, type RoadInventoryFile } from '../utils/roadInventory';
+import { decodeSegment, roadClassLabel, type RoadIndexPlace, type RoadInventoryFile, type RoadInventoryIndex } from '../utils/roadInventory';
 import type { ReportContext, ReportOutput, ReportSection, ReportTable, ReportTile, UnelectrifiedCluster } from './types';
 import { CLASS_LABELS, PURPOSE_LABELS, d, rankAmong, type ReportUnit, type ScopeData, type ScopeLevel } from './units';
 
@@ -173,6 +173,8 @@ export interface TopicInput {
   isActivePlace: boolean;
   /** The LGU's road inventory, for topics with needs.roads (undefined while loading, null if not built). */
   roads?: RoadInventoryFile | null;
+  /** Province rollup of every LGU's inventory, for roads at province scope (undefined while loading). */
+  roadIndex?: RoadInventoryIndex | null;
 }
 
 export interface Topic {
@@ -989,6 +991,85 @@ function namedRoads(file: RoadInventoryFile, barangay: string): Array<[string, s
   return [...acc.entries()].sort((a, b) => b[1].m - a[1].m).map(([name, v]) => [name, v.hw, v.m]);
 }
 
+/** Province scope: every LGU's inventory side by side, from the rollup. */
+function provinceRoads(data: ScopeData, head: ReturnType<typeof header>, idx: RoadInventoryIndex | null | undefined): ReportOutput {
+  if (idx === undefined) return { ...head, sections: [{ heading: 'Road inventory', note: 'Loading the province road inventory…' }], caveats: [] };
+  if (!idx || !idx.places.length) {
+    return {
+      ...head,
+      sections: [{ heading: 'Road inventory', note: 'The province rollup has not been built yet (npm run data:roads:all). Open an LGU to see its roads.' }],
+      caveats: [],
+    };
+  }
+  const t = idx.totals;
+  const idBySlug = new Map(data.children.map((u) => [u.lgu, u.id]));
+  const nameBySlug = new Map(data.children.map((u) => [u.lgu, shortName(u)]));
+  const label = (p: RoadIndexPlace) => nameBySlug.get(p.slug) ?? p.name;
+  const places = [...idx.places].sort((a, b) => b.km - a.km);
+  const classes = byBaseClass(t.km_by_class);
+  const paved = t.km_by_paved.paved ?? 0;
+  const unpaved = t.km_by_paved.unpaved ?? 0;
+  const flagged = places.filter((p) => p.qa.length);
+  return {
+    ...head,
+    sections: [
+      tilesSection([
+        { label: 'Road length', value: `${n0(t.km)} km`, sub: `${t.lgus} LGUs · ${n0(t.segments)} segments` },
+        { label: 'Trunk to tertiary', value: `${n0(t.km_major)} km`, sub: `${p1((100 * t.km_major) / Math.max(t.km, 1e-9))} of length` },
+        { label: 'National roads', value: `${n0(t.km_by_jurisdiction.national ?? 0)} km` },
+        { label: 'Paved (where recorded)', value: paved + unpaved > 0 ? p0((100 * paved) / (paved + unpaved)) : '–', sub: `${p0((100 * (t.km_by_paved.unknown ?? 0)) / Math.max(t.km, 1e-9))} of length not recorded` },
+        { label: 'Bridges and flyovers', value: n0(t.bridges), sub: `${n1(t.bridge_m / 1000)} km in total` },
+        { label: 'Signalised junctions', value: n0(t.signals), sub: `of ${n0(t.junctions)} junctions` },
+      ]),
+      {
+        heading: 'LGUs side by side',
+        charts: [{ kind: 'bar', title: 'Trunk to tertiary km by LGU', items: [...places].sort((a, b) => b.km_major - a.km_major).map((p) => ({ label: label(p), value: p.km_major })) }],
+        table: {
+          columns: ['LGU', 'km', 'Trunk–tertiary km', 'National km', 'Paved km', 'Unpaved km', 'Bridges', 'Signals', 'Lanes estimated'],
+          rows: places.map((p) => [
+            label(p),
+            n0(p.km),
+            n0(p.km_major),
+            n1(p.km_by_jurisdiction.national ?? 0),
+            n0(p.km_by_paved.paved ?? 0),
+            n0(p.km_by_paved.unpaved ?? 0),
+            p.bridges,
+            p.signals,
+            p0(100 * (p.share_not_from_osm.lanes ?? 0)),
+          ]),
+          rowIds: places.map((p) => idBySlug.get(p.slug) ?? null),
+        },
+        note: 'Click a row to open that LGU’s road inventory.',
+      },
+      {
+        heading: 'Length by road class',
+        charts: [{ kind: 'bar', title: 'km by class', items: Object.entries(classes).sort((x, y) => y[1] - x[1]).map(([k, v]) => ({ label: roadClassLabel(k), value: v })) }],
+        table: { columns: ['Class', 'km', 'Share'], rows: kmRows(classes, t.km, roadClassLabel) },
+      },
+      {
+        heading: 'Jurisdiction',
+        charts: [{ kind: 'donut', title: 'km by jurisdiction', centerLabel: 'km', items: Object.entries(t.km_by_jurisdiction).map(([k, v]) => ({ label: JURIS_LABEL[k] ?? k, value: v })) }],
+        table: { columns: ['Jurisdiction', 'km', 'Share'], rows: kmRows(t.km_by_jurisdiction, t.km, (k) => JURIS_LABEL[k] ?? k) },
+        note: 'Jurisdiction is mostly inferred from road class and route number; only DPWH-designated roads in OSM are certain.',
+      },
+      {
+        heading: 'Data gaps',
+        table: {
+          columns: ['Attribute', 'Share of length estimated'],
+          rows: Object.entries(t.share_not_from_osm).map(([k, v]) => [GAP_LABEL[k] ?? k, p0(100 * v)]),
+        },
+        note: flagged.length
+          ? `Check: ${flagged.map((p) => `${label(p)} (${p.qa.join('; ')})`).join(', ')}.`
+          : 'Every LGU’s inventory passed the checks (simulation edges linked, main roads present).',
+      },
+    ],
+    caveats: [
+      `Built ${idx.generated_at.slice(0, 10)} from the OpenStreetMap snapshot, one inventory per LGU.`,
+      ...(idx.missing.length ? [`No inventory yet for: ${idx.missing.join(', ')}.`] : []),
+    ],
+  };
+}
+
 const roads: Topic = {
   id: 'roads',
   title: 'Roads',
@@ -996,17 +1077,15 @@ const roads: Topic = {
   needs: { roads: true },
   views: (level) =>
     level === 'province'
-      ? []
+      ? [{ id: 'main', label: 'Summary' }]
       : [
           { id: 'main', label: 'Summary' },
           { id: 'segments', label: 'All segments' },
         ],
-  build: ({ data, roads: file, view }) => {
+  build: ({ data, roads: file, view, roadIndex }) => {
     const s = data.subject;
     const head = header(data, 'Roads');
-    if (s.level === 'province') {
-      return { ...head, sections: [{ heading: 'Road inventory', note: 'The road inventory is built per LGU. Open an LGU or a barangay to see its roads.' }], caveats: [] };
-    }
+    if (s.level === 'province') return provinceRoads(data, head, roadIndex);
     if (file === undefined) return { ...head, sections: [{ heading: 'Road inventory', note: 'Loading the road inventory…' }], caveats: [] };
     if (file === null) {
       return {

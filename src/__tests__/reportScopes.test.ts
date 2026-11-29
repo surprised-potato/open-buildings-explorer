@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { BarangayBundle } from '../utils/barangayData';
 import { reportToCsv, reportToHtml } from '../reports/export';
 import { TOPICS, lguContext } from '../reports/topics';
-import type { RoadInventoryFile } from '../utils/roadInventory';
+import type { RoadInventoryFile, RoadInventoryIndex } from '../utils/roadInventory';
 import { buildProvince, d, derive, emptyFacts, rankAmong, resolveScope, sumFacts, type ReportUnit } from '../reports/units';
 
 const read = <T,>(slug: string, f: string): T | null => {
@@ -107,12 +107,13 @@ describe('topic reports', () => {
         const views = t.views?.(data.subject.level) ?? [{ id: 'main' }];
         for (const v of views) {
           const roads = t.needs?.roads && data.scope.lgu ? read<RoadInventoryFile>(data.scope.lgu, 'road_inventory.json') : undefined;
-          const out = t.build({ data, ctx, view: v.id, isActivePlace: false, roads });
+          const roadIndex = t.needs?.roads && scope.level === 'province' ? read<RoadInventoryIndex>('_region', 'road_inventory_index.json') : undefined;
+          const out = t.build({ data, ctx, view: v.id, isActivePlace: false, roads, roadIndex });
           expect(out.title.length).toBeGreaterThan(0);
           expect(reportToCsv(out)).toContain(out.title);
           expect(reportToHtml(out)).toContain('<h1>');
-          // Roads is built per LGU: no tiles at province scope or for an LGU without an inventory yet.
-          const noRoadData = t.id === 'roads' && (scope.level === 'province' || !roads);
+          // Roads has no tiles for an LGU without an inventory yet, or at province scope without the rollup.
+          const noRoadData = t.id === 'roads' && (scope.level === 'province' ? !roadIndex : !roads);
           if ((v.id === 'main' || v.id === 'purpose') && !noRoadData) expect(out.sections[0].tiles?.length, `${t.id} @ ${scope.level}`).toBeGreaterThan(0);
         }
       }
@@ -125,6 +126,17 @@ describe('topic reports', () => {
     const table = out.sections.find((s) => s.table?.rowIds)!.table!;
     expect(table.rows).toHaveLength(32);
     expect(table.rowIds).toContain('bacolod');
+  });
+
+  it.skipIf(!existsSync('public/data/_region/road_inventory_index.json'))('province roads table lists every LGU with drill-down ids', () => {
+    const data = resolveScope(province, { level: 'province' });
+    const roadIndex = read<RoadInventoryIndex>('_region', 'road_inventory_index.json');
+    const out = TOPICS.find((t) => t.id === 'roads')!.build({ data, ctx: null, view: 'main', isActivePlace: false, roadIndex });
+    const table = out.sections.find((s) => s.heading === 'LGUs side by side')!.table!;
+    expect(table.rows).toHaveLength(roadIndex!.places.length);
+    expect(table.rowIds).toContain('bacolod');
+    expect(table.rowIds!.every((id) => id !== null)).toBe(true);
+    expect(out.sections[0].tiles![0].value).toMatch(/km$/);
   });
 
   it('barangay tiles carry ranks in the LGU and the province', () => {

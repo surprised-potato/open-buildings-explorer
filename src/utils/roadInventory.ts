@@ -198,3 +198,45 @@ export function roadClassLabel(hw: string): string {
   const label = base === 'living_street' ? 'Living street' : base[0]?.toUpperCase() + base.slice(1);
   return hw.endsWith('_link') ? `${label} link` : label;
 }
+
+/** One LGU's row in the province rollup (scripts/build_all_road_inventories.py). */
+export interface RoadIndexPlace {
+  slug: string;
+  name: string;
+  segments: number;
+  km: number;
+  km_major: number;
+  km_by_class: Record<string, number>;
+  km_by_jurisdiction: Record<string, number>;
+  km_by_paved: Record<string, number>;
+  km_oneway: number;
+  bridges: number;
+  bridge_m: number;
+  junctions: number;
+  signals: number;
+  roundabouts: number;
+  share_not_from_osm: Record<string, number>;
+  edge_match_rate: number | null;
+  barangays: number;
+  qa: string[];
+}
+
+export interface RoadInventoryIndex {
+  version: number;
+  generated_at: string;
+  places: RoadIndexPlace[];
+  /** LGUs with no inventory built. */
+  missing: string[];
+  totals: Omit<RoadIndexPlace, 'slug' | 'name' | 'edge_match_rate' | 'barangays' | 'qa'> & { lgus: number };
+}
+
+let indexCache: Promise<RoadInventoryIndex | null> | null = null;
+
+/** The province rollup in _region/road_inventory_index.json (null if not built). */
+export function loadRoadInventoryIndex(): Promise<RoadInventoryIndex | null> {
+  if (!indexCache) {
+    const base = import.meta.env?.BASE_URL ?? '/';
+    indexCache = fetchJson<RoadInventoryIndex>(`${base}data/_region/road_inventory_index.json`);
+  }
+  return indexCache;
+}

@@ -33,7 +33,7 @@ import {
 import { aggregateTripGeneration, type TripGenSnapshot } from '../reports/tripGeneration';
 import { aggregateCorridors, findStreet, loadEdgeStreets, type CorridorSnapshot, type EdgeStreets } from '../reports/corridors';
 import { TOPICS, findTopic, lguContext } from '../reports/topics';
-import { loadRoadInventory, type RoadInventoryFile, type RoadSegment } from '../utils/roadInventory';
+import { loadRoadInventory, loadRoadInventoryIndex, type RoadInventoryFile, type RoadInventoryIndex, type RoadSegment } from '../utils/roadInventory';
 import { RoadSegmentTable, type Bbox } from './reports/RoadSegmentTable';
 import {
   loadProvince,
@@ -201,6 +201,16 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
       live = false;
     };
   }, [wantsRoads, lgu]);
+  const [roadIndex, setRoadIndex] = useState<RoadInventoryIndex | null | undefined>(undefined);
+  const wantsRoadIndex = Boolean(topic.needs?.roads && level === 'province');
+  useEffect(() => {
+    if (!wantsRoadIndex) return;
+    let live = true;
+    void loadRoadInventoryIndex().then((r) => live && setRoadIndex(r));
+    return () => {
+      live = false;
+    };
+  }, [wantsRoadIndex]);
 
   // ------------------------------------------------------------ simulation (LGU open on the map only)
   const wantsSim = Boolean(view?.needsSim && isActivePlace);
@@ -285,14 +295,14 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
         })
       : null;
     try {
-      return topic.build({ data, ctx, view: view?.id ?? null, isActivePlace, roads: roadInventory });
+      return topic.build({ data, ctx, view: view?.id ?? null, isActivePlace, roads: roadInventory, roadIndex });
     } catch (e) {
       console.error('Report failed', e);
       return { title: topic.title, subtitle: 'This report could not be built for this place.', sections: [], caveats: [] };
     }
     // simVersion: background run finished, stats object changed in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, topic, view, isActivePlace, pois, clusters, roadInventory, mobilityStats, tripGen, corridors, corridorA, corridorB, simVersion]);
+  }, [data, topic, view, isActivePlace, pois, clusters, roadInventory, roadIndex, mobilityStats, tripGen, corridors, corridorA, corridorB, simVersion]);
 
   // ------------------------------------------------------------ actions
   const go = useCallback((next: ReportScope) => {
