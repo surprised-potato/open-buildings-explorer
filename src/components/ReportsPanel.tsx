@@ -22,6 +22,7 @@ import { REPORTS } from '../reports/catalog';
 import { downloadText, openPrintable, reportToCsv, reportToHtml } from '../reports/export';
 import type { ElectrificationData, PropertyData, PurposeMixData, ReportContext, ReportOutput, UnelectrifiedCluster } from '../reports/types';
 import { chartToSvg } from '../reports/charts';
+import { takeReportRequest } from '../reports/request';
 import type { BuildingPopulationMeta } from '../utils/buildingPopulation';
 import type { BuildingElectrificationMeta } from '../utils/buildingElectrification';
 import { loadBuildingZonal } from '../utils/buildingZonal';
@@ -59,7 +60,10 @@ const REPORT_ICONS: Record<string, LucideIcon> = {
 export function ReportsPanel({ onClose }: { onClose: () => void }) {
   const { barangayAnalytics, buildingPois, mobilityStats, selectedBarangayName, setSelectedBarangayName, placeVersion } =
     useTwinStore();
-  const [reportId, setReportId] = useState(REPORTS[0].id);
+  const [reportId, setReportId] = useState(() => {
+    const asked = takeReportRequest();
+    return asked && REPORTS.some((r) => r.id === asked) ? asked : REPORTS[0].id;
+  });
   const [edgeStreets, setEdgeStreets] = useState<EdgeStreets | null>(null);
   const [corridors, setCorridors] = useState<CorridorSnapshot | null>(null);
   const [tripGen, setTripGen] = useState<TripGenSnapshot | null>(null);

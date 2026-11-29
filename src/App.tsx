@@ -212,7 +212,7 @@ function TwinWorkspace() {
           onFlyTo={handleFlyTo}
           onFitBounds={handleFitBounds}
         />
-        {activeView !== 'reports' && <FeatureInspector onFlyTo={handleFlyTo} />}
+        {activeView !== 'reports' && <FeatureInspector onFlyTo={handleFlyTo} onFitBounds={handleFitBounds} />}
       </div>
 
       <MeasureControl

@@ -1,0 +1,323 @@
+/**
+ * Barangay inspector: key numbers with ranks and small charts in Overview; the Barangay profile report's tables
+ * plus the property, electricity, year-built, surge and land-cover breakdowns in Details.
+ */
+import { Check, ClipboardCopy, FileText, Maximize2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useTwinStore } from '../../layers/registry';
+import { REPORTS } from '../../reports/catalog';
+import { reportToCsv } from '../../reports/export';
+import { requestReport } from '../../reports/request';
+import type { ReportContext } from '../../reports/types';
+import { barangayView, loadBarangayBundle, type BarangayBundle, type Rank } from '../../utils/barangayData';
+import { PLACE_SLUG, setActivePlace } from '../../utils/place';
+import { BarList, ChartCard, Columns, DetailSection, KvTable, ShareLines, StackBar, StatTile, VIZ, compact } from './charts';
+import { formatPhp } from './format';
+
+const BASE = import.meta.env?.BASE_URL ?? '/';
+
+const rankText = (r?: Rank) => (r ? `#${r.rank} of ${r.of}` : undefined);
+const n0 = (v: number | null | undefined) => (v === null || v === undefined ? '–' : Math.round(v).toLocaleString('en-PH'));
+const pct = (v: number, total: number) => (total > 0 ? `${((100 * v) / total).toFixed(1)}%` : '–');
+const YEAR_SHORT = (label: string) => (label.startsWith('By ') ? `≤${label.slice(-2)}` : /^\d{4}$/.test(label) ? `'${label.slice(2)}` : label);
+/** Electricity classes in display order with a status colour each (no data / built after 2020 in neutral). */
+const ELECTRICITY_ORDER: Array<{ cls: number; color: string }> = [
+  { cls: 2, color: 'var(--status-good)' },
+  { cls: 3, color: 'var(--status-warning)' },
+  { cls: 4, color: 'var(--status-serious)' },
+  { cls: 5, color: 'var(--status-critical)' },
+  { cls: 6, color: 'var(--status-critical-2)' },
+  { cls: 1, color: 'var(--viz-ref)' },
+];
+
+export interface BarangayInspectorProps {
+  mode: 'overview' | 'details';
+  name: string;
+  place: string;
+  onFitBounds?: (bbox: [number, number, number, number]) => void;
+}
+
+export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayInspectorProps) {
+  const { populationSource, setActiveView, setSelectedBarangayName, buildingPois } = useTwinStore();
+  const [bundle, setBundle] = useState<BarangayBundle | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setBundle(null);
+    let live = true;
+    void loadBarangayBundle(BASE, place).then((b) => live && setBundle(b));
+    return () => {
+      live = false;
+    };
+  }, [place]);
+
+  const view = useMemo(() => (bundle ? barangayView(bundle, name, populationSource) : null), [bundle, name, populationSource]);
+
+  // The Barangay profile report, built from this LGU's files (so Details matches the Reports view).
+  const profile = useMemo(() => {
+    if (!bundle?.analytics) return null;
+    const def = REPORTS.find((r) => r.id === 'barangay-profile');
+    if (!def) return null;
+    const ctx: ReportContext = {
+      analytics: bundle.analytics,
+      barangay: name,
+      purposeMix: bundle.demand && bundle.demographics ? { demand: bundle.demand, demographics: bundle.demographics, typology: bundle.typology } : null,
+      population: bundle.population,
+      property: bundle.property,
+      electrification: null,
+      pois: buildingPois,
+      tripGen: null,
+      corridors: null,
+      corridorA: null,
+      corridorB: null,
+      mobilityStats: null,
+      zonalTierCounts: null,
+      zonalTierLabels: null,
+    };
+    try {
+      return def.build(ctx);
+    } catch {
+      return null;
+    }
+  }, [bundle, name, buildingPois]);
+
+  if (!bundle) return <p className="insp-chart-note">Loading barangay data…</p>;
+  if (!view || (!view.item && !view.population)) {
+    return <p className="insp-chart-note">No barangay data for {name}.</p>;
+  }
+
+  const bbox = view.item?.bbox;
+  const actions = (
+    <div className="insp-actions">
+      {bbox && onFitBounds && (
+        <button type="button" className="btn" onClick={() => onFitBounds(bbox)}>
+          <Maximize2 size={13} aria-hidden="true" /> Zoom to barangay
+        </button>
+      )}
+      <button
+        type="button"
+        className="btn"
+        onClick={() => {
+          const open = () => {
+            requestReport('barangay-profile');
+            setSelectedBarangayName(name);
+            setActiveView('reports');
+          };
+          if (place !== PLACE_SLUG) void setActivePlace(BASE, place).then(open).catch(open);
+          else open();
+        }}
+      >
+        <FileText size={13} aria-hidden="true" /> Full report
+      </button>
+    </div>
+  );
+
+  if (mode === 'overview') {
+    const el = view.electricity;
+    const elTotal = el ? el.classes.reduce((s, c) => s + c.people, 0) : 0;
+    return (
+      <>
+        {(view.typeLabel || view.areaKm2 !== null) && (
+          <div className="insp-chips">
+            {view.typeLabel && <span className="insp-chip">{view.typeLabel}</span>}
+            {view.areaKm2 !== null && <span className="insp-chip">{view.areaKm2.toFixed(2)} km²</span>}
+            {view.lowLyingPct !== null && view.lowLyingPct > 0 && <span className="insp-chip tone-warning">{view.lowLyingPct.toFixed(0)}% low-lying</span>}
+          </div>
+        )}
+        <div className="insp-tiles">
+          <StatTile
+            label="Residents"
+            value={n0(view.population)}
+            badge={rankText(view.ranks.population)}
+            sub={view.popDensity ? `${n0(view.popDensity)} per km² · PSA 2020` : 'PSA 2020 census'}
+          />
+          <StatTile
+            label="Buildings"
+            value={n0(view.buildings)}
+            badge={rankText(view.ranks.buildings)}
+            sub={view.buildingDensity ? `${n0(view.buildingDensity)} per km²` : undefined}
+          />
+          <StatTile
+            label="Est. property value"
+            value={view.value ? formatPhp(view.value.total) : '–'}
+            badge={rankText(view.ranks.value)}
+            sub={view.value ? `${formatPhp(view.value.land)} land · ${formatPhp(view.value.structure)} buildings` : 'No valuation'}
+            title="Sum of building estimates: lot area × BIR zonal value plus floor area × build cost. Not market prices."
+          />
+          <StatTile
+            label="People in dark buildings"
+            value={el ? n0(el.darkPeople) : '–'}
+            badge={rankText(view.ranks.dark)}
+            tone={el && el.darkPeople > 0 ? (el.darkPeople / Math.max(1, elTotal) > 0.2 ? 'critical' : 'warning') : el ? 'good' : undefined}
+            sub={el ? `${n0(el.darkBuildings)} buildings with little or no night light` : 'No night-light data'}
+            title="Residents of buildings classed as likely unelectrified, unelectrified and remote, or remote without a settlement score (HREA 2020). A place to check, not a fact."
+          />
+        </div>
+        {actions}
+
+        {view.classMix && (
+          <ChartCard title="Buildings by class">
+            <StackBar
+              ariaLabel={`Buildings by class in ${name} and the LGU`}
+              series={view.classMix.labels}
+              rows={[
+                { label: name, values: view.classMix.mine },
+                { label: 'LGU', values: view.classMix.lgu },
+              ]}
+            />
+          </ChartCard>
+        )}
+
+        {view.ages && (
+          <ChartCard title="Residents by age" note={view.item?.children_pct !== undefined ? `${view.item.children_pct?.toFixed(0)}% children, ${view.item.seniors_pct?.toFixed(0)}% seniors.` : undefined}>
+            <BarList ariaLabel={`Residents of ${name} by age band`} items={view.ages.map((a) => ({ label: a.label, value: a.value, display: n0(a.value) }))} />
+          </ChartCard>
+        )}
+
+        {view.years && (
+          <ChartCard title="Buildings by year first seen" note={view.newSites ? `${n0(view.newSites)} new building sites since 2017.` : undefined}>
+            <Columns ariaLabel={`Buildings in ${name} by year first seen in satellite imagery`} items={view.years.map((y) => ({ label: YEAR_SHORT(y.label), value: y.value, display: `${n0(y.value)} buildings` }))} />
+          </ChartCard>
+        )}
+
+        {el && elTotal > 0 && (
+          <ChartCard title="Electricity (night lights, 2020)" note="People by the class of their building. Dark is a place to check, not a fact.">
+            <StackBar
+              ariaLabel={`People in ${name} by electricity class`}
+              series={ELECTRICITY_ORDER.map((o) => el.classes[o.cls]?.label ?? '')}
+              colors={ELECTRICITY_ORDER.map((o) => o.color)}
+              rows={[{ label: name, values: ELECTRICITY_ORDER.map((o) => el.classes[o.cls]?.people ?? 0) }]}
+            />
+            <ShareLines
+              ariaLabel={`Share of buildings lit each year in ${name} and the LGU`}
+              years={el.litShare.map((p) => p.year)}
+              series={[
+                { name, values: el.litShare.map((p) => p.share) },
+                { name: 'LGU', values: el.lguLitShare.map((p) => p.share) },
+              ]}
+            />
+          </ChartCard>
+        )}
+
+        {view.surge && view.surge.residentsReached + view.surge.valueReached > 0 && (
+          <ChartCard
+            title="Storm surge exposure"
+            note={`${n0(view.surge.residentsReached)} residents and ${formatPhp(view.surge.valueReached)} of property in surge areas (lowest advisory that reaches them).`}
+          >
+            <BarList
+              ariaLabel={`Residents of ${name} by storm surge band`}
+              items={view.surge.bands.slice(1).map((b) => ({ label: b.label.replace('Surge ', ''), value: b.residents, display: `${compact(b.residents)} people` }))}
+            />
+          </ChartCard>
+        )}
+
+        {view.landcover && (
+          <ChartCard title="Land cover (satellite, 10 m)">
+            <StackBar
+              ariaLabel={`Land cover of ${name}`}
+              series={view.landcover.slice(0, 6).map((l) => l.label)}
+              rows={[{ label: name, values: view.landcover.slice(0, 6).map((l) => l.value) }]}
+              colors={VIZ}
+            />
+          </ChartCard>
+        )}
+
+        {view.purpose && (
+          <ChartCard title="Why residents travel">
+            <StackBar
+              ariaLabel={`Trip purpose mix of ${name} compared with the LGU`}
+              series={['Work', 'School', 'Other']}
+              rows={[
+                { label: name, values: view.purpose.mine },
+                { label: 'LGU', values: view.purpose.lgu },
+              ]}
+            />
+          </ChartCard>
+        )}
+
+        {view.pois.length > 0 && (
+          <ChartCard title={`Places by category (${n0(view.item?.poi_count)})`}>
+            <BarList ariaLabel={`Points of interest in ${name} by category`} items={view.pois.slice(0, 6).map((p) => ({ label: p.label, value: p.value, display: n0(p.value) }))} />
+          </ChartCard>
+        )}
+      </>
+    );
+  }
+
+  // ---- Details ----
+  const el = view.electricity;
+  return (
+    <>
+      {actions}
+      {profile && (
+        <button
+          type="button"
+          className="btn"
+          style={{ width: '100%', justifyContent: 'center' }}
+          onClick={() => {
+            void navigator.clipboard.writeText(reportToCsv(profile)).then(
+              () => {
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 1800);
+              },
+              () => undefined
+            );
+          }}
+        >
+          {copied ? <Check size={13} /> : <ClipboardCopy size={13} />} {copied ? 'Copied' : 'Copy profile as CSV'}
+        </button>
+      )}
+
+      {profile?.sections.map((s) => (
+        <DetailSection key={s.heading} title={s.heading}>
+          {s.facts && <KvTable rows={s.facts.map(([k, v]) => [k, v])} />}
+          {s.table && <KvTable columns={s.table.columns} rows={s.table.rows.map((r) => r.map((c) => String(c)))} />}
+        </DetailSection>
+      ))}
+
+      {view.value && (
+        <DetailSection title="Property value by land use">
+          <KvTable
+            columns={['Group', 'Buildings', 'Value']}
+            rows={[
+              ...view.value.byGroup.map((gr) => [gr.label, n0(gr.buildings), formatPhp(gr.total)]),
+              ['Land', '', formatPhp(view.value.land)],
+              ['Structures', '', formatPhp(view.value.structure)],
+              ['Total', n0(view.buildings), formatPhp(view.value.total)],
+            ]}
+          />
+        </DetailSection>
+      )}
+
+      {el && (
+        <DetailSection title="Electricity by class (HREA 2020)">
+          <KvTable
+            columns={['Class', 'Buildings', 'People']}
+            rows={el.classes.map((c) => [c.label, n0(c.buildings), n0(c.people)])}
+          />
+          <KvTable columns={['Year', 'Lit share', 'LGU']} rows={el.litShare.map((p, i) => [String(p.year), p.share === null ? '–' : `${Math.round(p.share * 100)}%`, el.lguLitShare[i]?.share == null ? '–' : `${Math.round((el.lguLitShare[i].share ?? 0) * 100)}%`])} />
+        </DetailSection>
+      )}
+
+      {view.years && (
+        <DetailSection title="Buildings by year first seen">
+          <KvTable columns={['Year', 'Buildings', 'Share']} rows={view.years.map((y) => [y.label, n0(y.value), pct(y.value, view.years!.reduce((s, x) => s + x.value, 0))])} />
+        </DetailSection>
+      )}
+
+      {view.surge && (
+        <DetailSection title="Storm surge bands">
+          <KvTable columns={['Band', 'Residents', 'Buildings', 'Value']} rows={view.surge.bands.map((b) => [b.label, n0(b.residents), n0(b.buildings), formatPhp(b.value)])} />
+        </DetailSection>
+      )}
+
+      {view.landcover && (
+        <DetailSection title="Land cover">
+          <KvTable columns={['Class', 'Share of area']} rows={view.landcover.map((l) => [l.label, `${l.value.toFixed(1)}%`])} />
+        </DetailSection>
+      )}
+
+      {profile?.caveats.length ? <p className="insp-chart-note">{profile.caveats.join(' ')}</p> : null}
+    </>
+  );
+}

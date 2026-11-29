@@ -120,6 +120,8 @@ const PLACE_SCOPED_LAYERS = [
   CONTOURS_MINOR_LAYER_ID,
 ];
 const PLACE_SCOPED_SOURCES = [DEM_RELIEF_SOURCE_ID, DEM_SLOPE_SOURCE_ID, CONTOURS_SOURCE_ID];
+/** Share of the gap to a followed traveller closed each frame (smooth tracking, quick catch-up after a gesture). */
+const FOLLOW_GLIDE = 0.3;
 
 const ESRI_SATELLITE_STYLE: StyleSpecification = {
   version: 8,
@@ -525,6 +527,15 @@ export function TwinViewport({
 
   const mobilityDatasetRef = useRef<MobilityDataset | null>(null);
   const mobilitySimRef = useRef<MobilitySimulation | null>(null);
+
+  // While following a traveller, the wheel and pinch zoom around the screen centre (the traveller), not the cursor.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const opts = followAgent ? { around: 'center' as const } : undefined;
+    if (map.scrollZoom.isEnabled()) map.scrollZoom.enable(opts);
+    if (map.touchZoomRotate.isEnabled()) map.touchZoomRotate.enable(opts);
+  }, [followAgent]);
 
   // "People" colour mode: give every building its estimated residents as feature state 'res'
   // (building_population.bin, or the WorldPop-only estimate), in chunks so the map stays responsive.
@@ -1510,7 +1521,12 @@ export function TwinViewport({
       attrib?.classList.remove('maplibregl-compact-show');
       attrib?.removeAttribute('open');
     }
-    map.on('dragstart', () => setFollowAgent(false));
+    // Panning away stops following a traveller; a two-finger pinch or twist (zoom, orbit) does not.
+    map.on('dragstart', (e) => {
+      const oe = (e as { originalEvent?: Event }).originalEvent;
+      if (oe && 'touches' in oe && (oe as TouchEvent).touches.length > 1) return;
+      setFollowAgent(false);
+    });
     map.on('moveend', scheduleGroundRefresh);
     map.on('sourcedata', (e) => {
       if (e.sourceId === TERRAIN_SOURCE_ID && e.isSourceLoaded) scheduleGroundRefresh();
@@ -2153,7 +2169,14 @@ export function TwinViewport({
         if (!pos) {
           agentArrived = true;
         } else if (snap.followAgent) {
-          mapRef.current?.jumpTo({ center: [pos[0], pos[1]] });
+          // Leave the camera alone while the user zooms or orbits (jumpTo would cancel the gesture), then glide
+          // back onto the traveller instead of snapping.
+          const map = mapRef.current;
+          if (map && !map.isMoving()) {
+            const c = map.getCenter();
+            const k = FOLLOW_GLIDE;
+            map.jumpTo({ center: [c.lng + (pos[0] - c.lng) * k, c.lat + (pos[1] - c.lat) * k] });
+          }
         }
       }
 
