@@ -2,7 +2,8 @@
  *  written by scripts/estimate_building_first_seen.py). Ids are sorted 16-byte UUIDs; lookup is a binary
  *  search. Code 0 = no building signal in 2023, 1 = built by 2016, 2..8 = first seen 2017..2023. */
 
-import { placeFile } from './place';
+import { PLACE_SLUG, placeFile } from './place';
+import { cachedByPlace } from './placeCache';
 import { uuidBytes } from './buildingPopulation';
 
 export const BUILDING_FIRST_SEEN_MAGIC = 0x4e534642;
@@ -91,23 +92,20 @@ export function lookupBuildingFirstSeen(table: BuildingFirstSeenTable, gersId: s
   return null;
 }
 
-let cached: Promise<BuildingFirstSeenTable | null> | null = null;
+const cached = new Map<string, Promise<BuildingFirstSeenTable | null>>();
 
-/** Fetch once. Resolves null when the files are absent (place not processed yet). */
-export function loadBuildingFirstSeen(base: string): Promise<BuildingFirstSeenTable | null> {
-  if (!cached) {
-    cached = (async () => {
-      try {
-        const [b, j] = await Promise.all([
-          fetch(`${base}${placeFile('building_first_seen.bin')}`),
-          fetch(`${base}${placeFile('building_first_seen.json')}`),
-        ]);
-        if (!b.ok || !j.ok) return null;
-        return parseBuildingFirstSeen(await b.arrayBuffer(), (await j.json()) as BuildingFirstSeenMeta);
-      } catch {
-        return null;
-      }
-    })();
-  }
-  return cached;
+/** Fetch once per LGU (the active one unless given). Resolves null when the files are absent (place not processed yet). */
+export function loadBuildingFirstSeen(base: string, slug: string = PLACE_SLUG): Promise<BuildingFirstSeenTable | null> {
+  return cachedByPlace(cached, slug, async () => {
+    try {
+      const [b, j] = await Promise.all([
+        fetch(`${base}${placeFile('building_first_seen.bin', slug)}`),
+        fetch(`${base}${placeFile('building_first_seen.json', slug)}`),
+      ]);
+      if (!b.ok || !j.ok) return null;
+      return parseBuildingFirstSeen(await b.arrayBuffer(), (await j.json()) as BuildingFirstSeenMeta);
+    } catch {
+      return null;
+    }
+  });
 }

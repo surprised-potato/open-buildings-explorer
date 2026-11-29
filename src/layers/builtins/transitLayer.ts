@@ -1,5 +1,6 @@
 import type { TwinLayerDefinition } from '../types';
 import { placeFile } from '../../utils/place';
+import { overlaySource } from '../../utils/regionTiles';
 
 export const TRANSIT_SOURCE_ID = 'bacolod-transit';
 export const TRANSIT_LINE_ID = 'transit-routes-line';
@@ -29,8 +30,11 @@ export const transitLayer: TwinLayerDefinition = {
   maplibre(ctx) {
     const { map, visible, opacity } = ctx;
     const base = import.meta.env?.BASE_URL ?? '/';
+    const overlay = overlaySource('transit', placeFile('transit_routes.geojson'), base);
+    // Hidden by default: add the source only once the layer is first switched on.
+    if (!visible && !map.getSource(TRANSIT_SOURCE_ID)) return [];
     if (!map.getSource(TRANSIT_SOURCE_ID)) {
-      map.addSource(TRANSIT_SOURCE_ID, { type: 'geojson', data: `${base}${placeFile('transit_routes.geojson')}` });
+      map.addSource(TRANSIT_SOURCE_ID, overlay.source);
     }
     const visibility = visible ? 'visible' : 'none';
     const match: unknown[] = ['match', ['get', 'ref']];
@@ -42,6 +46,7 @@ export const transitLayer: TwinLayerDefinition = {
         id: TRANSIT_LINE_ID,
         type: 'line',
         source: TRANSIT_SOURCE_ID,
+          ...overlay.sourceLayer,
         filter: ['==', ['get', 'kind'], 'route'],
         layout: { visibility, 'line-cap': 'round', 'line-join': 'round' },
         paint: {
@@ -54,6 +59,7 @@ export const transitLayer: TwinLayerDefinition = {
         id: TRANSIT_STOP_ID,
         type: 'circle',
         source: TRANSIT_SOURCE_ID,
+          ...overlay.sourceLayer,
         minzoom: 14,
         filter: ['==', ['get', 'kind'], 'stop'],
         layout: { visibility },

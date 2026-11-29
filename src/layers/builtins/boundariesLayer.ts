@@ -4,11 +4,13 @@ import type {
   LegendItem,
   TwinLayerDefinition,
 } from '../types';
-import { placeFile } from '../../utils/place';
+import { PLACE_SLUG, placeFile } from '../../utils/place';
+import { regionFile } from '../../utils/regionTiles';
 
+/** Every LGU's outlines and barangays when region files exist (tagged with `lgu`), else this LGU's. */
 function getBoundariesUrl(): string {
   const base = import.meta.env?.BASE_URL ?? '/';
-  return `${base}${placeFile('boundaries.geojson')}`;
+  return `${base}${regionFile('boundaries') ?? placeFile('boundaries.geojson')}`;
 }
 
 export const BOUNDARIES_SOURCE_ID = 'bacolod-boundaries';
@@ -322,6 +324,8 @@ export const boundariesLayer: TwinLayerDefinition = {
       'all',
       ['==', ['get', 'level'], 'barangay'],
       ['==', ['get', 'name'], selectedBarangayName ?? ''],
+      // Barangay names repeat across LGUs (Poblacion, Barangay 1...): only the active LGU's.
+      ['==', ['coalesce', ['get', 'lgu'], PLACE_SLUG], PLACE_SLUG],
     ] as unknown as ExpressionSpecification;
     const selectedStrokeColor = theme === 'light' ? '#d97706' : '#fde047';
     const selectedGlowColor = theme === 'light' ? '#f59e0b' : '#fde047';

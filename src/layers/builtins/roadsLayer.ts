@@ -1,5 +1,6 @@
 import type { TwinLayerDefinition } from '../types';
 import { placePmtiles } from '../../utils/place';
+import { regionFile } from '../../utils/regionTiles';
 
 function getOriginAndBase(): string {
   const origin =
@@ -12,6 +13,7 @@ function getOriginAndBase(): string {
 
 export const ROADS_SOURCE_ID = 'bacolod-roads';
 export const ROADS_LAYER_ID = 'roads-line';
+export const ROADS_MAJOR_LAYER_ID = 'roads-line-major';
 
 export const roadsLayer: TwinLayerDefinition = {
   id: 'roads',
@@ -29,7 +31,9 @@ export const roadsLayer: TwinLayerDefinition = {
   ],
   maplibre(ctx) {
     const { map, visible, opacity, theme } = ctx;
-    const url = `pmtiles://${getOriginAndBase()}${placePmtiles('roads')}`;
+    // Province-wide roads when available: all classes from z12, major roads only (trunk to tertiary) below.
+    const regionUrl = regionFile('roads');
+    const url = `pmtiles://${getOriginAndBase()}${regionUrl ?? placePmtiles('roads')}`;
 
     if (!map.getSource(ROADS_SOURCE_ID)) {
       map.addSource(ROADS_SOURCE_ID, {
@@ -42,14 +46,22 @@ export const roadsLayer: TwinLayerDefinition = {
     const visibility = visible ? 'visible' : 'none';
     const beforeId = map.getLayer('buildings-3d') ? 'buildings-3d' : undefined;
 
-    if (!map.getLayer(ROADS_LAYER_ID)) {
+    const specs: Array<[string, string, number, number]> = regionUrl
+      ? [
+          [ROADS_MAJOR_LAYER_ID, 'roads_major', 8, 12],
+          [ROADS_LAYER_ID, 'roads', 12, 24],
+        ]
+      : [[ROADS_LAYER_ID, 'roads', 10, 24]];
+    for (const [id, sourceLayer, minzoom, maxzoom] of specs) {
+      if (map.getLayer(id)) continue;
       map.addLayer(
         {
-          id: ROADS_LAYER_ID,
+          id,
           type: 'line',
           source: ROADS_SOURCE_ID,
-          'source-layer': 'roads',
-          minzoom: 10,
+          'source-layer': sourceLayer,
+          minzoom,
+          maxzoom,
           layout: {
             visibility,
             'line-cap': 'round',
@@ -101,11 +113,12 @@ export const roadsLayer: TwinLayerDefinition = {
         },
         beforeId
       );
-    } else {
-      map.setLayoutProperty(ROADS_LAYER_ID, 'visibility', visibility);
-      map.setPaintProperty(ROADS_LAYER_ID, 'line-opacity', opacity);
+    }
+    for (const [id] of specs) {
+      map.setLayoutProperty(id, 'visibility', visibility);
+      map.setPaintProperty(id, 'line-opacity', opacity);
     }
 
-    return [ROADS_LAYER_ID];
+    return specs.map(([id]) => id);
   },
 };

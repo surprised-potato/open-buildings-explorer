@@ -307,11 +307,11 @@ input[type='range']:hover::-moz-range-thumb {
   min-width: 0;
 }
 .hud-topbar-brand {
-  width: 200px;
+  width: 220px;
   min-width: 0;
 }
 .hud-topbar-brand .place-switcher select {
-  max-width: 180px;
+  max-width: 172px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1913,6 +1913,32 @@ dialog.hud-modal::backdrop {
   outline: none;
 }
 .place-switcher select option { color: #111; }
+.place-switcher-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.place-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.place-pin:hover,
+.place-pin:focus-visible {
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+.place-pin.active {
+  color: var(--accent);
+}
 .place-switcher-chevron {
   position: absolute;
   right: 4px;

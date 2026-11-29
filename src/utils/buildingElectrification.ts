@@ -3,7 +3,8 @@
  *  lookup is a binary search. After the ids come five u8 arrays: class, lightscore x250, nights-lit share
  *  x250 (255 = no settlement pixel), lit-since code, distance to the nearest lit pixel in 100 m steps. */
 
-import { placeFile } from './place';
+import { PLACE_SLUG, placeFile } from './place';
+import { cachedByPlace } from './placeCache';
 import { uuidBytes } from './buildingPopulation';
 
 export const BUILDING_ELECTRIFICATION_MAGIC = 0x454c4542;
@@ -128,23 +129,20 @@ export function lookupBuildingElectrification(
   return null;
 }
 
-let cached: Promise<BuildingElectrificationTable | null> | null = null;
+const cached = new Map<string, Promise<BuildingElectrificationTable | null>>();
 
-/** Fetch once. Resolves null when the files are absent (place not processed yet). */
-export function loadBuildingElectrification(base: string): Promise<BuildingElectrificationTable | null> {
-  if (!cached) {
-    cached = (async () => {
-      try {
-        const [b, j] = await Promise.all([
-          fetch(`${base}${placeFile('building_electrification.bin')}`),
-          fetch(`${base}${placeFile('building_electrification.json')}`),
-        ]);
-        if (!b.ok || !j.ok) return null;
-        return parseBuildingElectrification(await b.arrayBuffer(), (await j.json()) as BuildingElectrificationMeta);
-      } catch {
-        return null;
-      }
-    })();
-  }
-  return cached;
+/** Fetch once per LGU (the active one unless given). Resolves null when the files are absent (place not processed yet). */
+export function loadBuildingElectrification(base: string, slug: string = PLACE_SLUG): Promise<BuildingElectrificationTable | null> {
+  return cachedByPlace(cached, slug, async () => {
+    try {
+      const [b, j] = await Promise.all([
+        fetch(`${base}${placeFile('building_electrification.bin', slug)}`),
+        fetch(`${base}${placeFile('building_electrification.json', slug)}`),
+      ]);
+      if (!b.ok || !j.ok) return null;
+      return parseBuildingElectrification(await b.arrayBuffer(), (await j.json()) as BuildingElectrificationMeta);
+    } catch {
+      return null;
+    }
+  });
 }

@@ -1,7 +1,8 @@
 /** Per-building BIR zonal value estimates (building_zonal.bin, written by
  *  scripts/estimate_building_zonal_values.py). Ids are sorted 16-byte UUIDs; lookup is a binary search. */
 
-import { placeFile } from './place';
+import { PLACE_SLUG, placeFile } from './place';
+import { cachedByPlace } from './placeCache';
 
 export const BUILDING_ZONAL_MAGIC = 0x4c565a42;
 
@@ -136,23 +137,20 @@ export function lookupBuildingZonal(
   return null;
 }
 
-let cached: Promise<BuildingZonalTable | null> | null = null;
+const cached = new Map<string, Promise<BuildingZonalTable | null>>();
 
-/** Fetch once, on first building inspection. Resolves null when the files are absent. */
-export function loadBuildingZonal(base: string): Promise<BuildingZonalTable | null> {
-  if (!cached) {
-    cached = (async () => {
-      try {
-        const [b, j] = await Promise.all([
-          fetch(`${base}${placeFile('building_zonal.bin')}`),
-          fetch(`${base}${placeFile('building_zonal.json')}`),
-        ]);
-        if (!b.ok || !j.ok) return null;
-        return parseBuildingZonal(await b.arrayBuffer(), (await j.json()) as BuildingZonalMeta);
-      } catch {
-        return null;
-      }
-    })();
-  }
-  return cached;
+/** Fetch once per LGU (the active one unless given), on first building inspection. Resolves null when the files are absent. */
+export function loadBuildingZonal(base: string, slug: string = PLACE_SLUG): Promise<BuildingZonalTable | null> {
+  return cachedByPlace(cached, slug, async () => {
+    try {
+      const [b, j] = await Promise.all([
+        fetch(`${base}${placeFile('building_zonal.bin', slug)}`),
+        fetch(`${base}${placeFile('building_zonal.json', slug)}`),
+      ]);
+      if (!b.ok || !j.ok) return null;
+      return parseBuildingZonal(await b.arrayBuffer(), (await j.json()) as BuildingZonalMeta);
+    } catch {
+      return null;
+    }
+  });
 }

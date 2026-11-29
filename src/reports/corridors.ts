@@ -1,5 +1,5 @@
 /** Street-level roll-up of the live mobility simulation (edge names from mobility_edge_streets.json). */
-import { placeFile } from '../utils/place';
+import { onPlaceChange, placeFile } from '../utils/place';
 
 export const NO_STREET = 0xffff;
 
@@ -90,6 +90,9 @@ export function findStreet(rows: CorridorRow[], query: string): CorridorRow | nu
 }
 
 let cached: Promise<EdgeStreets | null> | null = null;
+onPlaceChange(() => {
+  cached = null;
+});
 
 export function loadEdgeStreets(base: string): Promise<EdgeStreets | null> {
   if (!cached) {

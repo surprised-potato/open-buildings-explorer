@@ -1,5 +1,6 @@
 import type { TwinLayerDefinition } from '../types';
 import { placePmtiles } from '../../utils/place';
+import { regionFile } from '../../utils/regionTiles';
 
 function getOriginAndBase(): string {
   const origin =
@@ -30,7 +31,8 @@ export const baseLayer: TwinLayerDefinition = {
   ],
   maplibre(ctx) {
     const { map, visible, opacity, theme } = ctx;
-    const url = `pmtiles://${getOriginAndBase()}${placePmtiles('base')}`;
+    // Province-wide water and land use when available, else this LGU's.
+    const url = `pmtiles://${getOriginAndBase()}${regionFile('base') ?? placePmtiles('base')}`;
 
     if (!map.getSource(BASE_SOURCE_ID)) {
       map.addSource(BASE_SOURCE_ID, {

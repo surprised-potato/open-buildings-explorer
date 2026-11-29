@@ -5,7 +5,8 @@
  *  a binary search. */
 
 import type { PopulationSource } from '../layers/types';
-import { placeFile } from './place';
+import { PLACE_SLUG, placeFile } from './place';
+import { cachedByPlace } from './placeCache';
 
 export type { PopulationSource };
 
@@ -146,33 +147,29 @@ export function lookupBuildingPopulation(table: BuildingPopulationTable, gersId:
   return null;
 }
 
-const cached = new Map<PopulationSource, Promise<BuildingPopulationTable | null>>();
+const cached = new Map<string, Promise<BuildingPopulationTable | null>>();
 
 const BIN_FILE: Record<PopulationSource, string> = {
   psa: 'building_population.bin',
   worldpop: 'building_population_worldpop.bin',
 };
 
-/** Fetch once per estimate. Resolves null when the files are absent. */
+/** Fetch once per estimate and LGU (the active one unless given). Resolves null when the files are absent. */
 export function loadBuildingPopulation(
   base: string,
-  source: PopulationSource = 'psa'
+  source: PopulationSource = 'psa',
+  slug: string = PLACE_SLUG
 ): Promise<BuildingPopulationTable | null> {
-  let p = cached.get(source);
-  if (!p) {
-    p = (async () => {
-      try {
-        const [b, j] = await Promise.all([
-          fetch(`${base}${placeFile(BIN_FILE[source])}`),
-          fetch(`${base}${placeFile('building_population.json')}`),
-        ]);
-        if (!b.ok || !j.ok) return null;
-        return parseBuildingPopulation(await b.arrayBuffer(), (await j.json()) as BuildingPopulationMeta, source);
-      } catch {
-        return null;
-      }
-    })();
-    cached.set(source, p);
-  }
-  return p;
+  return cachedByPlace(cached, `${source}:${slug}`, async () => {
+    try {
+      const [b, j] = await Promise.all([
+        fetch(`${base}${placeFile(BIN_FILE[source], slug)}`),
+        fetch(`${base}${placeFile('building_population.json', slug)}`),
+      ]);
+      if (!b.ok || !j.ok) return null;
+      return parseBuildingPopulation(await b.arrayBuffer(), (await j.json()) as BuildingPopulationMeta, source);
+    } catch {
+      return null;
+    }
+  });
 }

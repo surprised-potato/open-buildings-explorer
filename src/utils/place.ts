@@ -1,7 +1,9 @@
 /**
- * The place (LGU) the app is showing. Chosen once at start-up from the URL hash (`place=talisay`),
- * defaulting to Bacolod, and described by public/data/<slug>/place.json, which the pipeline writes
- * (scripts/export_place_meta.py). Every data URL in the app goes through placeFile().
+ * The active place (LGU): the one whose simulation, reports, analytics and search the app shows. Chosen at
+ * start-up from the URL hash (`place=talisay`), defaulting to Bacolod, and changed at runtime with
+ * setActivePlace() (the place switcher, or the map following the view when province-wide tiles are on).
+ * Described by public/data/<slug>/place.json, which the pipeline writes (scripts/export_place_meta.py).
+ * Every data URL in the app goes through placeFile(), which always reads the current slug.
  */
 import type { LandmarkItem } from '../layers/types';
 
@@ -50,11 +52,14 @@ export function placeSlugFromHash(hash: string): string {
   return SLUG_RE.test(slug) ? slug : DEFAULT_PLACE_SLUG;
 }
 
-export const PLACE_SLUG: string =
+/** Live binding: importers always see the current slug after setActivePlace(). */
+// eslint-disable-next-line import/no-mutable-exports
+export let PLACE_SLUG: string =
   typeof window === 'undefined' ? DEFAULT_PLACE_SLUG : placeSlugFromHash(window.location.hash);
 
 /** Path of a data file for the current place, relative to the app base URL ("data/bacolod/x.json"). */
-export function placeFile(name: string, slug: string = PLACE_SLUG): string {
+export function placeFile(name: string, slug?: string): string {
+  slug = slug ?? PLACE_SLUG;
   return `data/${slug}/${name}`;
 }
 
@@ -80,7 +85,8 @@ export function getPlaceMeta(): PlaceMeta {
   return current;
 }
 
-export async function loadPlaceMeta(baseUrl: string, slug: string = PLACE_SLUG): Promise<PlaceMeta> {
+export async function loadPlaceMeta(baseUrl: string, slug?: string): Promise<PlaceMeta> {
+  slug = slug ?? PLACE_SLUG;
   const res = await fetch(`${baseUrl}${placeFile('place.json', slug)}`);
   let meta: PlaceMeta | null = null;
   if (res.ok) {
@@ -100,4 +106,31 @@ export async function loadPlaceIndex(baseUrl: string): Promise<PlaceIndexEntry[]
   } catch {
     return [];
   }
+}
+
+type PlaceListener = (meta: PlaceMeta) => void;
+const listeners = new Set<PlaceListener>();
+
+/** Called after every switch of the active place. Returns an unsubscribe function. */
+export function onPlaceChange(fn: PlaceListener): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/**
+ * Make another LGU the active place without reloading the page: load its place.json, then tell listeners
+ * (the store reloads that LGU's analytics, POIs and search; the viewport rebuilds its simulation).
+ * A failed load leaves the current place active.
+ */
+export async function setActivePlace(baseUrl: string, slug: string): Promise<PlaceMeta> {
+  if (!SLUG_RE.test(slug)) throw new Error(`Bad place "${slug}"`);
+  if (slug === PLACE_SLUG && current) return current;
+  const res = await fetch(`${baseUrl}${placeFile('place.json', slug)}`);
+  const meta = res.ok ? ((await res.json().catch(() => null)) as PlaceMeta | null) : null;
+  if (!meta || meta.slug !== slug) throw new Error(`No data for place "${slug}"`);
+  current = meta;
+  PLACE_SLUG = slug;
+  if (typeof document !== 'undefined') document.title = `${meta.displayName} — 3D Graphical Digital Twin`;
+  for (const fn of listeners) fn(meta);
+  return meta;
 }

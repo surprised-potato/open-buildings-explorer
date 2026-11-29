@@ -57,7 +57,7 @@ const REPORT_ICONS: Record<string, LucideIcon> = {
 };
 
 export function ReportsPanel({ onClose }: { onClose: () => void }) {
-  const { barangayAnalytics, buildingPois, mobilityStats, selectedBarangayName, setSelectedBarangayName } =
+  const { barangayAnalytics, buildingPois, mobilityStats, selectedBarangayName, setSelectedBarangayName, placeVersion } =
     useTwinStore();
   const [reportId, setReportId] = useState(REPORTS[0].id);
   const [edgeStreets, setEdgeStreets] = useState<EdgeStreets | null>(null);
@@ -78,6 +78,7 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
   const [zonal, setZonal] = useState<{ counts: number[]; labels: string[] } | null>(null);
 
   useEffect(() => {
+    setZonal(null);
     let live = true;
     void loadBuildingZonal(import.meta.env.BASE_URL).then((t) => {
       if (live && t?.meta.tierCounts) setZonal({ counts: t.meta.tierCounts, labels: t.meta.tierLabels });
@@ -85,9 +86,12 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
     return () => {
       live = false;
     };
-  }, []);
+  }, [placeVersion]);
 
   useEffect(() => {
+    setProperty(null);
+    setPopulation(null);
+    setElectrification(null);
     let live = true;
     fetch(`${import.meta.env.BASE_URL}${placeFile('barangay_property.json')}`)
       .then((r) => (r.ok ? (r.json() as Promise<PropertyData>) : null))
@@ -124,9 +128,10 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
     return () => {
       live = false;
     };
-  }, []);
+  }, [placeVersion]);
 
   useEffect(() => {
+    setPurposeMix(null);
     let live = true;
     const base = `${import.meta.env.BASE_URL}${placeFile('')}`;
     const get = (f: string) => fetch(`${base}${f}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -138,7 +143,7 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
     return () => {
       live = false;
     };
-  }, []);
+  }, [placeVersion]);
 
   const def = REPORTS.find((r) => r.id === reportId) ?? REPORTS[0];
   const wantsCorridors = Boolean(def.needsCorridors);

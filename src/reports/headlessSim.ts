@@ -4,6 +4,7 @@
  * chunks so the page stays responsive, and is cached for the rest of the session.
  */
 import { loadMobilityDataset } from '../utils/mobilityLoader';
+import { PLACE_SLUG, onPlaceChange } from '../utils/place';
 import { getActiveSimulation, MobilitySimulation } from '../utils/mobilitySim';
 import type { MobilitySimParams, MobilitySimStats } from '../utils/mobilityTypes';
 
@@ -23,6 +24,12 @@ export type ReportSimSource = 'live' | 'background';
 let background: MobilitySimulation | null = null;
 let backgroundStats: MobilitySimStats | null = null;
 let running: Promise<void> | null = null;
+
+// A background run belongs to one LGU: forget it when the active LGU changes.
+onPlaceChange(() => {
+  background = null;
+  backgroundStats = null;
+});
 
 /** The simulation the reports should read: the live one if it exists, else the finished background run. */
 export function getReportSimulation(): { sim: MobilitySimulation; source: ReportSimSource } | null {
@@ -71,6 +78,7 @@ export function runBackgroundSimulation(
   signal?: AbortSignal
 ): Promise<void> {
   if (running) return running;
+  const slug = PLACE_SLUG;
   running = (async () => {
     try {
       const dataset = await loadMobilityDataset(base, signal);
@@ -92,6 +100,7 @@ export function runBackgroundSimulation(
         onProgress?.(done / total);
         await tick();
       }
+      if (slug !== PLACE_SLUG) return; // the active LGU changed while this ran
       background = sim;
       backgroundStats = stats;
       onProgress?.(1);

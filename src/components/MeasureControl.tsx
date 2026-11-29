@@ -1,7 +1,7 @@
 import { Mountain, Ruler, Shapes, Trash2, Undo2, X } from 'lucide-react';
 import type maplibregl from 'maplibre-gl';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BUILDINGS_LAYER_ID } from '../layers/builtins/buildingsLayer';
+import { buildingLayerIds } from '../layers/builtins/buildingsLayer';
 import { useTwinStore } from '../layers/registry';
 import {
   buildElevationProfile,
@@ -57,7 +57,8 @@ export function MeasureControl({
     (lon: number, lat: number): BuildingHeightSample | null => {
       if (!map) return null;
       try {
-        if (!map.getLayer(BUILDINGS_LAYER_ID)) return null;
+        const layers = buildingLayerIds().filter((id) => map.getLayer(id));
+        if (!layers.length) return null;
         const canvas = map.getCanvas();
         const pt = map.project([lon, lat]);
         if (
@@ -71,7 +72,7 @@ export function MeasureControl({
           return null;
         }
         const hits = map.queryRenderedFeatures(pt, {
-          layers: [BUILDINGS_LAYER_ID],
+          layers,
         });
         if (!hits || hits.length === 0) return null;
 

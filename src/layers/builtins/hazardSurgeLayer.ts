@@ -1,5 +1,6 @@
 import type { TwinLayerDefinition } from '../types';
 import { placeFile } from '../../utils/place';
+import { overlaySource } from '../../utils/regionTiles';
 
 export const HAZARD_SURGE_SOURCE_ID = 'bacolod-hazard-surge';
 export const HAZARD_SURGE_FILL_ID = 'hazard-surge-fill';
@@ -28,11 +29,11 @@ export const hazardSurgeLayer: TwinLayerDefinition = {
   maplibre(ctx) {
     const { map, visible, opacity } = ctx;
     const base = import.meta.env?.BASE_URL ?? '/';
+    const overlay = overlaySource('hazards', placeFile('hazards.geojson'), base);
+    // Hidden by default: add the source only once the layer is first switched on.
+    if (!visible && !map.getSource(HAZARD_SURGE_SOURCE_ID)) return [];
     if (!map.getSource(HAZARD_SURGE_SOURCE_ID)) {
-      map.addSource(HAZARD_SURGE_SOURCE_ID, {
-        type: 'geojson',
-        data: `${base}${placeFile('hazards.geojson')}`,
-      });
+      map.addSource(HAZARD_SURGE_SOURCE_ID, overlay.source);
     }
     const visibility = visible ? 'visible' : 'none';
     const beforeId = map.getLayer('roads-line')
@@ -47,6 +48,7 @@ export const hazardSurgeLayer: TwinLayerDefinition = {
           id: HAZARD_SURGE_FILL_ID,
           type: 'fill',
           source: HAZARD_SURGE_SOURCE_ID,
+          ...overlay.sourceLayer,
           filter: ['in', ['get', 'hazard'], ['literal', ['surge_ssa1', 'surge_ssa2', 'surge_ssa3', 'surge_ssa4']]],
           layout: { visibility },
           paint: {
@@ -68,6 +70,7 @@ export const hazardSurgeLayer: TwinLayerDefinition = {
           id: HAZARD_SURGE_LINE_ID,
           type: 'line',
           source: HAZARD_SURGE_SOURCE_ID,
+          ...overlay.sourceLayer,
           filter: ['==', ['get', 'hazard'], 'surge_ssa4'],
           layout: { visibility },
           paint: { 'line-color': '#60a5fa', 'line-width': 1, 'line-opacity': opacity },

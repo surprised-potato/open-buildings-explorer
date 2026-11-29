@@ -42,7 +42,7 @@ import {
 } from '../utils/buildingZonal';
 import { MOBILITY_MODE_HEX, type MobilityModeId } from '../utils/mobilityTypes';
 import type { JunctionSnapshot } from '../utils/junctionSignals';
-import { getPlaceMeta } from '../utils/place';
+import { PLACE_SLUG, getPlaceMeta } from '../utils/place';
 
 const CATEGORY_COLORS: Record<string, string> = {
   commercial: '#f59e0b',
@@ -360,17 +360,19 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
         : null;
 
   const isBuildingFeature = selectedFeature?.layerId === 'buildings';
+  // Province-wide tiles tag each building with its LGU; its data tables are loaded from there.
+  const buildingPlace = typeof props.lgu === 'string' && props.lgu ? props.lgu : PLACE_SLUG;
   useEffect(() => {
     setZonal(null);
     if (!isBuildingFeature || !gersId) return;
     let live = true;
-    void loadBuildingZonal(import.meta.env?.BASE_URL ?? '/').then((t) => {
+    void loadBuildingZonal(import.meta.env?.BASE_URL ?? '/', buildingPlace).then((t) => {
       if (live && t) setZonal(lookupBuildingZonal(t, gersId));
     });
     return () => {
       live = false;
     };
-  }, [isBuildingFeature, gersId]);
+  }, [isBuildingFeature, gersId, buildingPlace]);
 
   useEffect(() => {
     setHazard(null);
@@ -380,25 +382,25 @@ export function FeatureInspector({ onFlyTo }: FeatureInspectorProps = {}) {
     setElectricity(null);
     if (!isBuildingFeature || !gersId) return;
     let live = true;
-    void loadBuildingPopulation(import.meta.env?.BASE_URL ?? '/', 'worldpop').then((t) => {
+    void loadBuildingPopulation(import.meta.env?.BASE_URL ?? '/', 'worldpop', buildingPlace).then((t) => {
       if (live && t) setPopulationWp(lookupBuildingPopulation(t, gersId));
     });
-    void loadBuildingElectrification(import.meta.env?.BASE_URL ?? '/').then((t) => {
+    void loadBuildingElectrification(import.meta.env?.BASE_URL ?? '/', buildingPlace).then((t) => {
       if (live && t) setElectricity(lookupBuildingElectrification(t, gersId));
     });
-    void loadBuildingFirstSeen(import.meta.env?.BASE_URL ?? '/').then((t) => {
+    void loadBuildingFirstSeen(import.meta.env?.BASE_URL ?? '/', buildingPlace).then((t) => {
       if (live && t) setFirstSeen(lookupBuildingFirstSeen(t, gersId));
     });
-    void loadBuildingHazard(import.meta.env?.BASE_URL ?? '/').then((t) => {
+    void loadBuildingHazard(import.meta.env?.BASE_URL ?? '/', buildingPlace).then((t) => {
       if (live && t) setHazard(lookupBuildingHazard(t, gersId));
     });
-    void loadBuildingPopulation(import.meta.env?.BASE_URL ?? '/').then((t) => {
+    void loadBuildingPopulation(import.meta.env?.BASE_URL ?? '/', 'psa', buildingPlace).then((t) => {
       if (live && t) setPopulation(lookupBuildingPopulation(t, gersId));
     });
     return () => {
       live = false;
     };
-  }, [isBuildingFeature, gersId]);
+  }, [isBuildingFeature, gersId, buildingPlace]);
 
   // Trips this building has produced / attracted in the running simulation (refreshed every 2 s).
   useEffect(() => {

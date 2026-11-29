@@ -28,6 +28,7 @@
     "data:landcover": "uv run python -I scripts/compute_landcover_stats.py",
     "data:hrea": "uv run python -I scripts/fetch_hrea.py",
     "data:unelectrified": "uv run python -I scripts/build_region_unelectrified.py",
+    "data:region-tiles": "uv run python scripts/build_region_tiles.py",
     "data:hazards": "uv run python -I scripts/build_hazard_layers.py",
     "data:transport": "uv run python -I scripts/fetch_osm_transport.py",
     "data:demand": "uv run python -I scripts/parse_psa_age_sex.py && uv run python -I scripts/build_barangay_demand.py && uv run python -I scripts/classify_barangays.py"

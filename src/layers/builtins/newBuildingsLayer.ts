@@ -1,5 +1,6 @@
 import type { TwinLayerDefinition } from '../types';
 import { placeFile } from '../../utils/place';
+import { overlaySource } from '../../utils/regionTiles';
 
 export const NEW_SITES_SOURCE_ID = 'new-building-sites';
 export const NEW_SITES_EXTRUDE_ID = 'new-building-sites-3d';
@@ -42,11 +43,11 @@ export const newBuildingsLayer: TwinLayerDefinition = {
   maplibre(ctx) {
     const { map, visible, opacity } = ctx;
     const base = import.meta.env?.BASE_URL ?? '/';
+    const overlay = overlaySource('new_sites', placeFile('new_building_sites.geojson'), base);
+    // Hidden by default: add the source only once the layer is first switched on.
+    if (!visible && !map.getSource(NEW_SITES_SOURCE_ID)) return [];
     if (!map.getSource(NEW_SITES_SOURCE_ID)) {
-      map.addSource(NEW_SITES_SOURCE_ID, {
-        type: 'geojson',
-        data: `${base}${placeFile('new_building_sites.geojson')}`,
-      });
+      map.addSource(NEW_SITES_SOURCE_ID, overlay.source);
     }
     const visibility = visible ? 'visible' : 'none';
     const color = ['match', ['get', 'first_year'], ...YEAR_COLORS, '#f97316'];
@@ -55,6 +56,7 @@ export const newBuildingsLayer: TwinLayerDefinition = {
         id: NEW_SITES_EXTRUDE_ID,
         type: 'fill-extrusion',
         source: NEW_SITES_SOURCE_ID,
+          ...overlay.sourceLayer,
         layout: { visibility },
         paint: {
           'fill-extrusion-color': color as never,
@@ -67,6 +69,7 @@ export const newBuildingsLayer: TwinLayerDefinition = {
         id: NEW_SITES_LINE_ID,
         type: 'line',
         source: NEW_SITES_SOURCE_ID,
+          ...overlay.sourceLayer,
         layout: { visibility },
         paint: { 'line-color': color as never, 'line-width': 1.5, 'line-opacity': opacity },
       });

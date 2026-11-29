@@ -14,10 +14,19 @@ import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { BOUNDARIES_FILL_ID } from '../layers/builtins/boundariesLayer';
 import { POWER_GRID_SOURCE_ID } from '../layers/builtins/powerGridLayer';
 import { TERRAIN_SOURCE_ID } from '../layers/builtins/terrainLayer';
+import { DEM_RELIEF_LAYER_ID, DEM_RELIEF_SOURCE_ID } from '../layers/builtins/demReliefLayer';
+import { DEM_SLOPE_LAYER_ID, DEM_SLOPE_SOURCE_ID } from '../layers/builtins/demSlopeLayer';
+import {
+  CONTOURS_LABEL_LAYER_ID,
+  CONTOURS_MAJOR_LAYER_ID,
+  CONTOURS_MINOR_LAYER_ID,
+  CONTOURS_SOURCE_ID,
+} from '../layers/builtins/contoursLayer';
 import {
   BUILDINGS_LABELS_LAYER_ID,
-  BUILDINGS_LAYER_ID,
   BUILDINGS_SOURCE_ID,
+  isBuildingLayerId,
+  setBuildingState,
 } from '../layers/builtins/buildingsLayer';
 import { createGeoJsonLayerDef } from '../layers/customVectorLoader';
 import { useTwinStore } from '../layers/registry';
@@ -55,8 +64,10 @@ import type {
 } from '../utils/mobilityTypes';
 import { decodeUrlState, encodeUrlState } from '../utils/urlState';
 import { buildNightStyle, loadNightLightsMeta } from '../utils/nightBasemap';
+import { regionFile } from '../utils/regionTiles';
+import { FOLLOW_DEBOUNCE_MS, FOLLOW_MIN_ZOOM, lguAt, loadLguOutlines } from '../utils/activePlace';
 import type { MeasureMode } from './MeasureControl';
-import { PLACE_SLUG, getPlaceMeta } from '../utils/place';
+import { PLACE_SLUG, getPlaceMeta, setActivePlace } from '../utils/place';
 import { idAt, loadBuildingPopulation, residentsAt } from '../utils/buildingPopulation';
 import { electrificationIdAt, loadBuildingElectrification } from '../utils/buildingElectrification';
 import { firstSeenIdAt, loadBuildingFirstSeen } from '../utils/buildingFirstSeen';
@@ -99,6 +110,16 @@ const TRAFFIC_LIGHT_ICON_MAPPING = {
   green: { x: 128, y: 0, width: 64, height: 96, anchorY: 92 },
   off: { x: 192, y: 0, width: 64, height: 96, anchorY: 92 },
 };
+
+/** Map layers and sources drawn from the active LGU's own files; removed and re-added when it changes. */
+const PLACE_SCOPED_LAYERS = [
+  DEM_RELIEF_LAYER_ID,
+  DEM_SLOPE_LAYER_ID,
+  CONTOURS_LABEL_LAYER_ID,
+  CONTOURS_MAJOR_LAYER_ID,
+  CONTOURS_MINOR_LAYER_ID,
+];
+const PLACE_SCOPED_SOURCES = [DEM_RELIEF_SOURCE_ID, DEM_SLOPE_SOURCE_ID, CONTOURS_SOURCE_ID];
 
 const ESRI_SATELLITE_STYLE: StyleSpecification = {
   version: 8,
@@ -455,6 +476,9 @@ export function TwinViewport({
     initialUrlState,
     registerLayer,
     mobilityPlaying,
+    setMobilityPlaying,
+    placeVersion,
+    followView,
     mobilityTimeHours,
     setMobilityTimeHours,
     mobilitySpeed,
@@ -506,6 +530,8 @@ export function TwinViewport({
   // (building_population.bin, or the WorldPop-only estimate), in chunks so the map stays responsive.
   useEffect(() => {
     if (buildingColorMode !== 'population') return;
+    // Region tiles carry these values as attributes: no per-building loop needed.
+    if (regionFile('buildings')) return;
     let cancelled = false;
     void loadBuildingPopulation(import.meta.env?.BASE_URL ?? '/', populationSource).then((table) => {
       if (!table || cancelled) return;
@@ -538,6 +564,8 @@ export function TwinViewport({
   // feature state 'fy' (building_first_seen.bin), in chunks like the People mode above.
   useEffect(() => {
     if (buildingColorMode !== 'yearBuilt') return;
+    // Region tiles carry these values as attributes: no per-building loop needed.
+    if (regionFile('buildings')) return;
     let cancelled = false;
     void loadBuildingFirstSeen(import.meta.env?.BASE_URL ?? '/').then((table) => {
       if (!table || cancelled) return;
@@ -570,6 +598,8 @@ export function TwinViewport({
   // state 'el' (building_electrification.bin), in chunks like the People mode above.
   useEffect(() => {
     if (buildingColorMode !== 'electricity') return;
+    // Region tiles carry these values as attributes: no per-building loop needed.
+    if (regionFile('buildings')) return;
     let cancelled = false;
     void loadBuildingElectrification(import.meta.env?.BASE_URL ?? '/').then((table) => {
       if (!table || cancelled) return;
@@ -752,14 +782,7 @@ export function TwinViewport({
       if (!map || !map.getSource(BUILDINGS_SOURCE_ID)) return;
       const apply = (id: string | null, key: 'tripOrigin' | 'tripDest', on: boolean) => {
         if (!id) return;
-        try {
-          map.setFeatureState(
-            { source: BUILDINGS_SOURCE_ID, sourceLayer: 'buildings', id },
-            { [key]: on }
-          );
-        } catch {
-          // Tile not loaded yet; ignore
-        }
+        setBuildingState(map, id, { [key]: on });
       };
       apply(prev.origin, 'tripOrigin', false);
       apply(prev.dest, 'tripDest', false);
@@ -781,64 +804,20 @@ export function TwinViewport({
       prevSelectedBuildingIdRef.current !== null &&
       prevSelectedBuildingIdRef.current !== currentSelectedId
     ) {
-      try {
-        map.setFeatureState(
-          {
-            source: BUILDINGS_SOURCE_ID,
-            sourceLayer: 'buildings',
-            id: prevSelectedBuildingIdRef.current,
-          },
-          { selected: false }
-        );
-      } catch {
-        // Ignore if tile not yet loaded
-      }
+      setBuildingState(map, prevSelectedBuildingIdRef.current, { selected: false });
     }
 
     if (currentSelectedId !== null) {
-      try {
-        map.setFeatureState(
-          {
-            source: BUILDINGS_SOURCE_ID,
-            sourceLayer: 'buildings',
-            id: currentSelectedId,
-          },
-          { selected: true }
-        );
-      } catch {
-        // Ignore if tile not yet loaded
-      }
+      setBuildingState(map, currentSelectedId, { selected: true });
     }
     prevSelectedBuildingIdRef.current = currentSelectedId;
 
     if (hoveredBuildingIdRef.current !== null) {
-      try {
-        map.setFeatureState(
-          {
-            source: BUILDINGS_SOURCE_ID,
-            sourceLayer: 'buildings',
-            id: hoveredBuildingIdRef.current,
-          },
-          { hover: true }
-        );
-      } catch {
-        // Ignore if tile not yet loaded
-      }
+      setBuildingState(map, hoveredBuildingIdRef.current, { hover: true });
     }
 
     for (const prevId of prevCatMatchIdsRef.current) {
-      try {
-        map.setFeatureState(
-          {
-            source: BUILDINGS_SOURCE_ID,
-            sourceLayer: 'buildings',
-            id: prevId,
-          },
-          { catMatch: false }
-        );
-      } catch {
-        // Ignore if tile not loaded
-      }
+      setBuildingState(map, prevId, { catMatch: false });
     }
 
     const activeCat = latestRef.current.poiCategoryFilter;
@@ -847,18 +826,7 @@ export function TwinViewport({
       for (const rec of Object.values(latestRef.current.buildingPois)) {
         if (rec.pois?.some((p) => p.category === activeCat)) {
           nextMatchedIds.push(rec.id);
-          try {
-            map.setFeatureState(
-              {
-                source: BUILDINGS_SOURCE_ID,
-                sourceLayer: 'buildings',
-                id: rec.id,
-              },
-              { catMatch: true }
-            );
-          } catch {
-            // Ignore if tile not loaded
-          }
+          setBuildingState(map, rec.id, { catMatch: true });
         }
       }
     }
@@ -1611,7 +1579,7 @@ export function TwinViewport({
 
       const hoveredBuilding = features.find(
         (f) =>
-          f.layer?.id === BUILDINGS_LAYER_ID ||
+          isBuildingLayerId(f.layer?.id) ||
           f.layer?.id === BUILDINGS_LABELS_LAYER_ID
       );
       const nextHoveredId =
@@ -1624,33 +1592,11 @@ export function TwinViewport({
           hoveredBuildingIdRef.current !== null &&
           map.getSource(BUILDINGS_SOURCE_ID)
         ) {
-          try {
-            map.setFeatureState(
-              {
-                source: BUILDINGS_SOURCE_ID,
-                sourceLayer: 'buildings',
-                id: hoveredBuildingIdRef.current,
-              },
-              { hover: false }
-            );
-          } catch {
-            // Ignore
-          }
+          setBuildingState(map, hoveredBuildingIdRef.current, { hover: false });
         }
         hoveredBuildingIdRef.current = nextHoveredId;
         if (nextHoveredId !== null && map.getSource(BUILDINGS_SOURCE_ID)) {
-          try {
-            map.setFeatureState(
-              {
-                source: BUILDINGS_SOURCE_ID,
-                sourceLayer: 'buildings',
-                id: nextHoveredId,
-              },
-              { hover: true }
-            );
-          } catch {
-            // Ignore
-          }
+          setBuildingState(map, nextHoveredId, { hover: true });
         }
       }
 
@@ -1707,7 +1653,7 @@ export function TwinViewport({
       // Prefer buildings (or their z16+ POI labels) and custom layers over background barangay polygons
       const preferred =
         features.find((f) => f.layer?.id === BUILDINGS_LABELS_LAYER_ID) ??
-        features.find((f) => f.layer?.id === BUILDINGS_LAYER_ID) ??
+        features.find((f) => isBuildingLayerId(f.layer?.id)) ??
         features.find((f) => f.layer?.id !== BOUNDARIES_FILL_ID) ??
         features[0];
 
@@ -1717,7 +1663,7 @@ export function TwinViewport({
 
       const props = (preferred.properties ?? {}) as Record<string, unknown>;
       const isBuildingOrLabel =
-        preferred.layer?.id === BUILDINGS_LAYER_ID ||
+        isBuildingLayerId(preferred.layer?.id) ||
         preferred.layer?.id === BUILDINGS_LABELS_LAYER_ID;
       const featureId =
         (typeof props.id === 'string' || typeof props.id === 'number'
@@ -1928,7 +1874,59 @@ export function TwinViewport({
   const mobilityVisible = Boolean(layerState.mobility?.visible);
   const mobilityOpacity = layerState.mobility?.opacity ?? 0.95;
 
-  // Lazily fetch Bacolod mobility network + zone demand when mobility layer is visible
+  // Active LGU switched (place switcher or following the view): drop its simulation and per-LGU map images so
+  // the effects below and the scene rebuild load the new LGU's. Province-wide tiles stay as they are.
+  const placeVersionSeenRef = useRef(placeVersion);
+  useEffect(() => {
+    if (placeVersion === placeVersionSeenRef.current) return;
+    placeVersionSeenRef.current = placeVersion;
+    setMobilityPlaying(false);
+    mobilityDatasetRef.current = null;
+    mobilitySimRef.current = null;
+    mobilityFailedRef.current = false;
+    setActiveSimulation(null);
+    overlayRef.current?.setProps({ layers: buildAllDeckLayers() });
+    const map = mapRef.current;
+    if (!map) return;
+    for (const id of PLACE_SCOPED_LAYERS) if (map.getLayer(id)) map.removeLayer(id);
+    for (const id of PLACE_SCOPED_SOURCES) if (map.getSource(id)) map.removeSource(id);
+    if (styleReadyRef.current) applyMapLibreScene(map);
+    syncUrlHash(map);
+  }, [placeVersion, setMobilityPlaying, buildAllDeckLayers, applyMapLibreScene, syncUrlHash]);
+
+  // Province-wide tiles: after the map settles, make the LGU at the centre of the view the active one (its
+  // simulation, reports and search). Not when zoomed far out, and not while a simulation is playing on screen.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !followView) return;
+    const base = import.meta.env?.BASE_URL ?? '/';
+    const outlines = loadLguOutlines(base);
+    if (!outlines) return;
+    let timer: number | null = null;
+    const check = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        const snap = latestRef.current;
+        if (map.getZoom() < FOLLOW_MIN_ZOOM) return;
+        if (snap.layerState.mobility?.visible && snap.mobilityPlaying) return;
+        void outlines.then((list) => {
+          const c = map.getCenter();
+          const slug = lguAt(list, c.lng, c.lat);
+          if (slug && slug !== PLACE_SLUG) {
+            setActivePlace(base, slug).catch((err: Error) => onNotify(`Could not switch to ${slug}: ${err.message}`));
+          }
+        });
+      }, FOLLOW_DEBOUNCE_MS);
+    };
+    map.on('moveend', check);
+    return () => {
+      map.off('moveend', check);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [followView, onNotify]);
+
+  // Lazily fetch the active LGU's mobility network + zone demand when the mobility layer is visible
   useEffect(() => {
     if (!mobilityVisible) return;
     if (mobilityDatasetRef.current || mobilityLoadingRef.current || mobilityFailedRef.current) {
@@ -1996,7 +1994,7 @@ export function TwinViewport({
       controller.abort();
       mobilityLoadingRef.current = false;
     };
-  }, [mobilityVisible, buildAllDeckLayers, onNotify, setMobilityStats]);
+  }, [mobilityVisible, buildAllDeckLayers, onNotify, setMobilityStats, placeVersion]);
 
   // Sync external time scrub (from slider) into simulation clock and refresh visuals
   useEffect(() => {

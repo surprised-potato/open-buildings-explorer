@@ -312,7 +312,7 @@ export function TopBar({
           </div>
         </Tooltip>
         <div className="hud-topbar-brand">
-          <PlaceSwitcher />
+          <PlaceSwitcher onFlyTo={onFlyTo} onNotify={onNotify} />
           <span className="hud-topbar-subtitle">
             3D Graphical Digital Twin · Overture {manifest?.overture_release ?? '2026-11-18.0'}
           </span>

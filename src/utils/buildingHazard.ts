@@ -2,7 +2,8 @@
  *  One byte per building, ids sorted as 16-byte UUIDs: bits 0-2 lowest storm-surge advisory reaching it
  *  (0 none, 1-4), bit 3 elevation below the low-lying threshold. */
 
-import { placeFile } from './place';
+import { PLACE_SLUG, placeFile } from './place';
+import { cachedByPlace } from './placeCache';
 
 export const BUILDING_HAZARD_MAGIC = 0x44485a42;
 export const LOW_LYING_BIT = 8;
@@ -75,22 +76,20 @@ export function lookupBuildingHazard(table: BuildingHazardTable, gersId: string)
   return null;
 }
 
-let cached: Promise<BuildingHazardTable | null> | null = null;
+const cached = new Map<string, Promise<BuildingHazardTable | null>>();
 
-export function loadBuildingHazard(base: string): Promise<BuildingHazardTable | null> {
-  if (!cached) {
-    cached = (async () => {
-      try {
-        const [b, j] = await Promise.all([
-          fetch(`${base}${placeFile('building_hazard.bin')}`),
-          fetch(`${base}${placeFile('building_hazard.json')}`),
-        ]);
-        if (!b.ok || !j.ok) return null;
-        return parseBuildingHazard(await b.arrayBuffer(), (await j.json()) as BuildingHazardMeta);
-      } catch {
-        return null;
-      }
-    })();
-  }
-  return cached;
+/** Fetch once per LGU (the active one unless given). Resolves null when the files are absent. */
+export function loadBuildingHazard(base: string, slug: string = PLACE_SLUG): Promise<BuildingHazardTable | null> {
+  return cachedByPlace(cached, slug, async () => {
+    try {
+      const [b, j] = await Promise.all([
+        fetch(`${base}${placeFile('building_hazard.bin', slug)}`),
+        fetch(`${base}${placeFile('building_hazard.json', slug)}`),
+      ]);
+      if (!b.ok || !j.ok) return null;
+      return parseBuildingHazard(await b.arrayBuffer(), (await j.json()) as BuildingHazardMeta);
+    } catch {
+      return null;
+    }
+  });
 }

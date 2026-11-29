@@ -47,7 +47,7 @@ import type {
   TwinLayerDefinition,
   TwinManifest,
 } from './types';
-import { placeFile } from '../utils/place';
+import { onPlaceChange, placeFile } from '../utils/place';
 
 const STORAGE_KEY = 'bacolod_twin_prefs_v2';
 
@@ -63,6 +63,7 @@ interface PersistedPrefs {
   theme?: BasemapTheme;
   buildingColorMode?: BuildingColorMode;
   populationSource?: PopulationSource;
+  followView?: boolean;
   buildingConfidenceFilter?: BuildingClassConfidenceFilter;
   powerGridFilters?: Partial<PowerGridFilters>;
   terrainEnabled?: boolean;
@@ -82,6 +83,11 @@ export interface TwinStoreContextValue {
   setBuildingColorMode: (mode: BuildingColorMode) => void;
   populationSource: PopulationSource;
   setPopulationSource: (source: PopulationSource) => void;
+  /** Increments on every switch of the active LGU (see onPlaceChange). */
+  placeVersion: number;
+  /** Province-wide tiles: make the LGU at the centre of the view the active one as you pan. */
+  followView: boolean;
+  setFollowView: (follow: boolean) => void;
   buildingConfidenceFilter: BuildingClassConfidenceFilter;
   setBuildingConfidenceFilter: (filter: BuildingClassConfidenceFilter) => void;
   powerGridFilters: PowerGridFilters;
@@ -338,6 +344,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
   const [populationSource, setPopulationSource] = useState<PopulationSource>(
     () => initialUrlState.populationSource ?? persisted.populationSource ?? 'psa'
   );
+  const [followView, setFollowView] = useState<boolean>(() => persisted.followView ?? true);
   const [buildingConfidenceFilter, setBuildingConfidenceFilter] =
     useState<BuildingClassConfidenceFilter>(
       () => persisted.buildingConfidenceFilter ?? 'all'
@@ -445,7 +452,19 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     setSunHour(clamped);
   }, [mobilitySyncSun, mobilityTimeHours]);
 
-  // Fetch local Bacolod manifest, barangay index, building-linked POIs, and DEM grid on mount
+  // Bumped whenever the active LGU changes (place switcher, or the map following the view), so everything
+  // loaded per LGU reloads without a page reload.
+  const [placeVersion, setPlaceVersion] = useState(0);
+  useEffect(
+    () =>
+      onPlaceChange(() => {
+        setSelectedBarangayName(null);
+        setPlaceVersion((v) => v + 1);
+      }),
+    []
+  );
+
+  // Fetch the active LGU's manifest, barangay index, building-linked POIs, and DEM grid (again on every switch)
   useEffect(() => {
     const base = import.meta.env?.BASE_URL ?? '/';
     const controller = new AbortController();
@@ -555,7 +574,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
 
     void loadCityMetadata();
     return () => controller.abort();
-  }, []);
+  }, [placeVersion]);
 
   // Restore persisted remote URL layers once
   useEffect(() => {
@@ -636,6 +655,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       theme,
       buildingColorMode,
       populationSource,
+      followView,
       buildingConfidenceFilter,
       powerGridFilters,
       terrainEnabled,
@@ -649,6 +669,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     theme,
     buildingColorMode,
     populationSource,
+    followView,
     buildingConfidenceFilter,
     powerGridFilters,
     terrainEnabled,
@@ -877,6 +898,9 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       setBuildingColorMode,
       populationSource,
       setPopulationSource,
+      placeVersion,
+      followView,
+      setFollowView,
       buildingConfidenceFilter,
       setBuildingConfidenceFilter,
       powerGridFilters,
@@ -962,6 +986,8 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       theme,
       buildingColorMode,
       populationSource,
+      placeVersion,
+      followView,
       buildingConfidenceFilter,
       powerGridFilters,
       setPowerGridFilter,

@@ -113,6 +113,27 @@ QA checks (barangay count, unassigned land, census match, size). Each place's se
 `overrides/<place>/`. The old rules ("rerun zonal after analytics", "landcover after mobility") are
 handled by stage fingerprints, so a change reruns exactly the stages downstream of it.
 After `electrification` has run for every LGU, `npm run data:unelectrified` merges the province-wide cluster file.
+Then `npm run data:region-tiles` builds the province-wide map tiles the app draws from (see 1.8).
+
+### 1.8 Province-wide tiles (`_region/`, added 2026-11-29)
+
+The app shows every LGU on one map and loads only the tiles in view. `scripts/build_region_tiles.py` writes:
+
+| File | What | Size |
+|---|---|---|
+| `buildings_0.pmtiles`, `buildings_1.pmtiles` | Every building once (861,702; each LGU's own tiles overlap its neighbours by about 300 m), owned by the LGU whose per-building tables list it, split at latitude 10.549 into two halves of equal count (GitHub Pages refuses files over 100 MB; `--shards` raises the count for bigger regions). Each building carries its data as attributes: `lgu`, `brgy`, `res` / `res_wp` (residents, census-matched / WorldPop), `fy` (year first seen), `el` (electricity class), `zv` / `zt` (zonal value and match tier), `hz` (surge). Layer `buildings` z14-15; the map stretches z15 tiles closer in | 52 + 50 MB |
+| `mass.pmtiles` | `mass` (100 m cells: count, cover, mean height, people, lit share, main class) z11-13, `mass_lo` (400 m) z8-10, and building `labels` z15 | 10 MB |
+| `roads.pmtiles` | All roads z12-16, `roads_major` (trunk to tertiary) z8-11 | 33 MB |
+| `base.pmtiles` | Water and land use z10-15 | 5 MB |
+| `overlays.pmtiles` | `new_sites`, `hazards`, `transit` z10-16 | 10 MB |
+| `boundaries.geojson` | Every LGU outline and barangay with the analytics fields, tagged `lgu` | 1.3 MB |
+| `tiles.json` | Files, layer zooms, places, attribute codes, build stats | small |
+
+Colour modes read the baked attributes, so nothing loops over buildings in the browser. The inspector loads the
+clicked building's own LGU tables on demand. The active LGU (simulation, reports, analytics, search) follows the
+LGU at the centre of the view, or stays pinned. With these files present, `publish_data.py` leaves out each LGU's
+own buildings, roads and base tiles and labels.
+
 
 The single-step `npm run data:*` scripts still work and default to Bacolod; pass `-- --place <slug>`
 to point one at another place.
