@@ -13,12 +13,18 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import {
   clearDamAxis,
+  clearHydroLayout,
   ensureWatershedLoaded,
   loadCandidateIntoDamDesigner,
+  loadHydroReachLayout,
+  loadMaragandangBenchmark,
   selectWaterReach,
   setDamDrawMode,
   setDamHeightOverride,
   setDamTypeOverride,
+  setHydroBank,
+  setHydroFlowCms,
+  setHydroPickMode,
   setWaterTab,
   setWaterWhatIf,
   toggleDamFlipUpstream,
@@ -27,11 +33,13 @@ import {
   type WaterTab,
 } from '../watershed/store';
 import type {
+  BankSide,
   BulkWaterCandidate,
   ClimateScenario,
   CrossSectionSample,
   DamType,
   HydroCandidate,
+  HydroProfileSample,
   ImpoundingCandidate,
   WaterProjectKind,
 } from '../watershed/types';
@@ -170,6 +178,62 @@ function ValleyCrossSectionSvg({
   );
 }
 
+function HydroProfileSvg({ profile }: { profile: HydroProfileSample[] }) {
+  if (profile.length < 2) return null;
+  const w = 290;
+  const h = 112;
+  const padL = 34;
+  const padR = 8;
+  const padT = 10;
+  const padB = 18;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+
+  const maxDist = Math.max(1, profile[profile.length - 1].distM);
+  const allZ = profile.flatMap((p) => [p.zGround, p.zPipe]);
+  const minZ = Math.min(...allZ) - 5;
+  const maxZ = Math.max(...allZ) + 8;
+  const spanZ = Math.max(10, maxZ - minZ);
+
+  const sx = (d: number) => padL + (d / maxDist) * plotW;
+  const sy = (z: number) => padT + plotH - ((z - minZ) / spanZ) * plotH;
+
+  const groundPts = profile.map((p) => `${sx(p.distM).toFixed(1)},${sy(p.zGround).toFixed(1)}`).join(' ');
+  const hrSamples = profile.filter((p) => p.segment === 'headrace');
+  const penSamples = [
+    ...(hrSamples.length > 0 ? [hrSamples[hrSamples.length - 1]] : []),
+    ...profile.filter((p) => p.segment === 'penstock'),
+  ];
+  const hrPts = hrSamples.map((p) => `${sx(p.distM).toFixed(1)},${sy(p.zPipe).toFixed(1)}`).join(' ');
+  const penPts = penSamples.map((p) => `${sx(p.distM).toFixed(1)},${sy(p.zPipe).toFixed(1)}`).join(' ');
+  const fb = hrSamples[hrSamples.length - 1];
+
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 112, display: 'block' }}>
+      <polyline points={groundPts} fill="none" stroke="#64748b" strokeWidth={1.3} opacity={0.85} />
+      {hrPts && (
+        <polyline points={hrPts} fill="none" stroke="#14b8a6" strokeWidth={2.2} strokeDasharray="4 2" />
+      )}
+      {penPts && <polyline points={penPts} fill="none" stroke="#f97316" strokeWidth={2.6} />}
+      {fb && (
+        <circle cx={sx(fb.distM)} cy={sy(fb.zPipe)} r={3.5} fill="#a855f7" stroke="#0f172a" strokeWidth={1} />
+      )}
+      <text x={padL - 4} y={padT + 8} textAnchor="end" fontSize={8.5} fill="var(--text-muted)">
+        {Math.round(maxZ)}m
+      </text>
+      <text x={padL - 4} y={padT + plotH} textAnchor="end" fontSize={8.5} fill="var(--text-muted)">
+        {Math.round(minZ)}m
+      </text>
+      <text x={padL} y={h - 4} fontSize={8.5} fill="var(--text-muted)">
+        Weir
+      </text>
+      <text x={w - padR} y={h - 4} textAnchor="end" fontSize={8.5} fill="var(--text-muted)">
+        PH ({(maxDist / 1000).toFixed(2)} km)
+      </text>
+    </svg>
+  );
+}
+
 export function WaterPanel({ open, onClose, onFlyTo }: WaterPanelProps) {
   const ws = useWaterStore();
   const [kindFilter, setKindFilter] = useState<'all' | WaterProjectKind>('all');
@@ -212,7 +276,8 @@ export function WaterPanel({ open, onClose, onFlyTo }: WaterPanelProps) {
   const tabs: Array<{ id: WaterTab; label: string }> = [
     { id: 'screener', label: 'Screener' },
     { id: 'catchment', label: 'Catchment' },
-    { id: 'dam', label: 'Dam Designer' },
+    { id: 'hydro', label: 'Hydro' },
+    { id: 'dam', label: 'Dam' },
   ];
 
   return (
@@ -314,8 +379,8 @@ export function WaterPanel({ open, onClose, onFlyTo }: WaterPanelProps) {
                       style={{ textAlign: 'left', cursor: 'pointer', padding: '8px 10px' }}
                       onClick={() => {
                         selectWaterReach(h.reach_id);
-                        setWaterTab('catchment');
-                        onFlyTo({ center: h.coord, zoom: 13.5, pitch: 52 });
+                        loadHydroReachLayout(h.reach_id, h.grid_km);
+                        onFlyTo({ center: h.coord, zoom: 13.8, pitch: 54 });
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600 }}>
@@ -553,7 +618,152 @@ export function WaterPanel({ open, onClose, onFlyTo }: WaterPanelProps) {
           </>
         )}
 
-        {/* TAB 3: DAM DESIGNER */}
+        {/* TAB 3: HYDRO LAYOUT OPTIMIZER */}
+        {ws.loaded && ws.tab === 'hydro' && (
+          <>
+            <div className="layer-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className={`btn ${ws.hydroPickMode ? 'btn-primary' : ''}`}
+                  style={{ flex: 1, fontSize: 11.5, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+                  onClick={() => setHydroPickMode(!ws.hydroPickMode)}
+                >
+                  <Zap size={13} />
+                  {ws.hydroPickMode
+                    ? ws.hydroWeirCoord && !ws.hydroPowerhouseCoord
+                      ? 'Click Powerhouse on Map…'
+                      : 'Click Weir Intake on Map…'
+                    : 'Pick Weir & Powerhouse'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  title="Clear hydro layout"
+                  disabled={!ws.hydroWeirCoord && !ws.hydroLayout}
+                  onClick={clearHydroLayout}
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ fontSize: 11 }}
+                onClick={() => {
+                  loadMaragandangBenchmark();
+                  onFlyTo({ center: [123.075, 10.461], zoom: 13.8, pitch: 55 });
+                }}
+              >
+                Load Maragandang 2 Benchmark (Bago City)
+              </button>
+              <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                {ws.hydroLayout
+                  ? `${ws.hydroLabel || 'Run-of-river layout'} · auto-routed contour headrace, forebay spur, and high-pressure penstock.`
+                  : 'Click a Hydro candidate in Screener, load the Maragandang 2 benchmark, or click 2 points on any river (Weir + Powerhouse).'}
+              </div>
+            </div>
+
+            {ws.hydroLayout && (
+              <>
+                <div className="layer-card">
+                  <div className="control-row" style={{ marginBottom: 4 }}>
+                    <span style={{ fontSize: 11, fontWeight: 600 }}>Headrace &amp; Penstock Profile</span>
+                    <span className="pill">{ws.hydroLayout.turbineType}</span>
+                  </div>
+                  <HydroProfileSvg profile={ws.hydroLayout.profile} />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>
+                    <span>Weir {ws.hydroLayout.weirElevM} m</span>
+                    <span>Forebay {ws.hydroLayout.forebayElevM} m</span>
+                    <span>PH {ws.hydroLayout.powerhouseElevM} m</span>
+                  </div>
+                </div>
+
+                <div className="layer-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div className="control-row">
+                    <span style={{ fontSize: 11 }}>Valley Bank ({ws.hydroLayout.chosenBank})</span>
+                    <div className="segmented-control">
+                      {(['auto', 'left', 'right'] as BankSide[]).map((b) => (
+                        <button
+                          key={b}
+                          type="button"
+                          className={`segmented-btn ${ws.hydroBank === b ? 'active' : ''}`}
+                          style={{ fontSize: 10.5, padding: '2px 8px', textTransform: 'capitalize' }}
+                          onClick={() => setHydroBank(b)}
+                        >
+                          {b}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="control-row">
+                      <span style={{ fontSize: 11 }}>Design Flow (Q)</span>
+                      <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)' }}>
+                        {ws.hydroFlowCms.toFixed(2)} m³/s
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.15}
+                      max={8.0}
+                      step={0.05}
+                      value={ws.hydroFlowCms}
+                      onChange={(e) => setHydroFlowCms(Number(e.target.value))}
+                      style={{ width: '100%' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  <div className="layer-card" style={{ padding: 8 }}>
+                    <div style={{ fontSize: 10, color: '#f59e0b', fontWeight: 700 }}>CAPACITY &amp; ENERGY</div>
+                    <div style={{ fontSize: 15, fontWeight: 700 }}>
+                      {ws.hydroLayout.designKw >= 1000
+                        ? `${(ws.hydroLayout.designKw / 1000).toFixed(2)} MW`
+                        : `${ws.hydroLayout.designKw} kW`}
+                    </div>
+                    <div style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
+                      Firm: {ws.hydroLayout.firmKw} kW · {ws.hydroLayout.gwhYr} GWh/yr
+                    </div>
+                  </div>
+                  <div className="layer-card" style={{ padding: 8 }}>
+                    <div style={{ fontSize: 10, color: '#14b8a6', fontWeight: 700 }}>NET HEAD</div>
+                    <div style={{ fontSize: 15, fontWeight: 700 }}>
+                      {ws.hydroLayout.netHeadM} m
+                    </div>
+                    <div style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
+                      Gross {ws.hydroLayout.grossHeadM} m (±{ws.hydroLayout.crossDemHeadDeltaM} m)
+                    </div>
+                  </div>
+                </div>
+
+                <div className="layer-card" style={{ padding: 8, fontSize: 11, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div className="control-row">
+                    <span style={{ color: 'var(--text-secondary)' }}>Headrace (contour)</span>
+                    <strong>{ws.hydroLayout.headraceLengthM.toLocaleString()} m (-{ws.hydroLayout.headraceLossM} m)</strong>
+                  </div>
+                  <div className="control-row">
+                    <span style={{ color: 'var(--text-secondary)' }}>Penstock (steel)</span>
+                    <strong>
+                      {ws.hydroLayout.penstockLengthM.toLocaleString()} m · Ø{ws.hydroLayout.penstockDiameterM} m ({ws.hydroLayout.penstockThicknessMm} mm)
+                    </strong>
+                  </div>
+                  <div className="control-row">
+                    <span style={{ color: 'var(--text-secondary)' }}>Steel / Friction Loss</span>
+                    <strong>{ws.hydroLayout.penstockSteelTons} t · -{ws.hydroLayout.frictionLossM} m ({ws.hydroLayout.penstockVelocityMs} m/s)</strong>
+                  </div>
+                  <div className="control-row" style={{ paddingTop: 4, borderTop: '1px dashed var(--border-subtle)' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Screening CAPEX / LCOE</span>
+                    <strong>₱{ws.hydroLayout.capexMPhp}M · ₱{ws.hydroLayout.lcoePhp}/kWh</strong>
+                  </div>
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {/* TAB 4: DAM DESIGNER */}
         {ws.loaded && ws.tab === 'dam' && (
           <>
             <div className="layer-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

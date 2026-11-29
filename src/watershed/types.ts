@@ -221,3 +221,48 @@ export interface DamDesignResult {
   inundatedCells: number;
   cappedSearch: boolean;
 }
+
+export type TurbineType = 'Pelton' | 'Francis' | 'Crossflow' | 'Kaplan';
+export type BankSide = 'auto' | 'left' | 'right';
+
+export interface HydroProfileSample {
+  distM: number;
+  lon: number;
+  lat: number;
+  zGround: number;
+  zGedtm: number;
+  zPipe: number;
+  segment: 'headrace' | 'penstock';
+}
+
+export interface HydroLayoutResult {
+  weirCoord: [number, number];
+  weirElevM: number;
+  forebayCoord: [number, number];
+  forebayElevM: number;
+  powerhouseCoord: [number, number];
+  powerhouseElevM: number;
+  chosenBank: 'left' | 'right';
+  headracePath: [number, number][];
+  penstockPath: [number, number][];
+  profile: HydroProfileSample[];
+  headraceLengthM: number;
+  penstockLengthM: number;
+  grossHeadM: number;
+  headraceLossM: number;
+  frictionLossM: number;
+  netHeadM: number;
+  crossDemHeadDeltaM: number;
+  designFlowCms: number;
+  firmFlowCms: number;
+  penstockDiameterM: number;
+  penstockVelocityMs: number;
+  penstockThicknessMm: number;
+  penstockSteelTons: number;
+  turbineType: TurbineType;
+  designKw: number;
+  firmKw: number;
+  gwhYr: number;
+  capexMPhp: number;
+  lcoePhp: number;
+}

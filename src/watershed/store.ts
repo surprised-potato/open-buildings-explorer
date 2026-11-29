@@ -4,19 +4,22 @@
  */
 import { useSyncExternalStore } from 'react';
 import { designDamFromAxis } from './damDesigner';
-import { delineateUpstream } from './delineate';
+import { delineateUpstream, getGraphIndex } from './delineate';
+import { optimizeHydroLayout } from './hydroLayout';
 import { loadReachGraph, loadWaterCandidates, loadWatershedGrids } from './loader';
 import type {
+  BankSide,
   DamDesignResult,
   DamType,
   DelineationResult,
+  HydroLayoutResult,
   ReachGraph,
   WatershedCandidates,
   WatershedGrids,
   WhatIfParams,
 } from './types';
 
-export type WaterTab = 'screener' | 'catchment' | 'dam';
+export type WaterTab = 'screener' | 'catchment' | 'hydro' | 'dam';
 
 export interface WaterState {
   loading: boolean;
@@ -35,6 +38,15 @@ export interface WaterState {
   damTypeOverride: DamType | null;
   damFlipUpstream: boolean;
   damDesign: DamDesignResult | null;
+  hydroPickMode: boolean;
+  hydroWeirCoord: [number, number] | null;
+  hydroPowerhouseCoord: [number, number] | null;
+  hydroBank: BankSide;
+  hydroFlowCms: number;
+  hydroFirmFlowCms: number;
+  hydroGridKm: number;
+  hydroLabel: string | null;
+  hydroLayout: HydroLayoutResult | null;
   overlayVersion: number;
 }
 
@@ -61,6 +73,15 @@ let state: WaterState = {
   damTypeOverride: null,
   damFlipUpstream: false,
   damDesign: null,
+  hydroPickMode: false,
+  hydroWeirCoord: null,
+  hydroPowerhouseCoord: null,
+  hydroBank: 'auto',
+  hydroFlowCms: 0.67,
+  hydroFirmFlowCms: 0.28,
+  hydroGridKm: 2.0,
+  hydroLabel: null,
+  hydroLayout: null,
   overlayVersion: 0,
 };
 
@@ -120,6 +141,7 @@ export function setWaterTab(tab: WaterTab): void {
   emit({
     tab,
     damDrawMode: tab === 'dam' ? state.damDrawMode : false,
+    hydroPickMode: tab === 'hydro' ? state.hydroPickMode : false,
   });
 }
 
@@ -217,6 +239,137 @@ export function toggleDamFlipUpstream(): void {
   emit({ damFlipUpstream: nextFlip, damDesign: design }, true);
 }
 
+function recomputeHydro(
+  weir: [number, number] | null,
+  ph: [number, number] | null,
+  flow: number,
+  firm: number,
+  bank: BankSide,
+  gridKm: number
+): HydroLayoutResult | null {
+  if (!state.grids || !weir || !ph) return null;
+  return optimizeHydroLayout(state.grids, weir, ph, flow, firm, { bank, gridKm });
+}
+
+export function setHydroPickMode(active: boolean): void {
+  emit({ hydroPickMode: active, damDrawMode: false });
+}
+
+export function handleHydroMapClick(coord: [number, number]): void {
+  if (!state.hydroWeirCoord || (state.hydroWeirCoord && state.hydroPowerhouseCoord)) {
+    emit(
+      {
+        hydroWeirCoord: coord,
+        hydroPowerhouseCoord: null,
+        hydroLayout: null,
+        hydroLabel: 'Custom layout',
+      },
+      true
+    );
+    return;
+  }
+  const layout = recomputeHydro(
+    state.hydroWeirCoord,
+    coord,
+    state.hydroFlowCms,
+    state.hydroFirmFlowCms,
+    state.hydroBank,
+    state.hydroGridKm
+  );
+  emit(
+    {
+      hydroPowerhouseCoord: coord,
+      hydroPickMode: false,
+      hydroLayout: layout,
+    },
+    true
+  );
+}
+
+export function loadHydroReachLayout(reachId: number, gridKm = 2.0): void {
+  if (!state.graph) return;
+  const rec = getGraphIndex(state.graph).byId.get(reachId);
+  if (!rec) return;
+  const qDes = Math.max(0.1, Math.round(rec.q50 * 0.8 * 100) / 100);
+  const qFirm = Math.max(0.05, Math.round(rec.q80 * 0.8 * 100) / 100);
+  const layout = recomputeHydro(rec.start, rec.end, qDes, qFirm, 'auto', gridKm);
+  emit(
+    {
+      tab: 'hydro',
+      hydroPickMode: false,
+      hydroWeirCoord: rec.start,
+      hydroPowerhouseCoord: rec.end,
+      hydroBank: 'auto',
+      hydroFlowCms: qDes,
+      hydroFirmFlowCms: qFirm,
+      hydroGridKm: gridKm,
+      hydroLabel: rec.name || `Reach #${rec.id}`,
+      hydroLayout: layout,
+    },
+    true
+  );
+}
+
+export function loadMaragandangBenchmark(): void {
+  // Maragandang 2 MHPP (Brgy. Mailum, Bago City): Q_19 = 0.67 m^3/s, Q_80 = 0.28 m^3/s, 0.6 km to CENECO 13.2 kV
+  const weir: [number, number] = [123.0905, 10.4655];
+  const ph: [number, number] = [123.0585, 10.4565];
+  const layout = recomputeHydro(weir, ph, 0.67, 0.28, 'auto', 0.6);
+  emit(
+    {
+      tab: 'hydro',
+      hydroPickMode: false,
+      hydroWeirCoord: weir,
+      hydroPowerhouseCoord: ph,
+      hydroBank: 'auto',
+      hydroFlowCms: 0.67,
+      hydroFirmFlowCms: 0.28,
+      hydroGridKm: 0.6,
+      hydroLabel: 'Maragandang 2 Benchmark (Bago)',
+      hydroLayout: layout,
+    },
+    true
+  );
+}
+
+export function setHydroBank(bank: BankSide): void {
+  const layout = recomputeHydro(
+    state.hydroWeirCoord,
+    state.hydroPowerhouseCoord,
+    state.hydroFlowCms,
+    state.hydroFirmFlowCms,
+    bank,
+    state.hydroGridKm
+  );
+  emit({ hydroBank: bank, hydroLayout: layout }, true);
+}
+
+export function setHydroFlowCms(flowCms: number): void {
+  const firm = Math.round(flowCms * 0.45 * 100) / 100;
+  const layout = recomputeHydro(
+    state.hydroWeirCoord,
+    state.hydroPowerhouseCoord,
+    flowCms,
+    firm,
+    state.hydroBank,
+    state.hydroGridKm
+  );
+  emit({ hydroFlowCms: flowCms, hydroFirmFlowCms: firm, hydroLayout: layout }, true);
+}
+
+export function clearHydroLayout(): void {
+  emit(
+    {
+      hydroPickMode: false,
+      hydroWeirCoord: null,
+      hydroPowerhouseCoord: null,
+      hydroLabel: null,
+      hydroLayout: null,
+    },
+    true
+  );
+}
+
 /** Build the GeoJSON FeatureCollection for candidate pins, dam axis, and live reservoir inundation. */
 export function waterOverlayGeoJson(): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
@@ -285,6 +438,48 @@ export function waterOverlayGeoJson(): GeoJSON.FeatureCollection {
       type: 'Feature',
       properties: { overlayKind: 'dam-vertex', index: i },
       geometry: { type: 'Point', coordinates: state.damAxis[i] },
+    });
+  }
+
+  // Run-of-river Hydro Layout (Weir -> Headrace -> Forebay -> Penstock -> Powerhouse)
+  if (state.hydroLayout) {
+    const hl = state.hydroLayout;
+    if (hl.headracePath.length >= 2) {
+      features.push({
+        type: 'Feature',
+        properties: { overlayKind: 'hydro-headrace', label: `Headrace ${hl.headraceLengthM} m` },
+        geometry: { type: 'LineString', coordinates: hl.headracePath },
+      });
+    }
+    if (hl.penstockPath.length >= 2) {
+      features.push({
+        type: 'Feature',
+        properties: { overlayKind: 'hydro-penstock', label: `Penstock ${hl.penstockLengthM} m` },
+        geometry: { type: 'LineString', coordinates: hl.penstockPath },
+      });
+    }
+    features.push(
+      {
+        type: 'Feature',
+        properties: { overlayKind: 'hydro-weir', nodeLabel: `Weir (${hl.weirElevM} m)` },
+        geometry: { type: 'Point', coordinates: hl.weirCoord },
+      },
+      {
+        type: 'Feature',
+        properties: { overlayKind: 'hydro-forebay', nodeLabel: `Forebay (${hl.forebayElevM} m)` },
+        geometry: { type: 'Point', coordinates: hl.forebayCoord },
+      },
+      {
+        type: 'Feature',
+        properties: { overlayKind: 'hydro-powerhouse', nodeLabel: `Powerhouse (${hl.powerhouseElevM} m)` },
+        geometry: { type: 'Point', coordinates: hl.powerhouseCoord },
+      }
+    );
+  } else if (state.hydroWeirCoord) {
+    features.push({
+      type: 'Feature',
+      properties: { overlayKind: 'hydro-weir', nodeLabel: 'Weir (click powerhouse)' },
+      geometry: { type: 'Point', coordinates: state.hydroWeirCoord },
     });
   }
 

@@ -23,6 +23,10 @@ export const WATERSHED_RESERVOIR_FILL_ID = 'watershed-reservoir-fill';
 export const WATERSHED_RESERVOIR_LINE_ID = 'watershed-reservoir-line';
 export const WATERSHED_DAM_AXIS_LINE_ID = 'watershed-dam-axis-line';
 export const WATERSHED_DAM_VERTEX_ID = 'watershed-dam-vertex';
+export const WATERSHED_HYDRO_HEADRACE_ID = 'watershed-hydro-headrace';
+export const WATERSHED_HYDRO_PENSTOCK_ID = 'watershed-hydro-penstock';
+export const WATERSHED_HYDRO_NODES_ID = 'watershed-hydro-nodes';
+export const WATERSHED_HYDRO_LABELS_ID = 'watershed-hydro-labels';
 export const WATERSHED_CANDIDATES_ID = 'watershed-candidates';
 
 const ALL_LAYER_IDS = [
@@ -34,6 +38,10 @@ const ALL_LAYER_IDS = [
   WATERSHED_RESERVOIR_LINE_ID,
   WATERSHED_DAM_AXIS_LINE_ID,
   WATERSHED_DAM_VERTEX_ID,
+  WATERSHED_HYDRO_HEADRACE_ID,
+  WATERSHED_HYDRO_PENSTOCK_ID,
+  WATERSHED_HYDRO_NODES_ID,
+  WATERSHED_HYDRO_LABELS_ID,
   WATERSHED_CANDIDATES_ID,
 ];
 
@@ -230,6 +238,78 @@ export const watershedLayer: TwinLayerDefinition = {
           'circle-color': '#fff1f2',
           'circle-stroke-color': '#f43f5e',
           'circle-stroke-width': 2.2,
+        },
+      });
+      map.addLayer({
+        id: WATERSHED_HYDRO_HEADRACE_ID,
+        type: 'line',
+        source: WATERSHED_OVERLAY_SOURCE_ID,
+        filter: ['==', ['get', 'overlayKind'], 'hydro-headrace'],
+        layout: { visibility, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#14b8a6',
+          'line-width': 3.4,
+          'line-dasharray': [2.2, 1.4],
+          'line-opacity': 0.96,
+        },
+      });
+      map.addLayer({
+        id: WATERSHED_HYDRO_PENSTOCK_ID,
+        type: 'line',
+        source: WATERSHED_OVERLAY_SOURCE_ID,
+        filter: ['==', ['get', 'overlayKind'], 'hydro-penstock'],
+        layout: { visibility, 'line-cap': 'round' },
+        paint: {
+          'line-color': '#f97316',
+          'line-width': 4.6,
+          'line-opacity': 0.98,
+        },
+      });
+      map.addLayer({
+        id: WATERSHED_HYDRO_NODES_ID,
+        type: 'circle',
+        source: WATERSHED_OVERLAY_SOURCE_ID,
+        filter: [
+          'in',
+          ['get', 'overlayKind'],
+          ['literal', ['hydro-weir', 'hydro-forebay', 'hydro-powerhouse']],
+        ],
+        layout: { visibility },
+        paint: {
+          'circle-radius': 7,
+          'circle-color': [
+            'match',
+            ['get', 'overlayKind'],
+            'hydro-weir',
+            '#06b6d4',
+            'hydro-forebay',
+            '#a855f7',
+            '#22c55e',
+          ],
+          'circle-stroke-color': '#0f172a',
+          'circle-stroke-width': 2,
+        },
+      });
+      map.addLayer({
+        id: WATERSHED_HYDRO_LABELS_ID,
+        type: 'symbol',
+        source: WATERSHED_OVERLAY_SOURCE_ID,
+        filter: [
+          'in',
+          ['get', 'overlayKind'],
+          ['literal', ['hydro-weir', 'hydro-forebay', 'hydro-powerhouse']],
+        ],
+        layout: {
+          visibility,
+          'text-field': ['get', 'nodeLabel'],
+          'text-size': 11,
+          'text-offset': [0, 1.3],
+          'text-anchor': 'top',
+        },
+        paint: {
+          'text-color': '#f8fafc',
+          'text-halo-color': '#090d16',
+          'text-halo-width': 1.5,
         },
       });
       map.addLayer({

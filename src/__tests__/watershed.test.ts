@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { designDamFromAxis } from '../watershed/damDesigner';
 import { delineateUpstream } from '../watershed/delineate';
+import { optimizeHydroLayout, selectTurbine, sizePenstock } from '../watershed/hydroLayout';
 import {
   estimateBulkWaterEconomics,
   estimateDamEconomics,
@@ -179,5 +180,64 @@ describe('water project screening economics', () => {
     const grav = estimateBulkWaterEconomics(15, 4, true);
     const pump = estimateBulkWaterEconomics(15, 4, false);
     expect(pump.unitCostPhp).toBeGreaterThan(grav.unitCostPhp);
+  });
+});
+
+describe('run-of-river hydro layout optimizer', () => {
+  it('selects appropriate turbine class and sizes penstock hydraulics', () => {
+    expect(selectTurbine(213.7, 0.67)).toBe('Pelton');
+    expect(selectTurbine(80, 3.0)).toBe('Francis');
+    expect(selectTurbine(20, 4.0)).toBe('Kaplan');
+    expect(selectTurbine(25, 0.5)).toBe('Crossflow');
+
+    const pen = sizePenstock(0.67, 225, 650);
+    expect(pen.diameterM).toBeGreaterThanOrEqual(0.5);
+    expect(pen.frictionLossM).toBeGreaterThan(0);
+    expect(pen.frictionLossM).toBeLessThan(30);
+    expect(pen.thicknessMm).toBeGreaterThanOrEqual(6);
+    expect(pen.steelTons).toBeGreaterThan(10);
+  });
+
+  it('routes a contour-following headrace, forebay, penstock, and powerhouse on a valley grid', () => {
+    // 50x50 sloped valley: north (row 0) is high (~350m), south (row 49) is low (~50m)
+    const w = 50;
+    const h = 50;
+    const fabdem = new Int16Array(w * h);
+    const gedtm30 = new Int16Array(w * h);
+    for (let r = 0; r < h; r += 1) {
+      for (let c = 0; c < w; c += 1) {
+        const valleySlope = (h - 1 - r) * 6.0;
+        const wall = Math.abs(c - 25) * 4.5;
+        const z = 50 + valleySlope + wall;
+        fabdem[r * w + c] = Math.round(z * 10);
+        gedtm30[r * w + c] = Math.round((z + 2.0) * 10);
+      }
+    }
+    const grids: WatershedGrids = {
+      meta: {
+        width: w,
+        height: h,
+        bbox: [123.0, 10.45, 123.045, 10.495],
+        scale: 0.1,
+        nodata: -32768,
+        cell_m: 90,
+        fabdem_file: 'fab.bin',
+        gedtm30_file: 'ged.bin',
+      },
+      fabdem,
+      gedtm30,
+    };
+    const weir: [number, number] = [123.0225, 10.488];
+    const ph: [number, number] = [123.0225, 10.460];
+    const layout = optimizeHydroLayout(grids, weir, ph, 0.67, 0.28, { gridKm: 0.6 })!;
+    expect(layout).not.toBeNull();
+    expect(layout.grossHeadM).toBeGreaterThan(100);
+    expect(layout.netHeadM).toBeLessThan(layout.grossHeadM);
+    expect(layout.headracePath.length).toBeGreaterThanOrEqual(2);
+    expect(layout.penstockPath.length).toBe(2);
+    expect(layout.turbineType).toBe('Pelton');
+    expect(layout.designKw).toBeGreaterThan(500);
+    expect(layout.lcoePhp).toBeGreaterThan(1);
+    expect(layout.profile.length).toBeGreaterThan(8);
   });
 });

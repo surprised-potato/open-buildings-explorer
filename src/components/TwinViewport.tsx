@@ -83,6 +83,7 @@ import {
 import {
   addDamAxisPoint,
   getWaterState,
+  handleHydroMapClick,
   selectWaterReach,
   setWaterTab,
   subscribeWater,
@@ -1697,6 +1698,10 @@ export function TwinViewport({
         addDamAxisPoint([e.lngLat.lng, e.lngLat.lat]);
         return;
       }
+      if (wsState.hydroPickMode) {
+        handleHydroMapClick([e.lngLat.lng, e.lngLat.lat]);
+        return;
+      }
       if (wsState.loaded && map.getLayer(WATERSHED_STREAMS_LINE_ID)) {
         const wsLayers = [WATERSHED_CANDIDATES_ID, WATERSHED_STREAMS_LINE_ID].filter((id) => map.getLayer(id));
         if (wsLayers.length > 0) {
@@ -2386,7 +2391,7 @@ export function TwinViewport({
         updateWatershedOverlay(map);
       }
       if (map) {
-        map.getCanvas().style.cursor = st.damDrawMode ? 'crosshair' : '';
+        map.getCanvas().style.cursor = st.damDrawMode || st.hydroPickMode ? 'crosshair' : '';
       }
     });
   }, []);
