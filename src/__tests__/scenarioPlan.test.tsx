@@ -13,6 +13,7 @@ vi.mock('../utils/mobilityLoader', async () => {
     loadMobilityDataset: async () => {
       const meta = JSON.parse(fs.readFileSync(`${dir}mobility_zones.json`, 'utf-8'));
       const ds = actual.parseMobilityDataset(ab(fs.readFileSync(`${dir}mobility_network.bin`)), meta);
+      ds.demand = (await import('./helpers/demand')).demandFromDisk(dir) ?? undefined;
       ds.buildings = actual.parseMobilityBuildings(
         ab(fs.readFileSync(`${dir}mobility_buildings.bin`)),
         JSON.parse(fs.readFileSync(`${dir}mobility_buildings.json`, 'utf-8')),

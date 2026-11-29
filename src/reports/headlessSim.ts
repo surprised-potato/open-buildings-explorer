@@ -60,9 +60,6 @@ function params(): MobilitySimParams {
     congestionEnabled: true,
     congestionLoadScale: 1,
     colorMode: 'mode',
-    gravityLambdaKm: 3,
-    attrBlend: 0.5,
-    gravityBalance: 0.5,
   };
 }
 

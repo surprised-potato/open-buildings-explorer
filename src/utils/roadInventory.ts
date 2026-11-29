@@ -28,6 +28,16 @@ export interface RoadInventorySummary {
   share_not_from_osm: Record<string, number>;
   junctions: number;
   junctions_by_control: Record<string, number>;
+  /** Lane model QA, simulated roads only (absent before 2026-11-30). */
+  lanes_qa?: {
+    km_by_lanes_src: Record<string, number>;
+    km_by_friction: Record<string, number>;
+    km_by_area: Record<string, number>;
+    km_with_turn_lanes: number;
+    km_with_center_turn: number;
+    median_capacity_by_class: Record<string, number>;
+    method: string;
+  };
   by_barangay: Record<
     string,
     { km: number; km_sim?: number; km_by_class: Record<string, number>; km_paved: number; km_unpaved: number; bridges: number }
@@ -90,6 +100,20 @@ export interface RoadSegment {
   length_m: number;
   brgy: string;
   conf: number;
+  /** Lane model (scripts/lanes.py; absent in inventories built before 2026-11-30): lanes along / against the
+   *  way, centre turn lane, turn:lanes per direction, lane width, MKJI side-friction class (VL..VH), signal
+   *  saturation flow per lane and PKJI capacity per direction (pcu/h), urban or rural area. */
+  lanes_fwd?: number;
+  lanes_bwd?: number;
+  center_turn?: number;
+  turn_fwd?: string;
+  turn_bwd?: string;
+  lane_width_m?: number;
+  friction?: string;
+  sat_flow_ln?: number;
+  cap_fwd?: number;
+  cap_bwd?: number;
+  area?: string;
   /** 1 = part of the traffic simulation; 0 = track or service road, inventory only (absent before 2026-11-29: all 1). */
   sim?: number;
   /** service=* (driveway, parking_aisle, alley, ...) or tracktype=* (grade1-5). */
@@ -223,6 +247,8 @@ export interface RoadIndexPlace {
   km_by_jurisdiction: Record<string, number>;
   km_by_paved: Record<string, number>;
   km_by_network?: Record<string, number>;
+  km_by_lanes_src?: Record<string, number>;
+  km_by_friction?: Record<string, number>;
   km_oneway: number;
   bridges: number;
   bridge_m: number;

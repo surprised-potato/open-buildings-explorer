@@ -70,7 +70,7 @@ DEFAULT_DEM_MANIFEST = PLACE.out_dir / "dem" / "dem_manifest.json"
 DEFAULT_OUT_DIR = PLACE.out_dir
 
 MAGIC_BMOB = 0x424D4F42
-BINARY_VERSION = 2
+BINARY_VERSION = 3  # v3: per-edge lane block after the hub trees (lanes, lane width, friction, saturation flow)
 SENTINEL_U16 = 0xFFFF
 MAGIC_BBLD = 0x444C4242
 BUILDINGS_VERSION = 1
@@ -576,8 +576,14 @@ def write_mobility_network_bin(
     geom_coords: np.ndarray,
     from_hub_prev_edge: np.ndarray,
     n_zones: int,
+    edge_lanes: dict[str, np.ndarray] | None = None,
 ) -> None:
-    """Write little-endian, 4-byte aligned mobility_network.bin."""
+    """Write little-endian, 4-byte aligned mobility_network.bin.
+
+    v3 appends a lane block (scripts/lanes.py, from the state's edge_lanes.npz):
+      u8 lanes[nEdges] (this direction), u8 lane_width_dm[nEdges], u8 friction[nEdges] (0 VL .. 4 VH), pad to 4,
+      u16 sat_flow[nEdges] (pcu/h of green per lane), pad to 4.
+    Without lane data the block holds lanes 1, 30 dm, friction 2, 1800."""
     n_nodes = len(node_lon)
     n_edges = len(edge_src)
     n_pts = len(geom_coords) // 2
@@ -608,6 +614,17 @@ def write_mobility_network_bin(
 
         fh.write(np.asarray(from_hub_prev_edge, dtype="<u2").tobytes())
         if len(from_hub_prev_edge) % 2 == 1:
+            fh.write(b"\x00\x00")
+
+        el = edge_lanes or {}
+        lanes = np.asarray(el.get("lanes", np.ones(n_edges)), dtype="<u1")
+        width = np.asarray(el.get("lane_width_dm", np.full(n_edges, 30)), dtype="<u1")
+        fric = np.asarray(el.get("friction", np.full(n_edges, 2)), dtype="<u1")
+        sat = np.asarray(el.get("sat_flow", np.full(n_edges, 1800)), dtype="<u2")
+        pad1 = (-3 * n_edges) % 4
+        fh.write(lanes.tobytes() + width.tobytes() + fric.tobytes() + b"\x00" * pad1)
+        fh.write(sat.tobytes())
+        if n_edges % 2 == 1:
             fh.write(b"\x00\x00")
 
 
@@ -1063,6 +1080,15 @@ def export_trafficsim_network(
     edge_capacity = np.where(
         np.isfinite(cap_kept) & (cap_kept > 0.0), cap_kept, 800.0
     ).astype(np.float32)
+    # Lanes per edge from the network stage (scripts/lanes.py), aligned with the state's edges.
+    lanes_path = state_dir / "edge_lanes.npz"
+    edge_lanes: dict[str, np.ndarray] | None = None
+    if lanes_path.exists():
+        lz = np.load(lanes_path)
+        if len(lz["lanes"]) == len(raw_src):
+            edge_lanes = {k: lz[k][kept_edge_indices] for k in ("lanes", "lane_width_dm", "friction", "sat_flow")}
+        else:
+            print(f"edge_lanes.npz has {len(lz['lanes'])} edges, state has {len(raw_src)}: lane block left at defaults")
 
     # Convert t0 from minutes -> seconds in mode order: walk, motorcycle, tricycle, car, puv
     edge_t0_sec = np.empty(5 * n_edges, dtype=np.float32)
@@ -1174,6 +1200,7 @@ def export_trafficsim_network(
         geom_coords=geom_coords,
         from_hub_prev_edge=from_hub_prev_edge,
         n_zones=len(zones_out),
+        edge_lanes=edge_lanes,
     )
 
     write_buildings_bin(

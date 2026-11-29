@@ -228,7 +228,7 @@ class TestExportTrafficsimNetwork(unittest.TestCase):
             raw = (out_dir / "mobility_network.bin").read_bytes()
             self.assertEqual(len(raw) % 4, 0)
             hdr = struct.unpack_from("<8I", raw, 0)
-            self.assertEqual(hdr, (MAGIC_BMOB, 2, 5, 11, 22, 2, 3, 0))
+            self.assertEqual(hdr, (MAGIC_BMOB, 3, 5, 11, 22, 2, 3, 0))
 
             off = 32
             node_lon = np.frombuffer(raw, dtype="<f4", count=5, offset=off); off += 20
@@ -246,6 +246,12 @@ class TestExportTrafficsimNetwork(unittest.TestCase):
             geom_offs = np.frombuffer(raw, dtype="<u4", count=12, offset=off); off += 48
             geom_coords = np.frombuffer(raw, dtype="<f4", count=44, offset=off); off += 176
             from_hub = np.frombuffer(raw, dtype="<u2", count=30, offset=off); off += 60
+            # v3 lane block; without the network stage's edge_lanes.npz it holds the defaults
+            lanes = np.frombuffer(raw, dtype="<u1", count=11, offset=off)
+            width = np.frombuffer(raw, dtype="<u1", count=11, offset=off + 11)
+            fric = np.frombuffer(raw, dtype="<u1", count=11, offset=off + 22); off += 36
+            sat = np.frombuffer(raw, dtype="<u2", count=11, offset=off); off += 24
+            self.assertEqual((int(lanes.min()), int(width.max()), int(fric.max()), int(sat.min())), (1, 30, 2, 1800))
             self.assertEqual(off, len(raw))
 
             self.assertEqual(int(geom_offs[0]), 0)

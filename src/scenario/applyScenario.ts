@@ -22,7 +22,7 @@ import {
   N_MODES,
   SIGNAL_DELAY_SEC,
   SIGNAL_SNAP_M,
-  laneCapacity,
+  pkjiCapacity,
   modeT0Sec,
 } from './modeSpeeds';
 import { rebuildRouting } from './routing';
@@ -122,6 +122,8 @@ class NetworkBuilder {
   exclusions: Set<number>;
   readonly baseEdges: number;
   appendedFrom: number[] = [];
+  /** BMOB v3 lane block, carried through edits (null for older networks). */
+  lane: { lanes: number[]; width: number[]; friction: number[]; sat: number[] } | null;
 
   constructor(readonly ds: MobilityDataset) {
     this.nodeLon = Array.from(ds.nodeLon);
@@ -131,6 +133,15 @@ class NetworkBuilder {
     this.dst = Array.from(ds.edgeDst);
     this.len = Array.from(ds.edgeLenKm);
     this.cap = Array.from(ds.edgeCapacity);
+    this.lane =
+      ds.edgeLanes && ds.edgeLaneWidthDm && ds.edgeFriction && ds.edgeSatFlow
+        ? {
+            lanes: Array.from(ds.edgeLanes),
+            width: Array.from(ds.edgeLaneWidthDm),
+            friction: Array.from(ds.edgeFriction),
+            sat: Array.from(ds.edgeSatFlow),
+          }
+        : null;
     const n = ds.nEdges;
     this.baseEdges = n;
     this.t0 = MODE_BLOCKS.map((_, m) => Array.from(ds.edgeT0Sec.subarray(m * n, (m + 1) * n)));
@@ -182,7 +193,15 @@ class NetworkBuilder {
     return this.nodeLon.length - 1;
   }
 
-  addEdge(src: number, dst: number, geom: Array<[number, number]>, cap: number, t0: number[], from: number): number {
+  addEdge(src: number, dst: number, geom: Array<[number, number]>, cap: number, t0: number[], from: number, lanes?: number): number {
+    if (this.lane) {
+      const L = this.lane;
+      const p = from >= 0 && from < L.lanes.length;
+      L.lanes.push(lanes ?? (p ? L.lanes[from] : 1));
+      L.width.push(p ? L.width[from] : 33);
+      L.friction.push(p ? L.friction[from] : 1);
+      L.sat.push(p ? L.sat[from] : 1900);
+    }
     this.src.push(src);
     this.dst.push(dst);
     this.len.push(lineKm(geom));
@@ -292,6 +311,14 @@ class NetworkBuilder {
       ptCumFrac: computePolylineCumFractions(nE, geomOffs, geomCoords),
       osmSignals: this.osmSignals,
       signalExclusions: [...this.exclusions],
+      ...(this.lane
+        ? {
+            edgeLanes: Uint8Array.from(this.lane.lanes),
+            edgeLaneWidthDm: Uint8Array.from(this.lane.width),
+            edgeFriction: Uint8Array.from(this.lane.friction),
+            edgeSatFlow: Uint16Array.from(this.lane.sat),
+          }
+        : {}),
     };
   }
 }
@@ -325,6 +352,7 @@ function applyModify(b: NetworkBuilder, edit: ModifyEdit, ctx: ScenarioContext, 
       const seg = ctx.link && e < ctx.link.edgeSegment.length ? ctx.link.edgeSegment[e] : -1;
       const oldLanes = inventoryLanesDir(ctx.inventory, seg) ?? Math.max(1, Math.round(b.cap[e] / 800));
       b.cap[e] = (b.cap[e] / Math.max(1, oldLanes)) * edit.lanesPerDir;
+      if (b.lane) b.lane.lanes[e] = Math.min(255, Math.round(edit.lanesPerDir));
     }
     if (edit.capacityFactor !== undefined && edit.capacityFactor > 0) b.cap[e] *= edit.capacityFactor;
     if (edit.speedKmh !== undefined && edit.speedKmh > 0) {
@@ -402,10 +430,17 @@ function applyAddRoad(b: NetworkBuilder, edit: AddRoadEdit, d: ScenarioDiagnosti
   const pts = edit.points.map((p) => [p[0], p[1]] as [number, number]);
   pts[0] = [b.nodeLon[s], b.nodeLat[s]];
   pts[pts.length - 1] = [b.nodeLon[t], b.nodeLat[t]];
-  const cap = laneCapacity(edit.roadClass) * Math.max(1, edit.lanesPerDir);
+  // New roads follow the network's capacity rule (PKJI, scripts/lanes.py); a new road has little roadside
+  // activity yet, and a bridge or tunnel none.
+  const cap = pkjiCapacity({
+    roadClass: edit.roadClass,
+    lanesPerDir: edit.lanesPerDir,
+    twoWay: edit.twoWay,
+    friction: edit.structure === 'bridge' || edit.structure === 'tunnel' ? 'VL' : 'L',
+  });
   const km = lineKm(pts);
-  created.push(b.addEdge(s, t, pts, cap, modeT0Sec(km, edit.speedKmh, b.signalNodes.has(t)), -1));
-  if (edit.twoWay) created.push(b.addEdge(t, s, [...pts].reverse(), cap, modeT0Sec(km, edit.speedKmh, b.signalNodes.has(s)), -1));
+  created.push(b.addEdge(s, t, pts, cap, modeT0Sec(km, edit.speedKmh, b.signalNodes.has(t)), -1, edit.lanesPerDir));
+  if (edit.twoWay) created.push(b.addEdge(t, s, [...pts].reverse(), cap, modeT0Sec(km, edit.speedKmh, b.signalNodes.has(s)), -1, edit.lanesPerDir));
   return created;
 }
 
@@ -488,6 +523,9 @@ export function applyScenario(base: MobilityDataset, scenario: Scenario, ctx: Sc
   if (base.buildings) {
     partial.buildings = { ...base.buildings, toHubNextEdge: routing.toHubNextEdge };
   }
+  // The travel model's trips are unchanged by the network edit (fixed demand); gateways keep their nodes.
+  if (base.demand) partial.demand = base.demand;
+  if (base.osmSignals && !partial.osmSignals) partial.osmSignals = base.osmSignals;
   d.movedHubs = routing.movedHubs;
 
   const before = ctx.baselineOdKm ?? base.meta.skims?.od_km;

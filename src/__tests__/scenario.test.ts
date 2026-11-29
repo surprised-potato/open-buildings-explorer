@@ -1,3 +1,4 @@
+import { demandFromDisk } from './helpers/demand';
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyScenario, baselineDataset, splitPolyline } from '../scenario/applyScenario';
@@ -234,6 +235,7 @@ const ab = (b: Buffer) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLeng
 describe.skipIf(!haveBacolod)('scenario engine on Bacolod', () => {
   const meta = JSON.parse(fs.readFileSync(`${dir}mobility_zones.json`, 'utf-8'));
   const raw = parseMobilityDataset(ab(fs.readFileSync(`${dir}mobility_network.bin`)), meta);
+  raw.demand = demandFromDisk(dir) ?? undefined;
   raw.buildings = parseMobilityBuildings(
     ab(fs.readFileSync(`${dir}mobility_buildings.bin`)),
     JSON.parse(fs.readFileSync(`${dir}mobility_buildings.json`, 'utf-8')),
@@ -292,6 +294,7 @@ describe.skipIf(!haveBacolod)('scenario simulation on Bacolod', () => {
     const { runHeadless, compareKpis, edgeVolumeDelta } = await import('../scenario/compare');
     const meta = JSON.parse(fs.readFileSync(`${dir}mobility_zones.json`, 'utf-8'));
     const raw = parseMobilityDataset(ab(fs.readFileSync(`${dir}mobility_network.bin`)), meta);
+    raw.demand = demandFromDisk(dir) ?? undefined;
     raw.buildings = parseMobilityBuildings(
       ab(fs.readFileSync(`${dir}mobility_buildings.bin`)),
       JSON.parse(fs.readFileSync(`${dir}mobility_buildings.json`, 'utf-8')),

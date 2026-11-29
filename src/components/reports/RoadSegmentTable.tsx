@@ -175,12 +175,14 @@ function toCsv(rows: Row[], grouped: boolean): string {
   const head = [
     'segment', 'osm_way', 'name', 'ref', 'class', 'jurisdiction', 'jurisdiction_src', 'oneway', 'lanes', 'lanes_src', 'lanes_per_dir_sim',
     'speed_kmh', 'speed_src', 'surface', 'surface_src', 'paved', 'width_m', 'width_src', 'sidewalk', 'lit', 'bridge', 'tunnel', 'layer',
-    'bridge_name', 'capacity_veh_h_per_dir', 'length_m', 'barangay', 'osm_tagged_of_4', 'in_simulation', 'subtype', 'access', 'lon', 'lat',
+    'bridge_name', 'capacity_veh_h_per_dir', 'length_m', 'barangay', 'osm_tagged_of_4', 'in_simulation', 'subtype', 'access', 'lanes_fwd', 'lanes_bwd', 'center_turn', 'turn_fwd',
+    'turn_bwd', 'lane_width_m', 'side_friction', 'sat_flow_pcu_h_ln', 'capacity_fwd_pcu_h', 'capacity_bwd_pcu_h', 'area', 'lon', 'lat',
   ];
   const body = rows.map(({ seg: s }) => [
     s.seg, s.way, s.name, s.ref, s.hw, s.juris, s.juris_src, s.oneway, s.lanes, s.lanes_src, s.lanes_dir, s.speed_kmh, s.speed_src, s.surface,
     s.surface_src, s.paved === -1 ? '' : s.paved, s.width_m, s.width_src, s.sidewalk, s.lit, s.bridge, s.tunnel, s.layer, s.bridge_name, s.cap_dir,
-    s.length_m, s.brgy, s.conf, s.sim ?? 1, s.subtype ?? '', s.access ?? '', s.lon, s.lat,
+    s.length_m, s.brgy, s.conf, s.sim ?? 1, s.subtype ?? '', s.access ?? '', s.lanes_fwd ?? '', s.lanes_bwd ?? '', s.center_turn ?? '', s.turn_fwd ?? '',
+    s.turn_bwd ?? '', s.lane_width_m ?? '', s.friction ?? '', s.sat_flow_ln ?? '', s.cap_fwd ?? '', s.cap_bwd ?? '', s.area ?? '', s.lon, s.lat,
   ]);
   return [head, ...body].map((l) => l.map(csvCell).join(',')).join('\n') + '\n';
 }

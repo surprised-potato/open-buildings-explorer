@@ -5,9 +5,10 @@ import {
   type MobilityZonesMetadata,
 } from './mobilityTypes';
 import { placeFile } from './place';
+import { loadDemandMatrix } from '../demand/odSampler';
 
 export const MOBILITY_BINARY_MAGIC = 0x424d4f42; // 'BMOB'
-export const MOBILITY_BINARY_VERSION = 2;
+export const MOBILITY_BINARY_VERSION = 3;
 
 const IS_LITTLE_ENDIAN = (() => {
   const buf = new ArrayBuffer(2);
@@ -220,9 +221,9 @@ export function parseMobilityDataset(
   }
 
   const version = view.getUint32(4, true);
-  if (version !== 1 && version !== MOBILITY_BINARY_VERSION) {
+  if (version < 1 || version > MOBILITY_BINARY_VERSION) {
     throw new Error(
-      `Unsupported mobility binary version: expected 1 or ${MOBILITY_BINARY_VERSION}, got ${version}`
+      `Unsupported mobility binary version: expected 1-${MOBILITY_BINARY_VERSION}, got ${version}`
     );
   }
 
@@ -301,6 +302,18 @@ export function parseMobilityDataset(
     offset,
     nProfiles * nZones * nNodes
   );
+  offset += align4(nProfiles * nZones * nNodes * 2);
+
+  // v3 lane block (scripts/lanes.py): lanes in the edge's direction, lane width, side friction, saturation flow.
+  let lanes: Pick<MobilityDataset, 'edgeLanes' | 'edgeLaneWidthDm' | 'edgeFriction' | 'edgeSatFlow'> = {};
+  if (version >= 3 && buffer.byteLength >= offset + align4(3 * nEdges) + align4(2 * nEdges)) {
+    lanes = {
+      edgeLanes: readUint8Slice(buffer, offset, nEdges),
+      edgeLaneWidthDm: readUint8Slice(buffer, offset + nEdges, nEdges),
+      edgeFriction: readUint8Slice(buffer, offset + 2 * nEdges, nEdges),
+      edgeSatFlow: readUint16Slice(buffer, view, offset + align4(3 * nEdges), nEdges),
+    };
+  }
 
   const ptCumFrac = computePolylineCumFractions(nEdges, geomOffs, geomCoords);
 
@@ -323,6 +336,7 @@ export function parseMobilityDataset(
     geomCoords,
     fromHubPrevEdge,
     ptCumFrac,
+    ...lanes,
   };
 }
 
@@ -373,6 +387,15 @@ export async function loadMobilityDataset(
         if ((err as { name?: string })?.name === 'AbortError') throw err;
         console.warn('Mobility buildings unavailable; using zone access nodes', err);
       }
+    })(),
+    (async () => {
+      const dm = await loadDemandMatrix(
+        `${normalizedBase}${placeFile('demand_od.bin')}`,
+        `${normalizedBase}${placeFile('demand_od.json')}`,
+        signal
+      );
+      if (dm && dm.nZones === dataset.nZones) dataset.demand = dm;
+      else if (dm) console.warn(`demand_od has ${dm.nZones} zones, network has ${dataset.nZones}: travel-model trips unavailable`);
     })(),
     (async () => {
       try {

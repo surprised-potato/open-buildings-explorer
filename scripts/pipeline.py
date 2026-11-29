@@ -102,7 +102,12 @@ def _mobility_raw(p: Place) -> list[Path]:
 def _network_raw(p: Place) -> list[Path]:
     ref = get_place("bacolod").trafficsim_state or BUILD / "bacolod" / "trafficsim_state"
     own = sorted(p.trafficsim_state.glob("state.*")) if p.trafficsim_state else []
-    return [REGION_OSM / "meta.json", REGION_OSM / "minor_roads.json", ref / "state.json", *own]
+    return [REGION_OSM / "meta.json", REGION_OSM / "minor_roads.json", ref / "state.json", *own, *_lane_inputs(p)]
+
+
+def _lane_inputs(p: Place) -> list[Path]:
+    """Lane defaults and the place's lane corrections (scripts/lanes.py)."""
+    return [REPO_ROOT / "config" / "roads" / "lane_defaults.json", p.overrides_dir() / "lanes.json"]
 
 
 def _hrea(p: Place) -> list[Path]:
@@ -159,9 +164,9 @@ STAGES: list[Stage] = [
           helpers=("parse_bir_zonal_values.py",), description="PSA 2020 age bands per barangay"),
     Stage("demand", "build_barangay_demand.py", ("demographics",), _o("barangay_demand.json"),
           description="Trip purpose production per barangay"),
-    Stage("network", "build_road_network.py", ("overrides", "demographics"),
+    Stage("network", "build_road_network.py", ("overrides", "demographics", "analytics", "transport", "poi-votes"),
           lambda p: [_state_dir(p) / "state.json", _state_dir(p) / "state.npz"],
-          raw_inputs=_network_raw, helpers=("service_roads.py",), isolated=False,
+          raw_inputs=_network_raw, helpers=("service_roads.py", "lanes.py"), isolated=False,
           description="Road graph (with urban service roads), zones, demand and mode calibration from the Geofabrik "
                       "extract (trafficsim code); for Bacolod its calibrated state with service roads spliced in"),
     Stage("typology", "classify_barangays.py", ("analytics", "demographics", "network"), _o("barangay_typology.json"),
@@ -174,8 +179,9 @@ STAGES: list[Stage] = [
           description="Street names per simulation edge"),
     Stage("road-inventory", "build_road_inventory.py", ("overrides", "transport", "mobility"),
           _o("road_inventory.pmtiles", "road_inventory.json", "road_junctions.geojson", "mobility_edge_inventory.json"),
-          raw_inputs=lambda p: [REGION_OSM / "meta.json", REGION_OSM / "minor_roads.json", _state_dir(p) / "state.json"],
-          helpers=("service_roads.py",),
+          raw_inputs=lambda p: [REGION_OSM / "meta.json", REGION_OSM / "minor_roads.json", _state_dir(p) / "state.json",
+                                *_lane_inputs(p)],
+          helpers=("service_roads.py", "lanes.py"),
           description="Road inventory (OSM attributes with sources, tracks and service roads too), junctions, "
                       "simulation edge -> segment link"),
     Stage("landcover", "compute_landcover_stats.py", ("mobility", "analytics"), _o("barangay_landcover.json"), raw_inputs=_landcover,

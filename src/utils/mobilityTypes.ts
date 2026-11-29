@@ -218,6 +218,12 @@ export interface MobilityDataset {
   edgeDst: Uint16Array;
   edgeLenKm: Float32Array;
   edgeCapacity: Float32Array;
+  /** BMOB v3 lane block (absent in older files): lanes in this edge's direction, lane width (decimetres),
+   *  side-friction class 0 VL .. 4 VH (MKJI/PKJI), signal saturation flow per lane (pcu/h of green). */
+  edgeLanes?: Uint8Array;
+  edgeLaneWidthDm?: Uint8Array;
+  edgeFriction?: Uint8Array;
+  edgeSatFlow?: Uint16Array;
   edgeT0Sec: Float32Array;
   geomOffs: Uint32Array;
   geomCoords: Float32Array;
@@ -227,12 +233,15 @@ export interface MobilityDataset {
   buildings?: MobilityBuildings;
   /** Optional OSM highway=traffic_signals coordinates [lon, lat] from transport_osm.json. */
   osmSignals?: Array<[number, number]>;
+  /** Trips from the province travel model (demand_od.bin / .json); absent when the model has not run. */
+  demand?: import('../demand/odSampler').DemandMatrix;
   /** Nodes that must not be signalised (a scenario removed their signal); applies to OSM and inferred. */
   signalExclusions?: number[];
 }
 
 export interface MobilitySimParams {
   targetAgents: number;
+  /** Ignored: trips come from the travel model's matrices (kept for older callers). */
   betaScale: number;
   enabledModes: Record<MobilityModeId, boolean>;
   selectedBarangayName: string | null;
@@ -245,11 +254,11 @@ export interface MobilitySimParams {
   signalsEnabled?: boolean;
   signalControlMode?: SignalControlMode;
   colorMode?: MobilityColorMode;
-  /** Exponential deterrence length (km) in f(d)=d^-beta*exp(-d/lambda). */
+  /** Ignored since trips come from the travel model (kept so older callers still type-check). */
   gravityLambdaKm?: number;
-  /** 0 = zone totals only, 1 = building-derived attractions only. */
+  /** Ignored (see gravityLambdaKm). */
   attrBlend?: number;
-  /** Exponent on the doubly-constrained balancing factors: 0 = singly constrained, 1 = fully balanced. */
+  /** Ignored (see gravityLambdaKm). */
   gravityBalance?: number;
 }
 

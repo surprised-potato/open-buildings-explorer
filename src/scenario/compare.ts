@@ -67,9 +67,6 @@ export function headlessParams(agents: number): MobilitySimParams {
     signalsEnabled: true,
     signalControlMode: 'fixed',
     colorMode: 'mode',
-    gravityLambdaKm: 3,
-    attrBlend: 0.5,
-    gravityBalance: 0.5,
   };
 }
 

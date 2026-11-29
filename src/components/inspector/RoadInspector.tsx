@@ -88,6 +88,15 @@ function vcColor(vc: number): string {
   return STATUS.good;
 }
 
+/** MKJI 1997 / PKJI side-friction classes: roadside activity that slows traffic. */
+const FRICTION_LABEL: Record<string, string> = {
+  VL: 'Very low',
+  L: 'Low',
+  M: 'Medium (shops, stops)',
+  H: 'High (dense frontage, jeepney stops)',
+  VH: 'Very high (market street)',
+};
+
 export function RoadInspector({ props }: { props: Record<string, unknown> }) {
   const isJunction = typeof props.control === 'string';
   const seg = isJunction ? null : num(props.seg);
@@ -151,6 +160,13 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
   const surface = str(props.surface);
   // Tracks and service roads (sim = 0) are listed but not driven on by the simulation; older tiles have no column.
   const simulated = num(props.sim) !== 0;
+  const lanesFwd = num(props.lanes_fwd);
+  const lanesBwd = num(props.lanes_bwd);
+  const friction = str(props.friction);
+  const capFwd = num(props.cap_fwd);
+  const capBwd = num(props.cap_bwd);
+  const satFlow = num(props.sat_flow_ln);
+  const laneWidth = num(props.lane_width_m);
   const subtype = str(props.subtype);
 
   const rows: Array<Array<React.ReactNode>> = [
@@ -174,8 +190,10 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
     [
       'Lanes',
       <span key="l">
-        {lanes ?? '—'}
-        {simulated && lanesDir !== null ? ` (sim uses ${lanesDir} per direction)` : ''}
+        {lanesFwd !== null && lanesBwd !== null
+          ? `${lanesFwd}${lanesBwd ? ` + ${lanesBwd}` : ''}${num(props.center_turn) ? ' + centre turn' : ''}${oneway ? ' (one-way)' : ''}`
+          : `${lanes ?? '—'}${simulated && lanesDir !== null ? ` (sim uses ${lanesDir} per direction)` : ''}`}
+        {laneWidth !== null ? ` · ${laneWidth.toFixed(2)} m each` : ''}
         <SourceBadge src={props.lanes_src} />
       </span>,
     ],
@@ -203,9 +221,20 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
     ],
     ['Length', lengthM !== null ? (lengthM >= 1000 ? `${(lengthM / 1000).toFixed(2)} km` : `${Math.round(lengthM)} m`) : '—'],
     simulated
-      ? ['Capacity', capDir !== null ? `${Math.round(capDir).toLocaleString()} veh/h per direction` : '—']
+      ? [
+          'Capacity',
+          capFwd !== null && capBwd !== null
+            ? `${[capFwd, capBwd].filter((c) => c > 0).map((c) => Math.round(c).toLocaleString()).join(' / ')} pcu/h per direction`
+            : capDir !== null
+              ? `${Math.round(capDir).toLocaleString()} veh/h per direction`
+              : '—',
+        ]
       : ['Simulation', 'Not in the traffic simulation (inventory only)'],
   ];
+  if (friction) rows.push(['Side friction', `${FRICTION_LABEL[friction] ?? friction}${str(props.area) ? ` · ${str(props.area)} road` : ''}`]);
+  if (simulated && satFlow !== null) rows.push(['Signal saturation flow', `${Math.round(satFlow).toLocaleString()} pcu/h of green per lane`]);
+  if (str(props.turn_fwd) || str(props.turn_bwd))
+    rows.push(['Turn lanes', [str(props.turn_fwd), str(props.turn_bwd)].filter(Boolean).join(' · ').replace(/\|/g, ' | ')]);
   if (str(props.access)) rows.push(['Access', str(props.access)]);
   if (bridge || tunnel) {
     rows.push([

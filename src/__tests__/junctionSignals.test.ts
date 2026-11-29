@@ -1,3 +1,4 @@
+import { uniformDemandMatrix } from '../demand/odSampler';
 import { describe, expect, it } from 'vitest';
 import {
   buildJunctionConfigs,
@@ -194,6 +195,7 @@ function createStarJunctionDataset(
     fromHubPrevEdge,
     ptCumFrac: computePolylineCumFractions(nEdges, geomOffs, geomCoords),
     osmSignals: options?.osmSignals,
+    demand: uniformDemandMatrix(nZones, 100, false),
   };
 }
 
@@ -473,8 +475,9 @@ describe('MobilitySimulation junction signal integration', () => {
         prevLat[i] = sl.positions[i * 3 + 1];
       }
     }
-    // No teleporting backward/forward at the stop-line (should be smooth <= 6 m per 0.25 s).
-    expect(maxJitterJumpM).toBeLessThan(6.0);
+    // No teleporting backward/forward at the stop-line: a free-flowing car at up to 100 km/h moves at most
+    // ~7 m per 0.25 s step; a jitter or respawn jump would be far larger.
+    expect(maxJitterJumpM).toBeLessThan(7.0);
   });
 
   it('blends pedestrian sidewalk offsets continuously across 90-degree junction turns without corner teleporting', () => {

@@ -45,6 +45,7 @@ from place import REPO_ROOT, Place, add_place_argument, current_place  # noqa: E
 
 sys.path.insert(0, str(REPO_ROOT / "vendor" / "trafficsim"))
 import osm_import  # noqa: E402
+import lanes as lane_model  # noqa: E402
 import service_roads  # noqa: E402
 
 SIM_TAG = "obx:sim"  # marks a service way the simulation uses (set here, never in OSM)
@@ -214,6 +215,7 @@ class Segment:
     coords: list[tuple[float, float]]  # (lon, lat)
     length_m: float
     attrs: Attributes
+    tags: dict[str, str] = field(default_factory=dict)
 
 
 def _usable(ways: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -252,7 +254,7 @@ def split_ways(ways: Iterable[dict[str, Any]], also_connect: Iterable[dict[str, 
             seg = geom[i:j + 1]
             length_m = max(osm_import.polyline_length_km(seg), 0.001) * 1000.0
             out.append(Segment(int(w["id"]), int(nids[i]), int(nids[j]), [(lo, la) for la, lo in seg],
-                               round(length_m, 1), attrs))
+                               round(length_m, 1), attrs, tags))
     return out
 
 
@@ -493,12 +495,15 @@ def bridges(segments: list[Segment], brgy: list[str]) -> list[dict[str, Any]]:
 
 # ---------------------------------------------------------------- outputs
 
+LANE_COLUMNS = ("lanes_fwd", "lanes_bwd", "center_turn", "turn_fwd", "turn_bwd", "lane_width_m", "friction",
+                "sat_flow_ln", "cap_fwd", "cap_bwd", "area")
 COLUMNS = ("way", "hw", "name", "ref", "juris", "juris_src", "oneway", "lanes", "lanes_src", "lanes_dir", "speed_kmh",
            "speed_src", "surface", "surface_src", "paved", "width_m", "width_src", "sidewalk", "lit", "bridge", "tunnel",
-           "layer", "bridge_name", "cap_dir", "length_m", "brgy", "conf", "sim", "subtype", "access",
+           "layer", "bridge_name", "cap_dir", "length_m", "brgy", "conf", "sim", "subtype", "access", *LANE_COLUMNS,
            "lon", "lat", "x0", "y0", "x1", "y1")
 STRING_COLUMNS = {"hw", "name", "ref", "juris", "juris_src", "lanes_src", "speed_src", "surface", "surface_src",
-                  "width_src", "sidewalk", "lit", "bridge_name", "brgy", "subtype", "access"}
+                  "width_src", "sidewalk", "lit", "bridge_name", "brgy", "subtype", "access", "turn_fwd", "turn_bwd",
+                  "friction", "area"}
 
 
 def segment_row(i: int, s: Segment, brgy: str) -> dict[str, Any]:
@@ -509,7 +514,65 @@ def segment_row(i: int, s: Segment, brgy: str) -> dict[str, Any]:
             "paved": -1 if a.paved is None else int(a.paved), "width_m": a.width_m, "width_src": a.width_src,
             "sidewalk": a.sidewalk, "lit": a.lit, "bridge": int(a.bridge), "tunnel": int(a.tunnel), "layer": a.layer,
             "bridge_name": a.bridge_name, "cap_dir": a.cap_dir, "length_m": s.length_m, "brgy": brgy,
-            "conf": a.confidence, "sim": int(a.sim), "subtype": a.subtype, "access": a.access, **segment_position(s)}
+            "conf": a.confidence, "sim": int(a.sim), "subtype": a.subtype, "access": a.access,
+            **{c: a.extra.get(c, "" if c in STRING_COLUMNS else 0) for c in LANE_COLUMNS}, **segment_position(s)}
+
+
+def lanes_qa(segments: list[Segment]) -> dict[str, Any]:
+    """Where the lane counts come from (km), side friction, turn lanes and capacity by class, simulated roads only."""
+    sim = [s for s in segments if s.attrs.sim]
+    km = lambda rows: {k: round(v / 1000.0, 2) for k, v in Counter(rows).most_common()}  # noqa: E731
+
+    def by(key):
+        acc: Counter[str] = Counter()
+        for s in sim:
+            acc[key(s)] += s.length_m
+        return {k: round(v / 1000.0, 2) for k, v in acc.most_common()}
+
+    cap: dict[str, list[float]] = defaultdict(list)
+    for s in sim:
+        cap[s.attrs.hw.removesuffix("_link")].append(s.attrs.cap_dir)
+    del km
+    return {
+        "km_by_lanes_src": by(lambda s: s.attrs.lanes_src),
+        "km_by_friction": by(lambda s: s.attrs.extra.get("friction", "M")),
+        "km_by_area": by(lambda s: s.attrs.extra.get("area", "rural")),
+        "km_with_turn_lanes": round(sum(s.length_m for s in sim if s.attrs.extra.get("turn_fwd") or s.attrs.extra.get("turn_bwd")) / 1000.0, 2),
+        "km_with_center_turn": round(sum(s.length_m for s in sim if s.attrs.extra.get("center_turn")) / 1000.0, 2),
+        "median_capacity_by_class": {k: round(sorted(v)[len(v) // 2]) for k, v in sorted(cap.items()) if v},
+        "method": "scripts/lanes.py: OSM lane tags, else width, else class x area-type defaults; capacity MKJI 1997 / PKJI 2014",
+    }
+
+
+def apply_lane_model(segments: list[Segment], place: Place) -> dict[str, Any]:
+    """Lanes, widths, side friction and PKJI capacity from scripts/lanes.py (the simulation's rule) on every
+    segment; replaces the class-default lanes / width / capacity computed by attributes()."""
+    from shapely.geometry import Point
+
+    urban_tree = service_roads.urban_areas(place.out_dir)
+    fr = lane_model.FrictionIndex(place.out_dir)
+    ovr = lane_model.load_overrides(place.slug)
+    pop = float(place.population_2020 or 0)
+    counts: Counter[str] = Counter()
+    for s in segments:
+        mid = segment_position(s)
+        urban = bool(urban_tree and urban_tree[1] and len(urban_tree[0].query(Point(mid["lon"], mid["lat"]), predicate="within")))
+        f, _ = fr.classify(mid["lon"], mid["lat"])
+        ln = lane_model.parse(s.tags, urban, ovr.get(s.way))
+        a = s.attrs
+        a.lanes, a.lanes_src = ln.lanes_total, ln.lanes_src
+        a.lanes_dir = max(ln.lanes_fwd, ln.lanes_bwd)
+        a.width_m, a.width_src = ln.carriageway_m, ln.width_src
+        cf = lane_model.capacity(ln, True, urban, f, pop) if a.sim else 0.0
+        cb = lane_model.capacity(ln, False, urban, f, pop) if a.sim else 0.0
+        a.cap_dir = round(max(cf, cb), 1)
+        a.extra.update(lanes_fwd=ln.lanes_fwd, lanes_bwd=ln.lanes_bwd, center_turn=ln.center_turn, turn_fwd=ln.turn_fwd,
+                       turn_bwd=ln.turn_bwd, lane_width_m=ln.lane_width_m, friction=f,
+                       sat_flow_ln=round(lane_model.sat_flow_per_lane(ln, f)), cap_fwd=round(cf, 1), cap_bwd=round(cb, 1),
+                       area="urban" if urban else "rural")
+        counts[f"lanes_{ln.lanes_src}"] += 1
+        counts[f"friction_{f}"] += 1
+    return dict(counts)
 
 
 def segment_position(s: Segment) -> dict[str, float]:
@@ -600,6 +663,7 @@ def build(place: Place, osm_dir: Path, state_dir: Path | None) -> dict[str, Any]
     lat0 = (s_ + n) / 2
     brgy = assign_barangays(segments, boundaries)
     juncs = junctions(sim_segments, signals, lat0)  # junctions of the simulated network only
+    lane_counts = apply_lane_model(segments, place)
     out = place.out_dir
     link: dict[str, Any] | None = None
     net_path = out / "mobility_network.bin"
@@ -619,6 +683,7 @@ def build(place: Place, osm_dir: Path, state_dir: Path | None) -> dict[str, Any]
             if sg.attrs.hw == "service" and i not in linked:
                 sg.attrs.sim = False
                 sg.attrs.cap_dir = 0.0
+                sg.attrs.extra.update(cap_fwd=0.0, cap_bwd=0.0)
     rows = [segment_row(i, sg, b) for i, (sg, b) in enumerate(zip(segments, brgy))]
     write_pmtiles(rows, segments, out / "road_inventory.pmtiles")
 
@@ -629,6 +694,7 @@ def build(place: Place, osm_dir: Path, state_dir: Path | None) -> dict[str, Any]
     }, separators=(",", ":")) + "\n", encoding="utf-8")
 
     summary = summarize(segments, brgy, juncs)
+    summary["lanes_qa"] = lanes_qa(segments)
     payload = {
         "version": 1,
         "place": place.slug,

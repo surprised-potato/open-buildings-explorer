@@ -115,6 +115,8 @@ def place_entry(slug: str, name: str, inv: dict[str, Any]) -> dict[str, Any]:
         "share_not_from_osm": s["share_not_from_osm"],
         "edge_match_rate": link.get("rate"),
         "barangays": len(s.get("by_barangay", {})),
+        "km_by_lanes_src": (s.get("lanes_qa") or {}).get("km_by_lanes_src", {}),
+        "km_by_friction": (s.get("lanes_qa") or {}).get("km_by_friction", {}),
         "source": inv.get("source", ""),
     }
 
@@ -149,6 +151,8 @@ def rollup(entries: list[dict[str, Any]], missing: list[str]) -> dict[str, Any]:
         "km_by_jurisdiction": {},
         "km_by_paved": {},
         "km_by_network": {},
+        "km_by_lanes_src": {},
+        "km_by_friction": {},
         "share_not_from_osm": {},
     }
     gaps_km: dict[str, float] = {}
@@ -161,6 +165,8 @@ def rollup(entries: list[dict[str, Any]], missing: list[str]) -> dict[str, Any]:
         _add(tot["km_by_jurisdiction"], e["km_by_jurisdiction"])
         _add(tot["km_by_paved"], e["km_by_paved"])
         _add(tot["km_by_network"], e["km_by_network"])
+        _add(tot["km_by_lanes_src"], e.get("km_by_lanes_src", {}))
+        _add(tot["km_by_friction"], e.get("km_by_friction", {}))
         for k, v in e["share_not_from_osm"].items():
             gaps_km[k] = gaps_km.get(k, 0.0) + v * e["km"]
     tot["share_not_from_osm"] = {k: round(v / max(tot["km"], 1e-9), 3) for k, v in gaps_km.items()}
@@ -186,15 +192,23 @@ def collect(places: list[Place]) -> tuple[list[dict[str, Any]], list[str]]:
     return entries, missing
 
 
+def _share(rec: dict[str, float], keys: tuple[str, ...]) -> float:
+    tot = sum(rec.values())
+    return 100.0 * sum(rec.get(k, 0.0) for k in keys) / tot if tot else 0.0
+
+
 def print_table(index: dict[str, Any]) -> None:
-    hdr = f"{'LGU':<20} {'segs':>6} {'km':>7} {'sim km':>7} {'major':>6} {'brdg':>5} {'junc':>6} {'sig':>4} {'match':>6} {'lanes?':>6} {'surf?':>6}  QA"
+    hdr = (f"{'LGU':<20} {'segs':>6} {'km':>7} {'sim km':>7} {'major':>6} {'brdg':>5} {'junc':>6} {'sig':>4} {'match':>6} "
+           f"{'lanes?':>6} {'surf?':>6} {'ln osm':>6} {'fr H+':>6}  QA")
     print("\n" + hdr + "\n" + "-" * len(hdr))
     for e in index["places"]:
         rate = f"{100 * e['edge_match_rate']:.1f}" if e["edge_match_rate"] is not None else "–"
         g = e["share_not_from_osm"]
         print(
             f"{e['slug']:<20} {e['segments']:>6} {e['km']:>7.0f} {e['km_sim']:>7.0f} {e['km_major']:>6.0f} {e['bridges']:>5} "
-            f"{e['junctions']:>6} {e['signals']:>4} {rate:>6} {100 * g.get('lanes', 0):>5.0f}% {100 * g.get('surface', 0):>5.0f}%  "
+            f"{e['junctions']:>6} {e['signals']:>4} {rate:>6} {100 * g.get('lanes', 0):>5.0f}% {100 * g.get('surface', 0):>5.0f}% "
+            f"{_share(e.get('km_by_lanes_src', {}), ('osm', 'derived', 'override')):>5.0f}% "
+            f"{_share(e.get('km_by_friction', {}), ('H', 'VH')):>5.0f}%  "
             f"{'; '.join(e['qa']) or 'ok'}"
         )
     t = index["totals"]

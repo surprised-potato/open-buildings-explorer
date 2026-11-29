@@ -27,7 +27,7 @@ import {
   zonalCaveat,
 } from './lguReports';
 import type { TripGenSnapshot } from './tripGeneration';
-import { decodeSegment, roadClassLabel, type RoadIndexPlace, type RoadInventoryFile, type RoadInventoryIndex } from '../utils/roadInventory';
+import { decodeSegment, roadClassLabel, type RoadIndexPlace, type RoadInventoryFile, type RoadInventoryIndex, type RoadInventorySummary } from '../utils/roadInventory';
 import type { WatershedCandidates } from '../watershed/types';
 import type { ReportContext, ReportOutput, ReportSection, ReportTable, ReportTile, UnelectrifiedCluster } from './types';
 import { CLASS_LABELS, PURPOSE_LABELS, d, rankAmong, type ReportUnit, type ScopeData, type ScopeLevel } from './units';
@@ -1068,6 +1068,17 @@ function provinceRoads(data: ScopeData, head: ReturnType<typeof header>, idx: Ro
         table: { columns: ['Jurisdiction', 'km', 'Share'], rows: kmRows(t.km_by_jurisdiction, t.km, (k) => JURIS_LABEL[k] ?? k) },
         note: 'Jurisdiction is mostly inferred from road class and route number; only DPWH-designated roads in OSM are certain.',
       },
+      ...(t.km_by_lanes_src && Object.keys(t.km_by_lanes_src).length
+        ? lanesSections({
+            km_by_lanes_src: t.km_by_lanes_src,
+            km_by_friction: t.km_by_friction ?? {},
+            km_by_area: {},
+            km_with_turn_lanes: 0,
+            km_with_center_turn: 0,
+            median_capacity_by_class: {},
+            method: '',
+          })
+        : []),
       {
         heading: 'Data gaps',
         table: {
@@ -1084,6 +1095,32 @@ function provinceRoads(data: ScopeData, head: ReturnType<typeof header>, idx: Ro
       ...(idx.missing.length ? [`No inventory yet for: ${idx.missing.join(', ')}.`] : []),
     ],
   };
+}
+
+const LANE_SRC_LABEL: Record<string, string> = { osm: 'Tagged in OSM', derived: 'From road width', default: 'Assumed by class and area', override: 'Corrected by hand' };
+const FRICTION_LABEL: Record<string, string> = { VL: 'Very low', L: 'Low', M: 'Medium', H: 'High', VH: 'Very high' };
+
+/** Where lane counts come from, side friction and capacity (simulated roads), for the Roads report. */
+function lanesSections(q: RoadInventorySummary['lanes_qa']): ReportSection[] {
+  if (!q) return [];
+  const km = Object.values(q.km_by_lanes_src).reduce((a, b) => a + b, 0);
+  const caps = Object.entries(q.median_capacity_by_class).sort((a, b) => classRank(a[0]) - classRank(b[0]));
+  return [
+    {
+      heading: 'Lanes and capacity',
+      charts: [
+        { kind: 'donut', title: 'Where lane counts come from', centerLabel: 'km', items: Object.entries(q.km_by_lanes_src).map(([k, v]) => ({ label: LANE_SRC_LABEL[k] ?? k, value: v })) },
+        { kind: 'bar', title: 'Side friction (km)', items: ['VL', 'L', 'M', 'H', 'VH'].map((k) => ({ label: FRICTION_LABEL[k], value: q.km_by_friction[k] ?? 0 })) },
+      ],
+      table: caps.length
+        ? { columns: ['Class', 'Median capacity (pcu/h per direction)'], rows: caps.map(([k, v]) => [roadClassLabel(k), n0(v)]) }
+        : undefined,
+      note:
+        `${p0((100 * (km - (q.km_by_lanes_src.default ?? 0))) / Math.max(km, 1e-9))} of the simulated length has lanes from OSM tags, width or a correction; the rest assumes lanes by road class and area type. ` +
+        'Capacity follows the Indonesian Highway Capacity Manual (MKJI 1997 / PKJI 2014): base capacity by road type × lane width × side friction (stopping jeepneys and tricycles, roadside shops, pedestrians) × city size. ' +
+        'Fix lanes on main corridors in overrides/<place>/lanes.json.',
+    } as ReportSection,
+  ];
 }
 
 const roads: Topic = {
@@ -1247,6 +1284,7 @@ const roads: Topic = {
           },
           note: 'Click a row to open that barangay. Segments are placed by their midpoint.',
         },
+        ...lanesSections(sum_.lanes_qa),
         {
           heading: 'Data gaps',
           table: {

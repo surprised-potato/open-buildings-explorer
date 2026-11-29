@@ -139,12 +139,6 @@ export function MobilityTabPanel({
     barangays,
     mobilityAgentCount,
     setMobilityAgentCount,
-    mobilityBetaScale,
-    mobilityGravityLambda,
-    setMobilityGravityLambda,
-    mobilityAttrBlend,
-    setMobilityAttrBlend,
-    setMobilityBetaScale,
     mobilityEnabledModes,
     toggleMobilityMode,
     mobilityBarangayFilter,
@@ -615,63 +609,11 @@ export function MobilityTabPanel({
           onChange={setMobilityAgentCount}
         />
 
-        <div
-          className="control-row"
-          style={{
-            marginTop: 4,
-            paddingTop: 8,
-            borderTop: '1px dashed var(--border-subtle)',
-          }}
-        >
-          <span style={{ fontWeight: 600 }}>Gravity Decay (β)</span>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>
-            {mobilityBetaScale.toFixed(1)}×
-          </span>
-        </div>
-        <MobilityRangeSlider
-          value={mobilityBetaScale}
-          min={0.5}
-          max={2.0}
-          step={0.1}
-          ariaLabel="Gravity decay beta scale"
-          onChange={setMobilityBetaScale}
-        />
-        <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-          Higher β = shorter trips
-        </span>
-
-        <div className="control-row" style={{ marginTop: 8 }}>
-          <span style={{ fontWeight: 600 }}>Trip Reach (λ)</span>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>
-            {mobilityGravityLambda.toFixed(1)} km
-          </span>
-        </div>
-        <MobilityRangeSlider
-          value={mobilityGravityLambda}
-          min={1}
-          max={12}
-          step={0.5}
-          ariaLabel="Gravity exponential reach lambda in kilometres"
-          onChange={setMobilityGravityLambda}
-        />
-
-        <div className="control-row" style={{ marginTop: 8 }}>
-          <span style={{ fontWeight: 600 }}>Attraction Source</span>
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>
-            {Math.round(mobilityAttrBlend * 100)}% buildings
-          </span>
-        </div>
-        <MobilityRangeSlider
-          value={mobilityAttrBlend}
-          min={0}
-          max={1}
-          step={0.1}
-          ariaLabel="Share of attractions derived from building footprints"
-          onChange={setMobilityAttrBlend}
-        />
-        <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-          0% = survey/zone totals, 100% = footprint-derived jobs, schools and shops
-        </span>
+        <p style={{ fontSize: 10.5, color: 'var(--text-muted)', margin: '6px 0 0' }}>
+          Trips come from the province travel model (four-step: trip generation by age, gravity distribution,
+          nested-logit mode choice, hourly profiles), including commuters entering and leaving at the town&apos;s
+          boundary roads. The agent count sets the sample size at the morning peak; other hours follow the model.
+        </p>
 
         <div className="metrics-grid" style={{ marginTop: 8 }}>
           <div className="metric-box">
@@ -680,7 +622,7 @@ export function MobilityTabPanel({
               {mobilityStats.avgTripKm > 0 ? `${mobilityStats.avgTripKm.toFixed(1)} km` : '—'}
             </div>
             <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-              Target 3–5 km (assumption, not in the Cebu survey)
+              From the travel model's matrices
             </div>
           </div>
           <div className="metric-box">

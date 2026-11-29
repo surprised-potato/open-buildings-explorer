@@ -1,3 +1,4 @@
+import { demandFromDisk } from './helpers/demand';
 import fs from 'node:fs';
 import { describe, it } from 'vitest';
 import { parseMobilityBuildings, parseMobilityDataset } from '../utils/mobilityLoader';
@@ -12,6 +13,7 @@ describe.skipIf(!RUN)('mobility benchmark', () => {
     const dir = 'public/data/bacolod/';
     const meta = JSON.parse(fs.readFileSync(`${dir}mobility_zones.json`, 'utf-8'));
     const ds = parseMobilityDataset(ab(fs.readFileSync(`${dir}mobility_network.bin`)), meta);
+    ds.demand = demandFromDisk(dir) ?? undefined;
     const side = JSON.parse(fs.readFileSync(`${dir}mobility_buildings.json`, 'utf-8'));
     ds.buildings = parseMobilityBuildings(
       ab(fs.readFileSync(`${dir}mobility_buildings.bin`)),

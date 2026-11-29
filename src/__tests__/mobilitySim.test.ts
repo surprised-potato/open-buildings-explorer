@@ -1,3 +1,4 @@
+import { uniformDemandMatrix } from '../demand/odSampler';
 import { describe, expect, it } from 'vitest';
 import { mobilityLayer } from '../layers/builtins/mobilityLayer';
 import {
@@ -7,9 +8,6 @@ import {
   parseMobilityDataset,
 } from '../utils/mobilityLoader';
 import {
-  buildGravityCdf,
-  buildGravityModel,
-  zoneProduction,
   getDiurnalState,
   MAX_AGENTS,
   MobilitySimulation,
@@ -363,7 +361,7 @@ function defaultParams(
   };
 }
 
-describe('mobilityLoader, gravity model, diurnal curve & MobilitySimulation', () => {
+describe('mobilityLoader, diurnal curve & MobilitySimulation', () => {
   it('parses aligned binary buffer and precomputes curved polyline fractions', () => {
     const { buffer, meta } = createSyntheticMobilityFixture();
     const ds: MobilityDataset = parseMobilityDataset(buffer, meta);
@@ -395,21 +393,6 @@ describe('mobilityLoader, gravity model, diurnal curve & MobilitySimulation', ()
 
     const truncated = buffer.slice(0, 40);
     expect(() => parseMobilityDataset(truncated, meta)).toThrow(/Truncated/i);
-  });
-
-  it('produces normalized non-negative doubly-constrained gravity CDFs', () => {
-    const { buffer, meta } = createSyntheticMobilityFixture();
-    const ds = parseMobilityDataset(buffer, meta);
-    const cdf = buildGravityCdf(ds.meta.zones, 'jobs', 1.3);
-
-    expect(cdf.length).toBe(4);
-    expect(cdf[0]).toBe(0); // zero diagonal (0 -> 0)
-    expect(cdf[1]).toBeGreaterThan(0);
-    expect(cdf[2]).toBeGreaterThan(cdf[1]);
-    expect(cdf[3]).toBe(1); // zero diagonal (1 -> 1) keeps cumulative at 1
-    for (let i = 1; i < cdf.length; i += 1) {
-      expect(cdf[i]).toBeGreaterThanOrEqual(cdf[i - 1]);
-    }
   });
 
   it('models 24-hour Bacolod diurnal curve phases and PA/AP reversal', () => {
@@ -445,6 +428,7 @@ describe('mobilityLoader, gravity model, diurnal curve & MobilitySimulation', ()
   it('trims spur-to-trunk detour loops cleanly', () => {
     const { buffer, meta } = createSyntheticMobilityFixture();
     const ds = parseMobilityDataset(buffer, meta);
+    ds.demand = uniformDemandMatrix(ds.nZones);
     const sim = new MobilitySimulation(ds, 42);
 
     // Spur [0] (0->1) + trunk [1 (1->0), 2 (0->2), 3 (2->3)]
@@ -456,6 +440,7 @@ describe('mobilityLoader, gravity model, diurnal curve & MobilitySimulation', ()
   it('tracks trip identity and reports represented travellers for followed agents', () => {
     const { buffer, meta } = createSyntheticMobilityFixture();
     const ds = parseMobilityDataset(buffer, meta);
+    ds.demand = uniformDemandMatrix(ds.nZones);
     const sim = new MobilitySimulation(ds, 777);
     sim.step(0.5, 10, 7.75, defaultParams());
 
@@ -480,6 +465,7 @@ describe('mobilityLoader, gravity model, diurnal curve & MobilitySimulation', ()
   it('assigns specific origin and destination buildings from the building table', () => {
     const { buffer, meta } = createSyntheticMobilityFixture();
     const ds = parseMobilityDataset(buffer, meta);
+    ds.demand = uniformDemandMatrix(ds.nZones);
 
     // 4 buildings: zone 0 -> two at hub node 1, zone 1 -> two at hub node 3
     const n = 4;
@@ -535,77 +521,10 @@ describe('mobilityLoader, gravity model, diurnal curve & MobilitySimulation', ()
     expect(checked).toBeGreaterThan(20);
   });
 
-  it('builds a doubly-constrained gravity model with skims and returns null without them', () => {
-    const { buffer, meta } = createSyntheticMobilityFixture();
-    parseMobilityDataset(buffer, meta);
-    expect(buildGravityModel(meta, 1, 3, 0.5)).toBeNull();
-
-    const zones = [0, 1, 2].map((i) => ({
-      ...meta.zones[0],
-      idx: i,
-      centroid: [122.94 + 0.01 * i, 10.67] as [number, number],
-      pop: 1000,
-      jobs: 100 * (i + 1),
-      students: 50,
-      commerce: 1,
-      nn_km: 1.1,
-      bldg_attr: { home: 10, work: 10 * (i + 1), school: 5, other: 5 },
-    }));
-    const skimMeta = {
-      ...meta,
-      zones,
-      skims: {
-        od_km: [
-          [0, 1.1, 2.2],
-          [1.1, 0, 1.1],
-          [2.2, 1.1, 0],
-        ],
-        od_min: [
-          [0, 3, 6],
-          [3, 0, 3],
-          [6, 3, 0],
-        ],
-        od_walk_km: [
-          [0, 1.1, 2.2],
-          [1.1, 0, 1.1],
-          [2.2, 1.1, 0],
-        ],
-      },
-    };
-    const gm = buildGravityModel(skimMeta, 1, 3, 0.5);
-    expect(gm).not.toBeNull();
-    if (!gm) return;
-    expect(gm.circuity).toBeGreaterThan(0.5);
-    for (const pid of ['hbw', 'hbe', 'hbo'] as const) {
-      expect(gm.prodCdf[pid][gm.prodCdf[pid].length - 1]).toBeCloseTo(1, 9);
-    }
-    for (const pid of ['hbw', 'hbe', 'hbo'] as const) {
-      expect(gm.zoneWeight[pid].every((w) => w > 0 && Number.isFinite(w))).toBe(true);
-    }
-    // Attraction-heavy zone 2 gets more weight for work than zone 0 at the same reach
-    expect(gm.zoneWeight.hbw[2]).toBeGreaterThan(gm.zoneWeight.hbw[0] * 0.5);
-    // Shorter reach changes the balanced weights (model is sensitive to lambda)
-    const gm2 = buildGravityModel(skimMeta, 1, 1, 0.5);
-    expect(gm2?.zoneWeight.hbw[0]).not.toBeCloseTo(gm.zoneWeight.hbw[0], 6);
-  });
-
-  it('production follows the per-purpose prod field and falls back to population', () => {
-    const base = { pop: 1000 } as never;
-    const zones = [
-      { ...(base as object), prod: { hbw: 10, hbe: 90, hbo: 50 } },
-      { ...(base as object), prod: { hbw: 90, hbe: 10, hbo: 50 } },
-      { ...(base as object) }, // no prod: population x city rate
-    ] as never[];
-    const hbe = zoneProduction(zones as never, 'hbe');
-    expect(hbe[0]).toBeGreaterThan(hbe[1]);
-    expect(hbe[2]).toBeCloseTo(1000 * (100 / 2000), 6);
-    const plain = zoneProduction([{ pop: 5 }, { pop: 7 }] as never, 'hbw');
-    expect(Array.from(plain)).toEqual([5, 7]);
-  });
-
   it('places particles on the sampled terrain surface, with fallbacks', () => {
     const { buffer, meta } = createSyntheticMobilityFixture();
     const ds = parseMobilityDataset(buffer, meta);
+    ds.demand = uniformDemandMatrix(ds.nZones);
     const sim = new MobilitySimulation(ds, 777);
     const params = defaultParams();
     sim.step(0.5, 10, 7.5, params);
@@ -631,6 +550,7 @@ describe('mobilityLoader, gravity model, diurnal curve & MobilitySimulation', ()
   it('steps simulation into TypedArrays, honors mode/barangay filters, and returns getAgentInfo', () => {
     const { buffer, meta } = createSyntheticMobilityFixture();
     const ds = parseMobilityDataset(buffer, meta);
+    ds.demand = uniformDemandMatrix(ds.nZones);
     const sim = new MobilitySimulation(ds, 12345);
 
     const stats1 = sim.step(0.5, 10, 7.5, defaultParams());
@@ -745,6 +665,7 @@ describe('mobilityLoader, gravity model, diurnal curve & MobilitySimulation', ()
       120, 120, 120, 120, 120,
     ]);
     const ds = parseMobilityDataset(buffer, meta);
+    ds.demand = uniformDemandMatrix(ds.nZones);
     const sim = new MobilitySimulation(ds, 999);
 
     const congStats = sim.step(

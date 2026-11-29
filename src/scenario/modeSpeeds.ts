@@ -63,6 +63,45 @@ export const DEFAULT_SPEED: Record<string, number> = {
 
 export const laneCapacity = (roadClass: string) => LANE_CAPACITY[roadClass] ?? DEFAULT_LANE_CAPACITY;
 
+/** Side-friction classes (MKJI 1997 / PKJI 2014), same order as scripts/lanes.py FRICTION. */
+export const FRICTION = ['VL', 'L', 'M', 'H', 'VH'] as const;
+const interp = (t: Array<[number, number]>, x: number) => {
+  if (x <= t[0][0]) return Math.max(0.35, t[0][1] + ((x - t[0][0]) * (t[1][1] - t[0][1])) / (t[1][0] - t[0][0]));
+  for (let i = 1; i < t.length; i += 1) if (x <= t[i][0]) return t[i - 1][1] + ((x - t[i - 1][0]) * (t[i][1] - t[i - 1][1])) / (t[i][0] - t[i - 1][0]);
+  return t[t.length - 1][1];
+};
+const FCW_URBAN_LANE: Array<[number, number]> = [[3.0, 0.92], [3.25, 0.96], [3.5, 1.0], [3.75, 1.04], [4.0, 1.08]];
+const FCW_URBAN_2UD: Array<[number, number]> = [[5, 0.56], [6, 0.87], [7, 1.0], [8, 1.14], [9, 1.25], [10, 1.29], [11, 1.34]];
+const FCSF_URBAN: Record<'2UD' | '4UD' | 'D', number[]> = {
+  '2UD': [0.95, 0.91, 0.86, 0.78, 0.68],
+  '4UD': [0.95, 0.93, 0.89, 0.82, 0.73],
+  D: [0.96, 0.94, 0.92, 0.86, 0.8],
+};
+export const LANE_WIDTH_M: Record<string, number> = { motorway: 3.5, trunk: 3.35, primary: 3.35, secondary: 3.25, tertiary: 3.0 };
+export const citySizeFactor = (pop: number) => (pop < 1e5 ? 0.86 : pop < 5e5 ? 0.9 : pop < 1e6 ? 0.94 : pop < 3e6 ? 1.0 : 1.04);
+
+/**
+ * Capacity of one direction (pcu/h) of an urban road, as scripts/lanes.py capacity(): MKJI 1997 / PKJI 2014
+ * C0 x width factor x side friction x city size. 2/2 undivided roads share 2,900 pcu/h between directions.
+ */
+export function pkjiCapacity(opts: {
+  roadClass: string;
+  lanesPerDir: number;
+  twoWay: boolean;
+  laneWidthM?: number;
+  divided?: boolean;
+  friction?: (typeof FRICTION)[number];
+  cityPop?: number;
+}): number {
+  const n = Math.max(1, Math.round(opts.lanesPerDir));
+  const w = opts.laneWidthM ?? LANE_WIDTH_M[opts.roadClass.replace(/_link$/, '')] ?? 2.8;
+  const k = Math.max(0, FRICTION.indexOf(opts.friction ?? 'L'));
+  const fcs = citySizeFactor(opts.cityPop ?? 6e5);
+  const type = !opts.twoWay || opts.divided ? 'D' : n === 1 ? '2UD' : '4UD';
+  if (type === '2UD') return (2900 * interp(FCW_URBAN_2UD, 2 * w) * FCSF_URBAN['2UD'][k] * fcs) / 2;
+  return (type === 'D' ? 1650 : 1500) * n * interp(FCW_URBAN_LANE, w) * FCSF_URBAN[type][k] * fcs;
+}
+
 /**
  * Free-flow seconds per mode for an edge of `lenKm` on a road whose car-equivalent speed is `roadKmh`
  * (the OSM maxspeed or class default). `signalAtEnd` adds the fixed signal delay to motorised modes.

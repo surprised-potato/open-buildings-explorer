@@ -1,3 +1,4 @@
+import { demandFromDisk } from './helpers/demand';
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { aggregateTripGeneration, buildGersIndex, gersKey, landUseOfClass } from '../reports/tripGeneration';
@@ -10,6 +11,7 @@ describe('trip generation tally (real city)', () => {
   const dir = 'public/data/bacolod/';
   const meta = JSON.parse(fs.readFileSync(`${dir}mobility_zones.json`, 'utf-8'));
   const ds = parseMobilityDataset(ab(fs.readFileSync(`${dir}mobility_network.bin`)), meta);
+  ds.demand = demandFromDisk(dir) ?? undefined;
   ds.buildings = parseMobilityBuildings(
     ab(fs.readFileSync(`${dir}mobility_buildings.bin`)),
     JSON.parse(fs.readFileSync(`${dir}mobility_buildings.json`, 'utf-8')),
@@ -30,7 +32,9 @@ describe('trip generation tally (real city)', () => {
     const sumOut = tally.out.reduce((a, b) => a + b, 0);
     const sumIn = tally.in.reduce((a, b) => a + b, 0);
     expect(sumOut).toBeGreaterThan(100);
-    expect(sumIn).toBe(sumOut); // every spawn has both a building origin and destination
+    // A trip entering or leaving the LGU through a gateway has a building at one end only.
+    expect(sumIn).toBeGreaterThan(100);
+    expect(Math.abs(sumIn - sumOut) / sumOut).toBeLessThan(0.3);
     expect(tally.simSec).toBeGreaterThan(0);
 
     const snap = aggregateTripGeneration(ds.buildings!, ds.meta.zones.map((z) => z.name), tally);

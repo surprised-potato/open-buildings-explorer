@@ -42,6 +42,7 @@ from engine import assign as fast_assign  # noqa: E402
 from server import economy, store  # noqa: E402
 from server.project import Project  # noqa: E402
 
+import lanes as lane_model  # noqa: E402
 import service_roads  # noqa: E402
 
 PLACE = current_place()
@@ -140,6 +141,29 @@ def sim_service_ways(place: Place, osm_dir: Path, clip: tuple[float, float, floa
     return service_roads.select(minor, service_roads.urban_areas(place.out_dir))
 
 
+def apply_lane_capacity(P: Project, place: Place, ways: list[dict]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """PKJI lane capacity (scripts/lanes.py) on every edge matched to an OSM way; other edges keep theirs."""
+    import numpy as np
+
+    net = P.net
+    attrs = lane_model.edge_attributes(net.node_ids, net.src, net.dst, ways, place.out_dir, place.slug,
+                                       float(place.population_2020 or 0))
+    m = attrs["matched"] & np.isfinite(attrs["capacity"])
+    before = float(np.nanmean(net.capacity[m])) if m.any() else float("nan")
+    net.capacity[m] = attrs["capacity"][m]
+    return attrs, {"edges": int(len(m)), "matched": int(m.sum()), "mean_capacity_before": round(before, 1),
+                   "mean_capacity_after": round(float(np.mean(net.capacity[m])) if m.any() else float("nan"), 1),
+                   "friction_classes": {lane_model.FRICTION[k]: int((attrs["friction"][m] == k).sum()) for k in range(5)},
+                   "method": "MKJI 1997 / PKJI 2014 road capacity x width x side friction x city size (scripts/lanes.py)"}
+
+
+def save_lane_attrs(attrs: dict[str, Any], out: Path) -> None:
+    import numpy as np
+
+    out.mkdir(parents=True, exist_ok=True)
+    np.savez(out / "edge_lanes.npz", **{k: attrs[k] for k in lane_model.EDGE_FIELDS})
+
+
 def splice_calibrated(place: Place, boundaries: dict, osm_dir: Path, out: Path) -> dict[str, Any]:
     """Bacolod: its calibrated state plus the simulated service roads, written to `out`."""
     t0 = time.time()
@@ -151,9 +175,13 @@ def splice_calibrated(place: Place, boundaries: dict, osm_dir: Path, out: Path) 
     roads = clip_elements(load_elements("roads.json", osm_dir), clip)
     service = sim_service_ways(place, osm_dir, clip)
     rep = service_roads.splice(P, service, roads)
+    attrs, lane_rep = apply_lane_capacity(P, place, roads + service)
+    P.prepare_modes()
     store.save(P, str(out))
+    save_lane_attrs(attrs, out)
     return {"place": place.slug, "mode": "calibrated state + service roads", "reference": str(place.trafficsim_state),
             "service_roads": {**rep, "rule": "untyped or alley, public access, urban barangay"},
+            "lane_capacity": lane_rep,
             "assumptions": ["Mode constants and demand are the calibrated state's; not recalibrated after adding service roads",
                             f"Service roads: {service_roads.SIM_SERVICE_SPEED_KMH} km/h unless tagged, "
                             "800 veh/h per lane"],
@@ -221,6 +249,9 @@ def build(place: Place, boundaries: dict, demographics: dict, osm_dir: Path, ref
 
     # Modes: start from Bacolod's calibrated constants, then re-fit to the same target shares.
     P.install_modes(ref["mode_cfg"], ref.get("b_cost"), ref.get("b_dur"))
+    # After zones and connectors exist, so the arrays line up with the saved state's edges.
+    lane_attrs, report["lane_capacity"] = apply_lane_capacity(P, place, roads)
+    report["_lane_attrs"] = lane_attrs
     report["assumptions"].append("Mode constants start from Bacolod's calibrated values; targets are Bacolod's (Cebu survey) shares")
     if calibrate:
         report["calibration"] = calibrate_modes(P)
@@ -250,6 +281,7 @@ def main() -> int:
     P, report = build(PLACE, boundaries, demographics, args.osm_dir, args.reference_state or reference_state_dir(),
                       calibrate=not args.no_calibrate)
     store.save(P, str(args.out))
+    save_lane_attrs(report.pop("_lane_attrs"), args.out)
     (args.out.parent / "network_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     cal = report.get("calibration", {})
     print(f"{PLACE.slug}: {report['network']['nodes']} nodes, {report['network']['edges']} edges, "

@@ -1,0 +1,19 @@
+{
+  "_comment": "Defaults for roads without lane or width tags in OSM. Every value used from here is flagged src=default in the road inventory. Lanes are per direction; width is per lane in metres. Urban = barangay area type core, residential or industrial (barangay_typology.json); rural = suburban or unknown.",
+  "lanes_per_direction": {
+    "urban": {"motorway": 2, "trunk": 2, "primary": 2, "secondary": 1, "tertiary": 1, "unclassified": 1, "residential": 1,
+              "living_street": 1, "service": 1, "track": 1, "motorway_link": 1, "trunk_link": 1, "primary_link": 1,
+              "secondary_link": 1, "tertiary_link": 1},
+    "rural": {"motorway": 2, "trunk": 1, "primary": 1, "secondary": 1, "tertiary": 1, "unclassified": 1, "residential": 1,
+              "living_street": 1, "service": 1, "track": 1, "motorway_link": 1, "trunk_link": 1, "primary_link": 1,
+              "secondary_link": 1, "tertiary_link": 1}
+  },
+  "lane_width_m": {"motorway": 3.5, "trunk": 3.35, "primary": 3.35, "secondary": 3.25, "tertiary": 3.0, "unclassified": 2.8,
+                   "residential": 2.8, "living_street": 2.5, "service": 2.5, "track": 2.5},
+  "default_lane_width_m": 2.8,
+  "width_tag_lane_m": 3.0,
+  "sources": {
+    "lanes_per_direction": "Assumed from DPWH practice: national roads 4-lane in cities, 2-lane between towns; everything else 2-lane two-way.",
+    "lane_width_m": "Assumed from DPWH design standards by road class (3.35 m national, 3.0 m local), narrower for local streets."
+  }
+}

@@ -1,5 +1,6 @@
 import { TreeSolver, buildOutAdjacency } from './routeTrees';
 import { buildingGersId } from './mobilityLoader';
+import { OdSampler } from '../demand/odSampler';
 import {
   BAKED_OSM_SIGNAL_DELAY_SEC,
   JunctionSignalController,
@@ -30,23 +31,18 @@ import {
   type MobilitySimParams,
   type MobilitySimStats,
   type MobilityZoneMeta,
-  type MobilityZonesMetadata,
   type SelectedAgentInfo,
 } from './mobilityTypes';
 
 export const MAX_AGENTS = 25000;
 const INVALID_EDGE = 0xffff;
-const FURNESS_ITERS = 20;
-const MIN_GRAVITY_DIST_KM = 0.5;
 const ROLE_INDEX: Record<MobilityRole, number> = { home: 0, work: 1, school: 2, other: 3 };
 const ROLES: readonly MobilityRole[] = ['home', 'work', 'school', 'other'] as const;
-const DEFAULT_LAMBDA_KM = 3;
-const DEFAULT_ATTR_BLEND = 0.5;
-const DEFAULT_BALANCE = 0.5;
-const INTRAZONAL_MIN_KM = 0.3;
 const K_ALTERNATIVES = 8;
-const WALK_MAX_STRAIGHT_KM = 5;
-const TRICYCLE_MAX_STRAIGHT_KM = 9;
+/** Trips inside one barangay favour nearby buildings: exp(-d / this) (sitio-scale decay). */
+const INTRAZONAL_DECAY_KM = 0.8;
+/** Travel-model purposes -> the simulation's three purpose labels (hbw, hbe, hbo). */
+const MODEL_PURPOSE_TO_SIM: Record<string, number> = { hbw: 0, hbe_basic: 1, hbe_tertiary: 1, hbe: 1, hbo: 2, nhb: 2 };
 const CONGESTION_EVERY_N_STEPS = 3;
 /** One destination tree is re-solved on live congested times every this many steps. */
 const REROUTE_EVERY_N_STEPS = 6;
@@ -60,29 +56,7 @@ const ROUTE_VARIANTS = 3;
 const ROUTE_NOISE_SIGMA = 0.25;
 /** Car edge times at or above this (s) are banned edges and never traversed. */
 const BANNED_EDGE_SEC = 1e6;
-const DEG_KM_LAT = 110.574;
-const DEG_KM_LON_AT_EQ = 111.32;
 
-/** Gravity impedance f(d) = d^-beta * exp(-d/lambda). */
-function impedance(dKm: number, beta: number, lambdaKm: number): number {
-  const d = Math.max(0.05, dKm);
-  return Math.pow(d, -beta) * Math.exp(-d / lambdaKm);
-}
-
-interface GravityModel {
-  key: string;
-  /** Per purpose: cumulative production distribution over zones (age-based when available). */
-  prodCdf: Record<MobilityPurposeId, Float64Array>;
-  /** Per purpose: balancing factor b_j * attraction A_j per zone. */
-  zoneWeight: Record<MobilityPurposeId, Float64Array>;
-  beta: Record<MobilityPurposeId, number>;
-  lambdaKm: number;
-  /** Median road/straight-line distance ratio from the skims. */
-  circuity: number;
-  /** Zone building centroids per role: [home, work, school, other] x (lon,lat) arrays. */
-  cLon: Float64Array[];
-  cLat: Float64Array[];
-}
 
 const PURPOSE_IDS: readonly MobilityPurposeId[] = ['hbw', 'hbe', 'hbo'] as const;
 const CONGESTION_SMOOTH_TAU_SEC = 4.0;
@@ -208,349 +182,6 @@ export function getDiurnalState(timeHours: number): MobilityDiurnalState {
   }
 
   return { intensity, paShare, phaseLabel };
-}
-
-function haversineKm(
-  lon1: number,
-  lat1: number,
-  lon2: number,
-  lat2: number
-): number {
-  const rad = Math.PI / 180;
-  const p1 = lat1 * rad;
-  const p2 = lat2 * rad;
-  const dphi = p2 - p1;
-  const dl = (lon2 - lon1) * rad;
-  const s1 = Math.sin(dphi * 0.5);
-  const s2 = Math.sin(dl * 0.5);
-  const a = s1 * s1 + Math.cos(p1) * Math.cos(p2) * s2 * s2;
-  return 2 * 6371.0088 * Math.asin(Math.min(1, Math.sqrt(a)));
-}
-
-/**
- * Build a doubly-constrained Furness-balanced gravity CDF over (i * nZones + j)
- * matching `trafficsim_map`'s power deterrence `max(d_km, 0.5)^(-beta)`.
- */
-const ATTR_PURPOSE: Record<string, MobilityPurposeId> = { jobs: 'hbw', students: 'hbe', commerce: 'hbo' };
-
-/**
- * Trips produced by each zone's residents for one purpose. Uses the age-based `prod` field when the
- * zones carry it (zones without it get population x the city rate), otherwise population.
- */
-export function zoneProduction(zones: MobilityZoneMeta[], pid: MobilityPurposeId): Float64Array {
-  const n = zones.length;
-  const out = new Float64Array(n);
-  let sumProd = 0;
-  let sumPopWith = 0;
-  for (const z of zones) {
-    const v = z.prod?.[pid];
-    if (typeof v === 'number') {
-      sumProd += v;
-      sumPopWith += Math.max(0, Number(z.pop) || 0);
-    }
-  }
-  const cityRate = sumPopWith > 0 ? sumProd / sumPopWith : 0;
-  for (let i = 0; i < n; i += 1) {
-    const v = zones[i].prod?.[pid];
-    out[i] =
-      typeof v === 'number'
-        ? Math.max(0, v)
-        : cityRate > 0
-          ? Math.max(0, Number(zones[i].pop) || 0) * cityRate
-          : Math.max(0, Number(zones[i].pop) || 0);
-  }
-  return out;
-}
-
-export function buildGravityCdf(
-  zones: MobilityZoneMeta[],
-  attrField: string,
-  beta: number,
-  balanceIters = FURNESS_ITERS
-): Float64Array {
-  const n = zones.length;
-  const totalCells = n * n;
-  const cdf = new Float64Array(totalCells);
-  if (n === 0) return cdf;
-  if (n === 1) {
-    cdf[0] = 1;
-    return cdf;
-  }
-
-  const P = new Float64Array(n);
-  const A = new Float64Array(n);
-  let sumP = 0;
-  let sumA = 0;
-
-  const purposeForAttr = ATTR_PURPOSE[attrField];
-  const prodByZone = purposeForAttr ? zoneProduction(zones, purposeForAttr) : null;
-
-  for (let i = 0; i < n; i += 1) {
-    const z = zones[i];
-    const pVal = prodByZone ? prodByZone[i] : Math.max(0, Number(z.pop) || 0);
-    let aRaw = 0;
-    if (attrField === 'jobs') aRaw = Number(z.jobs) || 0;
-    else if (attrField === 'students') aRaw = Number(z.students) || 0;
-    else if (attrField === 'commerce') aRaw = Number(z.commerce) || 0;
-    else aRaw = Number(z.pop) || 0;
-
-    P[i] = pVal;
-    A[i] = Math.max(0, aRaw);
-    sumP += P[i];
-    sumA += A[i];
-  }
-
-  if (sumP <= 0) {
-    for (let i = 0; i < n; i += 1) P[i] = 1;
-    sumP = n;
-  }
-  if (sumA <= 0) {
-    for (let i = 0; i < n; i += 1) A[i] = P[i];
-    sumA = sumP;
-  }
-
-  const targetP = new Float64Array(n);
-  const targetA = new Float64Array(n);
-  for (let i = 0; i < n; i += 1) {
-    targetP[i] = P[i] / sumP;
-    targetA[i] = A[i] / sumA;
-  }
-
-  const T = new Float64Array(totalCells);
-  let totalT = 0;
-  for (let i = 0; i < n; i += 1) {
-    const [lon1, lat1] = zones[i].centroid;
-    for (let j = 0; j < n; j += 1) {
-      if (i === j) continue;
-      const [lon2, lat2] = zones[j].centroid;
-      const d = Math.max(
-        MIN_GRAVITY_DIST_KM,
-        haversineKm(lon1, lat1, lon2, lat2)
-      );
-      const f = Math.pow(d, -beta);
-      const val = targetP[i] * targetA[j] * f;
-      T[i * n + j] = val;
-      totalT += val;
-    }
-  }
-
-  if (totalT <= 0) {
-    const uniform = 1 / (n * (n - 1));
-    let acc = 0;
-    for (let i = 0; i < n; i += 1) {
-      for (let j = 0; j < n; j += 1) {
-        if (i !== j) acc += uniform;
-        cdf[i * n + j] = acc;
-      }
-    }
-    cdf[totalCells - 1] = 1;
-    return cdf;
-  }
-
-  const invInit = 1 / totalT;
-  for (let k = 0; k < totalCells; k += 1) {
-    T[k] *= invInit;
-  }
-
-  const rowSums = new Float64Array(n);
-  const colSums = new Float64Array(n);
-
-  for (let iter = 0; iter < balanceIters; iter += 1) {
-    rowSums.fill(0);
-    for (let i = 0; i < n; i += 1) {
-      let s = 0;
-      const rowOff = i * n;
-      for (let j = 0; j < n; j += 1) {
-        s += T[rowOff + j];
-      }
-      rowSums[i] = s;
-    }
-    for (let i = 0; i < n; i += 1) {
-      const rs = rowSums[i];
-      if (rs > 0) {
-        const scale = targetP[i] / rs;
-        const rowOff = i * n;
-        for (let j = 0; j < n; j += 1) {
-          T[rowOff + j] *= scale;
-        }
-      }
-    }
-
-    colSums.fill(0);
-    for (let i = 0; i < n; i += 1) {
-      const rowOff = i * n;
-      for (let j = 0; j < n; j += 1) {
-        colSums[j] += T[rowOff + j];
-      }
-    }
-    for (let j = 0; j < n; j += 1) {
-      const cs = colSums[j];
-      if (cs > 0) {
-        const scale = targetA[j] / cs;
-        for (let i = 0; i < n; i += 1) {
-          T[i * n + j] *= scale;
-        }
-      }
-    }
-  }
-
-  let finalSum = 0;
-  for (let k = 0; k < totalCells; k += 1) finalSum += T[k];
-  const invFinal = finalSum > 0 ? 1 / finalSum : 0;
-
-  let running = 0;
-  for (let k = 0; k < totalCells; k += 1) {
-    running += T[k] * invFinal;
-    cdf[k] = running;
-  }
-  cdf[totalCells - 1] = 1;
-  return cdf;
-}
-
-/**
- * Doubly-constrained zone gravity with road-distance skims and an intrazonal diagonal.
- * Returns column balancing factors so building-level choice can reuse the zone calibration.
- */
-export function buildGravityModel(
-  meta: MobilityZonesMetadata,
-  betaScale: number,
-  lambdaKm: number,
-  attrBlend: number,
-  balanceExp = DEFAULT_BALANCE,
-  balanceIters = FURNESS_ITERS
-): GravityModel | null {
-  const zones = meta.zones;
-  const skims = meta.skims;
-  const n = zones.length;
-  if (!skims || n < 2) return null;
-
-  const scale = Math.max(0.1, Math.min(5.0, betaScale));
-  const lam = Math.max(0.5, lambdaKm);
-  const blend = Math.max(0, Math.min(1, attrBlend));
-
-  // Circuity: median of road distance / straight-line distance between zone centroids
-  const ratios: number[] = [];
-  for (let i = 0; i < n; i += 1) {
-    for (let j = i + 1; j < n; j += 1) {
-      const road = skims.od_km[i][j];
-      const line = haversineKm(
-        zones[i].centroid[0], zones[i].centroid[1], zones[j].centroid[0], zones[j].centroid[1]
-      );
-      if (road > 0 && line > 0.2) ratios.push(road / line);
-    }
-  }
-  ratios.sort((a, b) => a - b);
-  const circuity = ratios.length > 0 ? ratios[Math.floor(ratios.length / 2)] : 1.3;
-
-  const roles: MobilityRole[] = ['home', 'work', 'school', 'other'];
-  const cLon = roles.map(() => new Float64Array(n));
-  const cLat = roles.map(() => new Float64Array(n));
-  for (let r = 0; r < 4; r += 1) {
-    for (let j = 0; j < n; j += 1) {
-      const c = zones[j].bldg_centroid?.[roles[r]] ?? zones[j].centroid;
-      cLon[r][j] = c[0];
-      cLat[r][j] = c[1];
-    }
-  }
-
-  const purposeIds: MobilityPurposeId[] = ['hbw', 'hbe', 'hbo'];
-  const fallbackMeta: Record<MobilityPurposeId, { attr: string; beta: number }> = {
-    hbw: { attr: 'jobs', beta: 1.3 },
-    hbe: { attr: 'students', beta: 1.8 },
-    hbo: { attr: 'commerce', beta: 1.5 },
-  };
-  const zoneWeight = {} as Record<MobilityPurposeId, Float64Array>;
-  const betas = {} as Record<MobilityPurposeId, number>;
-  const prodCdf = {} as Record<MobilityPurposeId, Float64Array>;
-
-  for (const pid of purposeIds) {
-    // Who produces this purpose: residents by age (school trips start where students live, ...).
-    const P = zoneProduction(zones, pid);
-    let sumP = 0;
-    for (let i = 0; i < n; i += 1) sumP += P[i];
-    if (sumP <= 0) {
-      P.fill(1);
-      sumP = n;
-    }
-    const cdfP = new Float64Array(n);
-    let run = 0;
-    for (let i = 0; i < n; i += 1) {
-      run += P[i] / sumP;
-      cdfP[i] = run;
-    }
-    cdfP[n - 1] = 1;
-    prodCdf[pid] = cdfP;
-
-    const pm = meta.purposes[pid] ?? { ...fallbackMeta[pid], share: 0, name: pid };
-    const beta = (Number(pm.beta) || fallbackMeta[pid].beta) * scale;
-    betas[pid] = beta;
-    const field = pm.attr;
-    const role: MobilityRole = pid === 'hbw' ? 'work' : pid === 'hbe' ? 'school' : 'other';
-
-    const zoneA = new Float64Array(n);
-    const bldgA = new Float64Array(n);
-    let sumZ = 0;
-    let sumB = 0;
-    for (let j = 0; j < n; j += 1) {
-      const z = zones[j];
-      const raw =
-        field === 'jobs' ? z.jobs : field === 'students' ? z.students : field === 'commerce' ? z.commerce : z.pop;
-      zoneA[j] = Math.max(0, Number(raw) || 0);
-      bldgA[j] = Math.max(0, Number(z.bldg_attr?.[role]) || 0);
-      sumZ += zoneA[j];
-      sumB += bldgA[j];
-    }
-    const A = new Float64Array(n);
-    for (let j = 0; j < n; j += 1) {
-      const zn = sumZ > 0 ? zoneA[j] / sumZ : 1 / n;
-      const bn = sumB > 0 ? bldgA[j] / sumB : zn;
-      A[j] = (1 - blend) * zn + blend * bn;
-    }
-
-    // Furness on T_ij = P_i A_j f_ij with intrazonal diagonal; track column factors b_j
-    const T = new Float64Array(n * n);
-    for (let i = 0; i < n; i += 1) {
-      const dii = Math.max(INTRAZONAL_MIN_KM, 0.5 * (zones[i].nn_km ?? 1));
-      for (let j = 0; j < n; j += 1) {
-        const road = i === j ? dii : skims.od_km[i][j] > 0 ? skims.od_km[i][j] : 30;
-        T[i * n + j] = (P[i] / sumP) * A[j] * impedance(road, beta, lam);
-      }
-    }
-    const colB = new Float64Array(n).fill(1);
-    for (let iter = 0; iter < balanceIters; iter += 1) {
-      for (let i = 0; i < n; i += 1) {
-        let rs = 0;
-        for (let j = 0; j < n; j += 1) rs += T[i * n + j];
-        if (rs > 0) {
-          const f = P[i] / sumP / rs;
-          for (let j = 0; j < n; j += 1) T[i * n + j] *= f;
-        }
-      }
-      for (let j = 0; j < n; j += 1) {
-        let cs = 0;
-        for (let i = 0; i < n; i += 1) cs += T[i * n + j];
-        if (cs > 0) {
-          const f = A[j] / cs;
-          colB[j] *= f;
-          for (let i = 0; i < n; i += 1) T[i * n + j] *= f;
-        }
-      }
-    }
-    const w = new Float64Array(n);
-    for (let j = 0; j < n; j += 1) w[j] = Math.pow(colB[j], balanceExp) * A[j];
-    zoneWeight[pid] = w;
-  }
-
-  return {
-    key: `${scale.toFixed(3)}|${lam.toFixed(2)}|${blend.toFixed(2)}|${balanceExp.toFixed(2)}`,
-    prodCdf,
-    zoneWeight,
-    beta: betas,
-    lambdaKm: lam,
-    circuity,
-    cLon,
-    cLat,
-  };
 }
 
 function binarySearchCdf(cdf: Float64Array, u: number): number {
@@ -718,25 +349,9 @@ export class MobilitySimulation {
   private readonly stackEdges: Int32Array;
   private readonly trunkScratch: Uint16Array;
 
-  // Cached gravity CDFs per betaScale key
-  private cachedBetaKey = '';
-  private gravityCdfs: Record<MobilityPurposeId, Float64Array> | null = null;
-  private lastBetaScale: number | null = null;
-  private gravityModel: GravityModel | null = null;
-  private gravityLambdaKm = DEFAULT_LAMBDA_KM;
-  private attrBlend = DEFAULT_ATTR_BLEND;
-  private gravityBalance = DEFAULT_BALANCE;
-  private lastGravityKey = '';
-  private readonly zoneProbScratch: Float64Array;
-  private readonly tripScratch = { prodZone: 0, attrZone: 0, homeB: -1, attrB: -1 };
-  private readonly altBldgScratch = new Int32Array(K_ALTERNATIVES);
-  private readonly utilScratch = new Float64Array(5);
-  private readonly modeDurScratch = new Float64Array(5);
-  private readonly modeFreeDurScratch = new Float64Array(5);
-  private readonly feasibleScratch = new Uint8Array(5);
-  private readonly unitWScratch = new Float64Array(5);
-  private readonly profileDistScratch = new Float64Array(3);
-  private readonly profileRoutesScratch: Array<Uint16Array | null> = [null, null, null];
+  // Trips come from the province travel model (src/demand/odSampler.ts)
+  private odSampler: OdSampler | null = null;
+  private gatewayZone = new Int32Array(0);
   private spawnCounter = 0;
   private congAccumDtSec = 0;
   private congStepCounter = 0;
@@ -748,7 +363,6 @@ export class MobilitySimulation {
   private nextRerouteZone = 0;
   private reroutedTrees = 0;
   private lastCongestion = { congestedEdgeCount: 0, peakVcRatio: 0 };
-  private readonly altWScratch = new Float64Array(K_ALTERNATIVES);
 
   // Precomputed mode profile lookup & zone name lookup
   private readonly modeProfileIdx = new Uint8Array(5);
@@ -823,7 +437,6 @@ export class MobilitySimulation {
     this.stackEdges = new Int32Array(scratchCap);
     this.trunkScratch = new Uint16Array(scratchCap);
     this.spurScratch = new Uint16Array(scratchCap);
-    this.zoneProbScratch = new Float64Array(dataset.nZones);
 
     this.edgeCritPcu = new Float32Array(nEdges);
     this.edgePcuInstant = new Float32Array(nEdges);
@@ -952,28 +565,6 @@ export class MobilitySimulation {
     return this.lastStats;
   }
 
-  getGravityCdfs(
-    betaScale: number
-  ): Record<MobilityPurposeId, Float64Array> {
-    const clampedScale = Math.max(0.1, Math.min(5.0, betaScale));
-    const key = clampedScale.toFixed(3);
-    if (this.gravityCdfs && this.cachedBetaKey === key) {
-      return this.gravityCdfs;
-    }
-
-    const { zones, purposes } = this.dataset.meta;
-    const hbwMeta = purposes.hbw ?? { attr: 'jobs', beta: 1.3, share: 0.48, name: 'Home-work' };
-    const hbeMeta = purposes.hbe ?? { attr: 'students', beta: 1.8, share: 0.35, name: 'Home-school' };
-    const hboMeta = purposes.hbo ?? { attr: 'commerce', beta: 1.5, share: 0.17, name: 'Home-other' };
-
-    this.gravityCdfs = {
-      hbw: buildGravityCdf(zones, hbwMeta.attr, hbwMeta.beta * clampedScale),
-      hbe: buildGravityCdf(zones, hbeMeta.attr, hbeMeta.beta * clampedScale),
-      hbo: buildGravityCdf(zones, hboMeta.attr, hboMeta.beta * clampedScale),
-    };
-    this.cachedBetaKey = key;
-    return this.gravityCdfs;
-  }
 
   /**
    * Assemble a loop-trimmed edge sequence from `origNode` to `destNode` via
@@ -1106,124 +697,8 @@ export class MobilitySimulation {
     return demand.population * demand.trips_per_person * demand.peak_share * (tripMin / 60);
   }
 
-  /** Detect changes to gravity-model parameters (also forces a respawn like beta changes). */
-  private gravityParamsChanged(params: MobilitySimParams): boolean {
-    this.gravityLambdaKm = params.gravityLambdaKm ?? DEFAULT_LAMBDA_KM;
-    this.attrBlend = params.attrBlend ?? DEFAULT_ATTR_BLEND;
-    this.gravityBalance = params.gravityBalance ?? DEFAULT_BALANCE;
-    const key = `${params.betaScale.toFixed(3)}|${this.gravityLambdaKm.toFixed(2)}|${this.attrBlend.toFixed(2)}|${this.gravityBalance.toFixed(2)}`;
-    const changed = this.lastGravityKey !== '' && key !== this.lastGravityKey;
-    this.lastGravityKey = key;
-    return changed;
-  }
 
-  getGravityModel(betaScale: number): GravityModel | null {
-    if (!this.dataset.buildings || !this.dataset.meta.skims) return null;
-    const key = `${Math.max(0.1, Math.min(5, betaScale)).toFixed(3)}|${Math.max(0.5, this.gravityLambdaKm).toFixed(2)}|${Math.max(0, Math.min(1, this.attrBlend)).toFixed(2)}|${this.gravityBalance.toFixed(2)}`;
-    if (this.gravityModel && this.gravityModel.key === key) return this.gravityModel;
-    this.gravityModel = buildGravityModel(
-      this.dataset.meta,
-      betaScale,
-      this.gravityLambdaKm,
-      this.attrBlend,
-      this.gravityBalance
-    );
-    return this.gravityModel;
-  }
 
-  /**
-   * Building-level trip selection: pick a production-side home building, then the attraction
-   * zone from that building's own location (b_j * A_j * f(d)), then the destination building
-   * from K candidates weighted by distance decay. Returns false when data is missing.
-   */
-  private selectBuildingTrip(
-    gm: GravityModel,
-    purposeId: MobilityPurposeId,
-    out: { prodZone: number; attrZone: number; homeB: number; attrB: number }
-  ): boolean {
-    const ds = this.dataset;
-    const b = ds.buildings;
-    if (!b) return false;
-    const n = ds.nZones;
-    const zones = ds.meta.zones;
-    const attrRole: MobilityRole =
-      purposeId === 'hbw' ? 'work' : purposeId === 'hbe' ? 'school' : 'other';
-    const attrRoleIdx = ROLE_INDEX[attrRole];
-
-    const prodZone = binarySearchCdf(gm.prodCdf[purposeId], this.rng());
-    const homeB = this.sampleBuilding(prodZone, 'home');
-    if (homeB < 0) return false;
-    const oLon = b.lon[homeB];
-    const oLat = b.lat[homeB];
-    const kLon = DEG_KM_LON_AT_EQ * Math.cos((oLat * Math.PI) / 180);
-    const beta = gm.beta[purposeId];
-    const lam = gm.lambdaKm;
-    const wZone = gm.zoneWeight[purposeId];
-    const cLon = gm.cLon[attrRoleIdx];
-    const cLat = gm.cLat[attrRoleIdx];
-    const prob = this.zoneProbScratch;
-
-    let total = 0;
-    for (let j = 0; j < n; j += 1) {
-      let w = wZone[j];
-      if (w > 0) {
-        const dx = (cLon[j] - oLon) * kLon;
-        const dy = (cLat[j] - oLat) * DEG_KM_LAT;
-        let d = gm.circuity * Math.hypot(dx, dy);
-        if (j === prodZone) {
-          d = Math.max(d, INTRAZONAL_MIN_KM, 0.5 * (zones[j].nn_km ?? 1));
-        } else if (d < INTRAZONAL_MIN_KM) {
-          d = INTRAZONAL_MIN_KM;
-        }
-        w *= impedance(d, beta, lam);
-      }
-      prob[j] = w;
-      total += w;
-    }
-    if (total <= 0) return false;
-    let r = this.rng() * total;
-    let attrZone = n - 1;
-    for (let j = 0; j < n; j += 1) {
-      r -= prob[j];
-      if (r <= 0) {
-        attrZone = j;
-        break;
-      }
-    }
-
-    // Destination building: K candidates by attraction, then choose by distance decay
-    let k = 0;
-    let wSum = 0;
-    for (let c = 0; c < K_ALTERNATIVES; c += 1) {
-      const cand = this.sampleBuilding(attrZone, attrRole);
-      if (cand < 0) break;
-      const dx = (b.lon[cand] - oLon) * kLon;
-      const dy = (b.lat[cand] - oLat) * DEG_KM_LAT;
-      let d = gm.circuity * Math.hypot(dx, dy);
-      d = Math.max(d, INTRAZONAL_MIN_KM * 0.5);
-      const w = impedance(d, beta, lam);
-      this.altBldgScratch[k] = cand;
-      this.altWScratch[k] = w;
-      wSum += w;
-      k += 1;
-    }
-    if (k === 0 || wSum <= 0) return false;
-    let rr = this.rng() * wSum;
-    let attrB = this.altBldgScratch[k - 1];
-    for (let c = 0; c < k; c += 1) {
-      rr -= this.altWScratch[c];
-      if (rr <= 0) {
-        attrB = this.altBldgScratch[c];
-        break;
-      }
-    }
-    if (attrB === homeB) return false;
-    out.prodZone = prodZone;
-    out.attrZone = attrZone;
-    out.homeB = homeB;
-    out.attrB = attrB;
-    return true;
-  }
 
   /** Cumulative role-weight table for one zone (index = zone*4 + role). */
   private getBuildingCdf(zoneIdx: number, roleIdx: number): Float64Array | null {
@@ -1306,17 +781,6 @@ export class MobilitySimulation {
     return list[list.length - 1][0];
   }
 
-  private pickPurposeIndex(): number {
-    const purposes = this.dataset.meta.purposes;
-    const w0 = purposes.hbw?.share ?? 0.48;
-    const w1 = purposes.hbe?.share ?? 0.35;
-    const w2 = purposes.hbo?.share ?? 0.17;
-    const total = w0 + w1 + w2;
-    const r = this.rng() * (total > 0 ? total : 1);
-    if (r < w0) return 0;
-    if (r < w0 + w1) return 1;
-    return 2;
-  }
 
   /**
    * Effective free-flow travel time for an edge. When dynamic junction signals are enabled,
@@ -1579,190 +1043,133 @@ export class MobilitySimulation {
     return this.reroutedTrees;
   }
 
+  /** Travel-model sampler for this dataset (null when demand_od.bin is missing). */
+  private getOdSampler(): OdSampler | null {
+    const dm = this.dataset.demand;
+    if (!dm) return null;
+    if (this.odSampler && this.odSampler.dm === dm) return this.odSampler;
+    this.odSampler = new OdSampler(dm, Array.from(this.modeAvgOcc));
+    // Each gateway is routed from the zone whose hub is nearest to it.
+    const ds = this.dataset;
+    this.gatewayZone = new Int32Array(dm.nGateways);
+    const kx = Math.cos(((ds.nodeLat[0] ?? 10.6) * Math.PI) / 180);
+    dm.meta.gateways.forEach((g, k) => {
+      let best = 0;
+      let bestD = Infinity;
+      ds.meta.zones.forEach((z, zi) => {
+        const d = ((ds.nodeLon[z.hub_node] - g.lon) * kx) ** 2 + (ds.nodeLat[z.hub_node] - g.lat) ** 2;
+        if (d < bestD) {
+          bestD = d;
+          best = zi;
+        }
+      });
+      this.gatewayZone[k] = best;
+    });
+    return this.odSampler;
+  }
+
+  /** Daily pattern for this hour; agent numbers follow the travel model's vehicles per hour when present. */
+  private diurnalFor(timeHours: number): MobilityDiurnalState {
+    const d = getDiurnalState(timeHours);
+    const s = this.getOdSampler();
+    return s ? { ...d, intensity: Math.max(0.02, s.intensity(timeHours)) } : d;
+  }
+
+  /** A destination building in the same zone, near the origin building (trips inside one barangay). */
+  private nearbyBuilding(zoneIdx: number, role: MobilityRole, fromBldg: number): number {
+    const b = this.dataset.buildings;
+    if (!b || fromBldg < 0) return this.sampleBuilding(zoneIdx, role);
+    let best = -1;
+    let bestW = -1;
+    const kx = 111.32 * Math.cos((b.lat[fromBldg] * Math.PI) / 180);
+    for (let c = 0; c < K_ALTERNATIVES; c += 1) {
+      const cand = this.sampleBuilding(zoneIdx, role);
+      if (cand < 0 || cand === fromBldg) continue;
+      const dKm = Math.hypot((b.lon[cand] - b.lon[fromBldg]) * kx, (b.lat[cand] - b.lat[fromBldg]) * 110.57);
+      const w = Math.exp(-dKm / INTRAZONAL_DECAY_KM) * this.rng();
+      if (w > bestW) {
+        bestW = w;
+        best = cand;
+      }
+    }
+    return best >= 0 ? best : this.sampleBuilding(zoneIdx, role);
+  }
+
+  /**
+   * Start a trip in `slot`: (purpose, mode, origin, destination) sampled from the province travel model's
+   * subarea matrix for the current hour. Zone ends are placed on buildings by role weight; gateway ends
+   * enter or leave at the LGU boundary node and are routed through the nearest zone's hub tree.
+   */
   private spawnAgent(
     slot: number,
-    diurnal: MobilityDiurnalState,
-    betaScale: number,
+    _diurnal: MobilityDiurnalState,
+    _betaScale: number,
     randomizeProgress: boolean,
-    congestionEnabled = true
+    _congestionEnabled = true
   ): void {
     const ds = this.dataset;
-    const nZones = ds.nZones;
-    if (nZones === 0 || ds.nEdges === 0) {
+    const sampler = this.getOdSampler();
+    if (!sampler || ds.nZones === 0 || ds.nEdges === 0) {
       this.agentActive[slot] = 0;
       return;
     }
+    const nZ = sampler.dm.nZones;
+    const purposes = sampler.dm.meta.purposes;
 
-    const cdfs = this.getGravityCdfs(betaScale);
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const trip = sampler.sample(this.simHours, this.rng);
+      if (!trip) break;
+      const modelPurpose = purposes[trip.purpose] ?? 'hbo';
+      const purposeIdx = MODEL_PURPOSE_TO_SIM[modelPurpose] ?? 2;
+      const attrRole: MobilityRole = purposeIdx === 0 ? 'work' : purposeIdx === 1 ? 'school' : 'other';
+      const origRole: MobilityRole = !trip.homeBased ? 'other' : trip.outbound ? 'home' : attrRole;
+      const destRole: MobilityRole = !trip.homeBased ? 'other' : trip.outbound ? attrRole : 'home';
 
-    // Retry a few times if an OD node pair happens to produce a 0-edge route
-    for (let attempt = 0; attempt < 6; attempt += 1) {
-      const purposeIdx = this.pickPurposeIndex();
-      const purposeId = PURPOSE_IDS[purposeIdx];
-      const cdf = cdfs[purposeId];
-
-      let prodZoneIdx: number;
-      let attrZoneIdx: number;
-      let preHome = -1;
-      let preAttr = -1;
-      const gm = this.getGravityModel(betaScale);
-      if (gm && this.selectBuildingTrip(gm, purposeId, this.tripScratch)) {
-        prodZoneIdx = this.tripScratch.prodZone;
-        attrZoneIdx = this.tripScratch.attrZone;
-        preHome = this.tripScratch.homeB;
-        preAttr = this.tripScratch.attrB;
-      } else {
-        const pairIdx = binarySearchCdf(cdf, this.rng());
-        prodZoneIdx = Math.floor(pairIdx / nZones);
-        attrZoneIdx = pairIdx % nZones;
-      }
-
-      const isPA = this.rng() < diurnal.paShare[purposeId];
-      const origZoneIdx = isPA ? prodZoneIdx : attrZoneIdx;
-      const destZoneIdx = isPA ? attrZoneIdx : prodZoneIdx;
-
-      const attrRole: MobilityRole =
-        purposeId === 'hbw'
-          ? 'work'
-          : purposeId === 'hbe'
-            ? 'school'
-            : 'other';
-      const origRole: MobilityRole = isPA ? 'home' : attrRole;
-      const destRole: MobilityRole = isPA ? attrRole : 'home';
-
-      const origZone = ds.meta.zones[origZoneIdx];
-      const destZone = ds.meta.zones[destZoneIdx];
-
-      let origBldg: number;
-      let destBldg: number;
-      if (preHome >= 0 && preAttr >= 0) {
-        origBldg = isPA ? preHome : preAttr;
-        destBldg = isPA ? preAttr : preHome;
-      } else {
-        origBldg = this.sampleBuilding(origZoneIdx, origRole);
-        destBldg = this.sampleBuilding(destZoneIdx, destRole);
-        if (destBldg === origBldg && destBldg >= 0) {
-          destBldg = this.sampleBuilding(destZoneIdx, destRole);
-        }
-      }
+      const origIsZone = trip.from < nZ;
+      const destIsZone = trip.to < nZ;
+      const gws = sampler.dm.meta.gateways;
+      const origZoneIdx = origIsZone ? trip.from : this.gatewayZone[trip.from - nZ];
+      const destZoneIdx = destIsZone ? trip.to : this.gatewayZone[trip.to - nZ];
       const bt = ds.buildings;
-      const origNode =
-        bt && origBldg >= 0 ? bt.node[origBldg] : this.sampleAccessNode(origZone, origRole);
-      let destNode =
-        bt && destBldg >= 0 ? bt.node[destBldg] : this.sampleAccessNode(destZone, destRole);
-      if (destNode === origNode && destZone.hub_node !== origNode && destBldg < 0) {
-        destNode = destZone.hub_node;
+
+      const origBldg = origIsZone ? this.sampleBuilding(trip.from, origRole) : -1;
+      let destBldg = -1;
+      if (destIsZone) {
+        destBldg = origIsZone && trip.to === trip.from ? this.nearbyBuilding(trip.to, destRole, origBldg) : this.sampleBuilding(trip.to, destRole);
       }
-
-      // Build candidate routes per routing profile (at most 3)
-      const profileRoutes = this.profileRoutesScratch;
-      const profileDistKm = this.profileDistScratch;
-      profileRoutes[0] = profileRoutes[1] = profileRoutes[2] = null;
-      profileDistKm.fill(0);
-
-      // Skip profiles that cannot win the mode choice at this straight-line distance
-      const straightKm =
-        Math.hypot(
-          (ds.nodeLon[destNode] - ds.nodeLon[origNode]) *
-            DEG_KM_LON_AT_EQ *
-            Math.cos((ds.nodeLat[origNode] * Math.PI) / 180),
-          (ds.nodeLat[destNode] - ds.nodeLat[origNode]) * DEG_KM_LAT
-        );
-
-      for (let p = 0; p < ds.nProfiles; p += 1) {
-        if (p === 2 && straightKm > WALK_MAX_STRAIGHT_KM) continue;
-        if (p === 1 && straightKm > TRICYCLE_MAX_STRAIGHT_KM) continue;
-        const route = this.assembleLoopTrimmedRoute(
-          origZoneIdx,
-          origNode,
-          destNode,
-          p
-        );
-        profileRoutes[p] = route;
-        let dist = 0;
-        for (let i = 0; i < route.length; i += 1) {
-          dist += ds.edgeLenKm[route[i]];
-        }
-        profileDistKm[p] = dist;
+      const origNode = origIsZone
+        ? bt && origBldg >= 0
+          ? bt.node[origBldg]
+          : this.sampleAccessNode(ds.meta.zones[trip.from], origRole)
+        : gws[trip.from - nZ].node;
+      let destNode = destIsZone
+        ? bt && destBldg >= 0
+          ? bt.node[destBldg]
+          : this.sampleAccessNode(ds.meta.zones[trip.to], destRole)
+        : gws[trip.to - nZ].node;
+      if (destNode === origNode) {
+        if (!destIsZone || destBldg < 0) continue;
+        destNode = ds.meta.zones[trip.to].hub_node;
+        if (destNode === origNode) continue;
       }
+      if (origNode >= ds.nNodes || destNode >= ds.nNodes) continue;
 
-      // Multinomial logit across the 5 modes (using live congested travel times when enabled)
-      const utilities = this.utilScratch;
-      const modeDurSec = this.modeDurScratch;
-      const modeFreeDurSec = this.modeFreeDurScratch;
-      const feasible = this.feasibleScratch;
-      utilities.fill(0);
-      modeDurSec.fill(0);
-      modeFreeDurSec.fill(0);
-      feasible.fill(0);
-      let maxU = -Infinity;
-      let feasibleCount = 0;
-
-      for (let m = 0; m < 5; m += 1) {
-        const p = this.modeProfileIdx[m];
-        const route = profileRoutes[p];
-        if (!route || route.length === 0) continue;
-
-        let freeDurSec = 0;
-        let congDurSec = 0;
-        const t0Base = m * ds.nEdges;
-        for (let i = 0; i < route.length; i += 1) {
-          const eid = route[i];
-          const tEdge = ds.edgeT0Sec[t0Base + eid];
-          freeDurSec += tEdge;
-          congDurSec += tEdge * this.getEffectiveEdgeMult(m, eid, congestionEnabled);
-        }
-        if (!Number.isFinite(freeDurSec) || freeDurSec <= 0 || freeDurSec >= 1e7) {
-          continue;
-        }
-
-        const modeMeta = ds.meta.modes[m];
-        const distKm = profileDistKm[p];
-        const durMin = congDurSec / 60;
-        const util =
-          (modeMeta?.asc ?? 0) +
-          (modeMeta?.beta_cost ?? -0.04) * (modeMeta?.cost_per_km ?? 0) * distKm +
-          (modeMeta?.beta_duration ?? -0.05) * durMin;
-
-        utilities[m] = util;
-        modeDurSec[m] = congDurSec;
-        modeFreeDurSec[m] = freeDurSec;
-        feasible[m] = 1;
-        feasibleCount += 1;
-        if (util > maxU) maxU = util;
+      const chosenMode = trip.mode;
+      const profile = this.modeProfileIdx[chosenMode];
+      const route = this.assembleLoopTrimmedRoute(origZoneIdx, origNode, destNode, profile);
+      if (route.length === 0) continue;
+      let freeDurSec = 0;
+      let distKm = 0;
+      const t0Base = chosenMode * ds.nEdges;
+      for (let i = 0; i < route.length; i += 1) {
+        freeDurSec += ds.edgeT0Sec[t0Base + route[i]];
+        distKm += ds.edgeLenKm[route[i]];
       }
+      if (!Number.isFinite(freeDurSec) || freeDurSec <= 0 || freeDurSec >= 1e7) continue;
 
-      if (feasibleCount === 0) continue;
-
-      // Convert person-trip logit probability to physical unit probability via P_m / avgOccupancy_m
-      let unitSum = 0;
-      const unitWeights = this.unitWScratch;
-      unitWeights.fill(0);
-      for (let m = 0; m < 5; m += 1) {
-        if (!feasible[m]) continue;
-        const personW = Math.exp(utilities[m] - maxU);
-        const unitW = personW / Math.max(1, this.modeAvgOcc[m]);
-        unitWeights[m] = unitW;
-        unitSum += unitW;
-      }
-
-      let chosenMode = 0;
-      let r = this.rng() * (unitSum > 0 ? unitSum : 1);
-      for (let m = 0; m < 5; m += 1) {
-        if (!feasible[m]) continue;
-        chosenMode = m;
-        r -= unitWeights[m];
-        if (r <= 0) break;
-      }
-
-      const chosenProfile = this.modeProfileIdx[chosenMode];
-      const chosenRoute = profileRoutes[chosenProfile]!;
-      const totalFreeDurSec = modeFreeDurSec[chosenMode];
-      const totalDistKm = profileDistKm[chosenProfile];
       const oMin = this.modeOccMin[chosenMode];
       const oMax = this.modeOccMax[chosenMode];
-      const passengers =
-        oMin === oMax ? oMin : oMin + Math.floor(this.rng() * (oMax - oMin + 1));
+      const passengers = oMin === oMax ? oMin : oMin + Math.floor(this.rng() * (oMax - oMin + 1));
 
       this.agentActive[slot] = 1;
       this.agentOrigZone[slot] = origZoneIdx;
@@ -1770,9 +1177,9 @@ export class MobilitySimulation {
       this.agentMode[slot] = chosenMode;
       this.agentPurpose[slot] = purposeIdx;
       this.agentPassengers[slot] = passengers;
-      this.agentTotalDurSec[slot] = totalFreeDurSec;
-      this.agentTotalDistKm[slot] = totalDistKm;
-      this.agentRoutes[slot] = chosenRoute;
+      this.agentTotalDurSec[slot] = freeDurSec;
+      this.agentTotalDistKm[slot] = distKm;
+      this.agentRoutes[slot] = route;
       this.agentOrigRole[slot] = ROLE_INDEX[origRole];
       this.agentDestRole[slot] = ROLE_INDEX[destRole];
       this.agentOrigBldg[slot] = origBldg;
@@ -1782,16 +1189,14 @@ export class MobilitySimulation {
       this.spawnCounter += 1;
       this.agentTripSerial[slot] = this.tripSerialCounter;
 
-      if (randomizeProgress && totalFreeDurSec > 0) {
-        const targetElapsed = this.rng() * totalFreeDurSec;
-        this.seekAgentToTime(slot, chosenMode, chosenRoute, targetElapsed);
+      if (randomizeProgress && freeDurSec > 0) {
+        this.seekAgentToTime(slot, chosenMode, route, this.rng() * freeDurSec);
       } else {
         this.agentEdgeCursor[slot] = 0;
         this.agentEdgeElapsedSec[slot] = 0;
         this.agentTotalElapsedSec[slot] = 0;
       }
-      this.agentDepartHours[slot] =
-        (((this.simHours - this.agentTotalElapsedSec[slot] / 3600) % 24) + 24) % 24;
+      this.agentDepartHours[slot] = (((this.simHours - this.agentTotalElapsedSec[slot] / 3600) % 24) + 24) % 24;
       return;
     }
 
@@ -2171,7 +1576,7 @@ export class MobilitySimulation {
   ): MobilitySimStats {
     const perfStart = performance.now();
     const spawnsStart = this.spawnCounter;
-    const diurnal = getDiurnalState(timeHours);
+    const diurnal = this.diurnalFor(timeHours);
     this.lastDiurnal = diurnal;
     this.simHours = timeHours;
     const congestionEnabled = params.congestionEnabled ?? true;
@@ -2182,17 +1587,7 @@ export class MobilitySimulation {
       Math.min(MAX_AGENTS, Math.round(targetAgents * diurnal.intensity))
     );
 
-    const betaChanged =
-      (this.lastBetaScale !== null &&
-        Math.abs(params.betaScale - this.lastBetaScale) > 1e-4) ||
-      this.gravityParamsChanged(params);
-    this.lastBetaScale = params.betaScale;
-
-    if (betaChanged) {
-      for (let i = 0; i < desiredActive; i += 1) {
-        this.spawnAgent(i, diurnal, params.betaScale, true, congestionEnabled);
-      }
-    } else if (desiredActive > this.activeDrawCount) {
+    if (desiredActive > this.activeDrawCount) {
       for (let i = this.activeDrawCount; i < desiredActive; i += 1) {
         this.spawnAgent(i, diurnal, params.betaScale, true, congestionEnabled);
       }
@@ -2712,7 +2107,7 @@ export class MobilitySimulation {
     timeHours?: number
   ): MobilitySimStats {
     if (timeHours !== undefined) {
-      this.lastDiurnal = getDiurnalState(timeHours);
+      this.lastDiurnal = this.diurnalFor(timeHours);
     }
     const congestionEnabled = params.congestionEnabled ?? true;
     const targetAgents = Math.max(0, Math.min(MAX_AGENTS, Math.round(params.targetAgents)));
@@ -2721,17 +2116,7 @@ export class MobilitySimulation {
       Math.min(MAX_AGENTS, Math.round(targetAgents * this.lastDiurnal.intensity))
     );
 
-    const betaChanged =
-      (this.lastBetaScale !== null &&
-        Math.abs(params.betaScale - this.lastBetaScale) > 1e-4) ||
-      this.gravityParamsChanged(params);
-    this.lastBetaScale = params.betaScale;
-
-    if (betaChanged) {
-      for (let i = 0; i < desiredActive; i += 1) {
-        this.spawnAgent(i, this.lastDiurnal, params.betaScale, true, congestionEnabled);
-      }
-    } else if (desiredActive > this.activeDrawCount) {
+    if (desiredActive > this.activeDrawCount) {
       for (let i = this.activeDrawCount; i < desiredActive; i += 1) {
         this.spawnAgent(i, this.lastDiurnal, params.betaScale, true, congestionEnabled);
       }
