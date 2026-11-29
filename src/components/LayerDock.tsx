@@ -21,6 +21,7 @@ import type {
   BasemapTheme,
   BuildingClassConfidenceFilter,
   BuildingColorMode,
+  DemSource,
   PopulationSource,
   LayerCategory,
   TwinLayerDefinition,
@@ -95,6 +96,27 @@ const POPULATION_SOURCES: Array<{ value: PopulationSource; label: string; hint: 
     value: 'worldpop',
     label: 'WorldPop',
     hint: "WorldPop 2020 (100 m grid) people in each cell split among that cell's homes. Keeps WorldPop's own totals, not the census.",
+  },
+];
+
+const DEM_SOURCES: Array<{ value: DemSource; label: string; kind: 'DSM' | 'DTM'; hint: string }> = [
+  {
+    value: 'copernicus',
+    label: 'GLO-30',
+    kind: 'DSM',
+    hint: 'Copernicus GLO-30 (30 m DSM): includes buildings and tree canopy (TanDEM-X 2011–2015). Open licence.',
+  },
+  {
+    value: 'fabdem',
+    label: 'FABDEM',
+    kind: 'DTM',
+    hint: 'FABDEM v1-2 (30 m bare-earth DTM): Copernicus GLO-30 with forest canopy and buildings removed via ML (Univ. of Bristol, CC BY-NC-SA).',
+  },
+  {
+    value: 'gedtm30',
+    label: 'GEDTM-30',
+    kind: 'DTM',
+    hint: 'GEDTM-30 (30 m bare-earth ensemble DTM): calibrated against ICESat-2 & GEDI lidar ground shots (OpenGeoHub, CC BY 4.0).',
   },
 ];
 
@@ -175,6 +197,9 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
     setBuildingColorMode,
     populationSource,
     setPopulationSource,
+    demSource,
+    setDemSource,
+    demVariants,
     buildingConfidenceFilter,
     setBuildingConfidenceFilter,
     powerGridFilters,
@@ -367,6 +392,50 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
               ariaLabel="Terrain exaggeration"
               onChange={setTerrainExaggeration}
             />
+
+            <div style={{ marginTop: 6 }}>
+              <div className="control-row" style={{ marginBottom: 4 }}>
+                <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                  Elevation Model (DEM)
+                </span>
+                <span className="pill">
+                  {DEM_SOURCES.find((d) => d.value === demSource)?.kind ?? 'DSM'}
+                </span>
+              </div>
+              <div
+                className="segmented-control"
+                style={{ width: '100%' }}
+                role="group"
+                aria-label="Elevation model source"
+              >
+                {DEM_SOURCES.map((item) => {
+                  const available =
+                    item.value === 'copernicus' || Boolean(demVariants[item.value]?.terrarium);
+                  return (
+                    <Tooltip
+                      key={item.value}
+                      content={
+                        available
+                          ? item.hint
+                          : `${item.hint} (Data not built yet — run fetch_alt_dems.py.)`
+                      }
+                      style={{ flex: 1, display: 'flex' }}
+                    >
+                      <button
+                        type="button"
+                        className={`segmented-btn ${demSource === item.value ? 'active' : ''}`}
+                        style={{ flex: 1, fontSize: 11, opacity: available ? 1 : 0.45 }}
+                        disabled={!available}
+                        onClick={() => setDemSource(item.value)}
+                        aria-pressed={demSource === item.value}
+                      >
+                        {item.label}
+                      </button>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+            </div>
 
             <div
               className="layer-row"

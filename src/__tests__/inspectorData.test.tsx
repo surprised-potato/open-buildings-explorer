@@ -38,6 +38,9 @@ const item = (name: string, population: number, buildings: number) => ({
 
 const bundle: BarangayBundle = {
   slug: 'x',
+  place: null,
+  manifest: null,
+  zonal: null,
   analytics: {
     generated_at: '2026-01-01',
     citywide: {

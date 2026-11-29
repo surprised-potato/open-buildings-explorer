@@ -7,7 +7,7 @@ import type { PropertyData, PurposeMixData } from '../reports/types';
 import type { BuildingElectrificationMeta } from './buildingElectrification';
 import type { BuildingFirstSeenMeta } from './buildingFirstSeen';
 import type { BuildingPopulationMeta } from './buildingPopulation';
-import { placeFile } from './place';
+import { placeFile, type PlaceMeta } from './place';
 import { cachedByPlace } from './placeCache';
 
 export interface LandcoverData {
@@ -26,18 +26,41 @@ export interface BarangayBundle {
   electrification: BuildingElectrificationMeta | null;
   firstSeen: BuildingFirstSeenMeta | null;
   population: BuildingPopulationMeta | null;
+  /** place.json: display name, kind (city / municipality), bbox. */
+  place: PlaceMeta | null;
+  /** manifest.json: pipeline counts (height sources, classification, POI matching). */
+  manifest: LguManifest | null;
+  /** building_zonal.json: zonal match tiers for the whole LGU. */
+  zonal: { available?: boolean; tierCounts?: number[]; tierLabels?: string[] } | null;
+}
+
+export interface LguManifest {
+  counts: Record<string, number | Record<string, number>>;
 }
 
 const bundles = new Map<string, Promise<BarangayBundle>>();
+/** Bundles loaded for a province-wide report stay loaded (32 LGUs, about 2 MB), outside the LRU above. */
+const pinned = new Map<string, Promise<BarangayBundle>>();
 
-/** Fetch the barangay files of one LGU (missing files become null). */
-export function loadBarangayBundle(base: string, slug: string): Promise<BarangayBundle> {
-  return cachedByPlace(bundles, slug, async () => {
+/** Fetch the barangay files of one LGU (missing files become null). `pin` keeps it out of the small LRU. */
+export function loadBarangayBundle(base: string, slug: string, opts: { pin?: boolean } = {}): Promise<BarangayBundle> {
+  const held = pinned.get(slug);
+  if (held) return held;
+  if (opts.pin) {
+    const p = bundles.get(slug) ?? fetchBundle(base, slug);
+    pinned.set(slug, p);
+    return p;
+  }
+  return cachedByPlace(bundles, slug, () => fetchBundle(base, slug));
+}
+
+function fetchBundle(base: string, slug: string): Promise<BarangayBundle> {
+  return (async () => {
     const get = <T>(name: string): Promise<T | null> =>
       fetch(`${base}${placeFile(name, slug)}`)
         .then((r) => (r.ok ? (r.json() as Promise<T>) : null))
         .catch(() => null);
-    const [analytics, demographics, demand, typology, landcover, property, electrification, firstSeen, population] =
+    const [analytics, demographics, demand, typology, landcover, property, electrification, firstSeen, population, place, manifest, zonal] =
       await Promise.all([
         get<BarangayAnalyticsDataset>('barangay_analytics.json'),
         get<PurposeMixData['demographics']>('barangay_demographics.json'),
@@ -48,9 +71,12 @@ export function loadBarangayBundle(base: string, slug: string): Promise<Barangay
         get<BuildingElectrificationMeta>('building_electrification.json'),
         get<BuildingFirstSeenMeta>('building_first_seen.json'),
         get<BuildingPopulationMeta>('building_population.json'),
+        get<PlaceMeta>('place.json'),
+        get<LguManifest>('manifest.json'),
+        get<BarangayBundle['zonal']>('building_zonal.json'),
       ]);
-    return { slug, analytics, demographics, demand, typology, landcover, property, electrification, firstSeen, population };
-  });
+    return { slug, analytics, demographics, demand, typology, landcover, property, electrification, firstSeen, population, place, manifest, zonal };
+  })();
 }
 
 export interface Rank {
@@ -69,12 +95,12 @@ export const AGE_LABELS: Record<string, string> = {
   age_25_59: '25–59',
   age_60_plus: '60+',
 };
-const AGE_BANDS = ['age_0_4', 'age_5_14', 'age_15_24', 'age_25_59', 'age_60_plus'] as const;
+export const AGE_BANDS = ['age_0_4', 'age_5_14', 'age_15_24', 'age_25_59', 'age_60_plus'] as const;
 
 /** Electricity classes counted as "dark": likely unelectrified, unelectrified and remote, remote without a score. */
 export const DARK_CLASSES = [4, 5, 6];
 
-const LANDCOVER_LABELS: Record<string, string> = {
+export const LANDCOVER_LABELS: Record<string, string> = {
   tree_cover: 'Trees',
   shrubland: 'Shrubs',
   grassland: 'Grass',

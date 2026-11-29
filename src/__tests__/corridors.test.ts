@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { REPORTS } from '../reports/catalog';
+import { LGU_REPORTS as REPORTS } from '../reports/lguReports';
 import { aggregateCorridors, findStreet, NO_STREET, streetKey, type EdgeStreets } from '../reports/corridors';
 
 const streets: EdgeStreets = {

@@ -13,11 +13,13 @@ function getOriginAndBase(): string {
 export const TERRAIN_SOURCE_ID = 'bacolod-copernicus-dem';
 export const TERRAIN_HILLSHADE_LAYER_ID = 'terrain-hillshade';
 
+const activeTerrainTileUrl = new WeakMap<object, string>();
+
 export const terrainLayer: TwinLayerDefinition = {
   id: 'terrain',
-  name: '3D Terrain (Copernicus 30m DEM)',
+  name: '3D Terrain (30m DEM)',
   description:
-    'Local Copernicus GLO-30 elevation mesh with hillshade relief and vertical exaggeration.',
+    'Local 30m elevation mesh (Copernicus GLO-30, FABDEM, or GEDTM-30) with hillshade relief and vertical exaggeration.',
   category: 'environment',
   engine: 'maplibre',
   defaultVisible: true,
@@ -39,6 +41,15 @@ export const terrainLayer: TwinLayerDefinition = {
     const template = demManifest.terrarium.tiles_template ?? placeFile('dem/terrarium/{z}/{x}/{y}.png');
     const tileUrl = `${getOriginAndBase()}${template}`;
 
+    const prevUrl = activeTerrainTileUrl.get(map);
+    if (map.getSource(TERRAIN_SOURCE_ID) && prevUrl && prevUrl !== tileUrl) {
+      map.setTerrain(null);
+      if (map.getLayer(TERRAIN_HILLSHADE_LAYER_ID)) {
+        map.removeLayer(TERRAIN_HILLSHADE_LAYER_ID);
+      }
+      map.removeSource(TERRAIN_SOURCE_ID);
+    }
+
     if (!map.getSource(TERRAIN_SOURCE_ID)) {
       map.addSource(TERRAIN_SOURCE_ID, {
         type: 'raster-dem',
@@ -49,6 +60,7 @@ export const terrainLayer: TwinLayerDefinition = {
         maxzoom: demManifest.terrarium.maxzoom ?? 13,
         bounds: demManifest.terrarium.bounds,
       });
+      activeTerrainTileUrl.set(map, tileUrl);
     }
 
     const active = terrainEnabled || visible;

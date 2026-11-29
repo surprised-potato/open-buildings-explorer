@@ -193,7 +193,7 @@ function TwinWorkspace() {
         />
       )}
 
-      {activeView === 'reports' && <ReportsPanel onClose={() => setActiveView('explore')} />}
+      {activeView === 'reports' && <ReportsPanel onClose={() => setActiveView('explore')} onFitBounds={handleFitBounds} />}
 
       <div className="hud-right-rail">
         <AnalyticsPanel

@@ -5,6 +5,8 @@ import { getPlaceMeta, placeFile } from '../../utils/place';
 export const DEM_SLOPE_SOURCE_ID = 'bacolod-dem-slope';
 export const DEM_SLOPE_LAYER_ID = 'dem-slope-raster';
 
+const activeSlopeUrl = new WeakMap<object, string>();
+
 const FALLBACK_COORDS: [
   [number, number],
   [number, number],
@@ -51,6 +53,10 @@ export const demSlopeLayer: TwinLayerDefinition = {
         url,
         coordinates,
       });
+      activeSlopeUrl.set(map, url);
+    } else if (activeSlopeUrl.get(map) !== url) {
+      existingSource.updateImage({ url, coordinates });
+      activeSlopeUrl.set(map, url);
     } else if (demManifest?.slope.coordinates) {
       existingSource.setCoordinates(demManifest.slope.coordinates);
     }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { REPORTS } from '../reports/catalog';
+import { LGU_REPORTS as REPORTS } from '../reports/lguReports';
 import { reportToCsv, reportToHtml, tableToCsv } from '../reports/export';
 import type { ReportContext } from '../reports/types';
 import type { BarangayAnalyticsDataset, BuildingPoiRecord } from '../layers/types';

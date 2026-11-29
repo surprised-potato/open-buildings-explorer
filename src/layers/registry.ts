@@ -9,7 +9,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { type DemGridSampler, loadDemGrid } from '../utils/demSampler';
+import {
+  type DemGridSampler,
+  loadDemGrid,
+  loadDemGridFromSpec,
+} from '../utils/demSampler';
 import { getEnvGoogleApiKey } from '../utils/googleTiles';
 import {
   createEmptyMobilityStats,
@@ -35,6 +39,8 @@ import type {
   BasemapTheme,
   BuildingClassConfidenceFilter,
   BuildingColorMode,
+  DemSource,
+  DemVariantMeta,
   PopulationSource,
   BuildingPoiRecord,
   CustomVectorStyle,
@@ -63,6 +69,7 @@ interface PersistedPrefs {
   theme?: BasemapTheme;
   buildingColorMode?: BuildingColorMode;
   populationSource?: PopulationSource;
+  demSource?: DemSource;
   followView?: boolean;
   buildingConfidenceFilter?: BuildingClassConfidenceFilter;
   powerGridFilters?: Partial<PowerGridFilters>;
@@ -83,6 +90,9 @@ export interface TwinStoreContextValue {
   setBuildingColorMode: (mode: BuildingColorMode) => void;
   populationSource: PopulationSource;
   setPopulationSource: (source: PopulationSource) => void;
+  demSource: DemSource;
+  setDemSource: (source: DemSource) => void;
+  demVariants: Partial<Record<DemSource, DemVariantMeta>>;
   /** Increments on every switch of the active LGU (see onPlaceChange). */
   placeVersion: number;
   /** Province-wide tiles: make the LGU at the centre of the view the active one as you pan. */
@@ -344,6 +354,13 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
   const [populationSource, setPopulationSource] = useState<PopulationSource>(
     () => initialUrlState.populationSource ?? persisted.populationSource ?? 'psa'
   );
+  const [demSource, setDemSource] = useState<DemSource>(
+    () => initialUrlState.demSource ?? persisted.demSource ?? 'copernicus'
+  );
+  const [demVariants, setDemVariants] = useState<Partial<Record<DemSource, DemVariantMeta>>>({});
+  const [baseDemVersion, setBaseDemVersion] = useState(0);
+  const baseDemRef = useRef<{ manifest: DemManifest; sampler: DemGridSampler } | null>(null);
+  const variantSamplerCacheRef = useRef<Partial<Record<DemSource, DemGridSampler>>>({});
   const [followView, setFollowView] = useState<boolean>(() => persisted.followView ?? true);
   const [buildingConfidenceFilter, setBuildingConfidenceFilter] =
     useState<BuildingClassConfidenceFilter>(
@@ -567,14 +584,81 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
 
       const loadedDem = await loadDemGrid(base);
       if (loadedDem && !controller.signal.aborted) {
-        demSamplerRef.current = loadedDem.sampler;
-        setDemManifest(loadedDem.manifest);
+        baseDemRef.current = loadedDem;
+        setBaseDemVersion((v) => v + 1);
       }
     }
 
     void loadCityMetadata();
     return () => controller.abort();
   }, [placeVersion]);
+
+  // Load province-wide DEM variants catalogue once (Copernicus GLO-30, FABDEM, GEDTM-30)
+  useEffect(() => {
+    const base = import.meta.env?.BASE_URL ?? '/';
+    const controller = new AbortController();
+    fetch(`${base}data/_region/terrain.json`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { variants?: Partial<Record<DemSource, DemVariantMeta>> } | null) => {
+        if (!controller.signal.aborted && json?.variants) {
+          setDemVariants(json.variants);
+        }
+      })
+      .catch(() => {
+        // Offline or tests without _region/terrain.json
+      });
+    return () => controller.abort();
+  }, []);
+
+  // Apply the selected DEM source on top of the active place's base DEM manifest & sampler
+  useEffect(() => {
+    const baseLoaded = baseDemRef.current;
+    if (!baseLoaded) return;
+
+    if (demSource === 'copernicus') {
+      demSamplerRef.current = baseLoaded.sampler;
+      setDemManifest(baseLoaded.manifest);
+      return;
+    }
+
+    const variant = demVariants[demSource];
+    if (!variant || !variant.terrarium || !variant.relief || !variant.slope || !variant.grid) {
+      demSamplerRef.current = baseLoaded.sampler;
+      setDemManifest(baseLoaded.manifest);
+      return;
+    }
+
+    let cancelled = false;
+    const baseUrl = import.meta.env?.BASE_URL ?? '/';
+    const mergedManifest: DemManifest = {
+      ...baseLoaded.manifest,
+      source: `${variant.label} (${variant.resolutionM}m ${variant.kind})`,
+      resolution_m: variant.resolutionM,
+      terrarium: variant.terrarium,
+      relief: variant.relief,
+      slope: variant.slope,
+      grid: variant.grid,
+    };
+
+    const cachedSampler = variantSamplerCacheRef.current[demSource];
+    if (cachedSampler) {
+      demSamplerRef.current = cachedSampler;
+      setDemManifest(mergedManifest);
+      return;
+    }
+
+    // Apply visual manifest immediately so 3D terrain/relief/slope switch without waiting for grid binary
+    setDemManifest(mergedManifest);
+    void loadDemGridFromSpec(baseUrl, variant.grid).then((sampler) => {
+      if (cancelled || !sampler) return;
+      variantSamplerCacheRef.current[demSource] = sampler;
+      demSamplerRef.current = sampler;
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [demSource, demVariants, baseDemVersion]);
 
   // Restore persisted remote URL layers once
   useEffect(() => {
@@ -655,6 +739,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       theme,
       buildingColorMode,
       populationSource,
+      demSource,
       followView,
       buildingConfidenceFilter,
       powerGridFilters,
@@ -669,6 +754,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     theme,
     buildingColorMode,
     populationSource,
+    demSource,
     followView,
     buildingConfidenceFilter,
     powerGridFilters,
@@ -898,6 +984,9 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       setBuildingColorMode,
       populationSource,
       setPopulationSource,
+      demSource,
+      setDemSource,
+      demVariants,
       placeVersion,
       followView,
       setFollowView,
@@ -986,6 +1075,8 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       theme,
       buildingColorMode,
       populationSource,
+      demSource,
+      demVariants,
       placeVersion,
       followView,
       buildingConfidenceFilter,

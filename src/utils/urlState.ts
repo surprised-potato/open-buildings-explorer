@@ -1,4 +1,4 @@
-import type { AppView, BasemapTheme, BuildingColorMode, PopulationSource } from '../layers/types';
+import type { AppView, BasemapTheme, BuildingColorMode, DemSource, PopulationSource } from '../layers/types';
 import { DEFAULT_PLACE_SLUG } from './place';
 
 export interface UrlViewState {
@@ -10,6 +10,8 @@ export interface UrlViewState {
   colorMode?: BuildingColorMode;
   /** Population estimate; omitted from the hash for the default ('psa'). */
   populationSource?: PopulationSource;
+  /** Elevation model (DEM); omitted from the hash for the default ('copernicus'). */
+  demSource?: DemSource;
   terrainEnabled?: boolean;
   terrainExaggeration?: number;
   sunHour?: number;
@@ -72,6 +74,9 @@ export function encodeUrlState(state: UrlViewState): string {
   }
   if (state.populationSource === 'worldpop') {
     params.set('ps', 'wp');
+  }
+  if (state.demSource && state.demSource !== 'copernicus') {
+    params.set('dem', state.demSource);
   }
   if (typeof state.terrainEnabled === 'boolean') {
     params.set('ter', state.terrainEnabled ? '1' : '0');
@@ -156,6 +161,11 @@ export function decodeUrlState(hash: string): UrlViewState {
     const ps = params.get('ps');
     if (ps === 'wp') result.populationSource = 'worldpop';
     else if (ps === 'psa') result.populationSource = 'psa';
+
+    const dem = params.get('dem');
+    if (dem === 'copernicus' || dem === 'fabdem' || dem === 'gedtm30') {
+      result.demSource = dem;
+    }
 
     const ter = params.get('ter');
     if (ter === '1' || ter === 'true') {

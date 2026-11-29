@@ -5,6 +5,8 @@ import { getPlaceMeta, placeFile } from '../../utils/place';
 export const DEM_RELIEF_SOURCE_ID = 'bacolod-dem-relief';
 export const DEM_RELIEF_LAYER_ID = 'dem-relief-raster';
 
+const activeReliefUrl = new WeakMap<object, string>();
+
 const FALLBACK_COORDS: [
   [number, number],
   [number, number],
@@ -53,6 +55,10 @@ export const demReliefLayer: TwinLayerDefinition = {
         url,
         coordinates,
       });
+      activeReliefUrl.set(map, url);
+    } else if (activeReliefUrl.get(map) !== url) {
+      existingSource.updateImage({ url, coordinates });
+      activeReliefUrl.set(map, url);
     } else if (demManifest?.relief.coordinates) {
       existingSource.setCoordinates(demManifest.relief.coordinates);
     }

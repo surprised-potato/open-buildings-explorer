@@ -15,6 +15,29 @@ export type BuildingColorMode =
 /** Which per-building population estimate the People mode, inspector and layers use. */
 export type PopulationSource = 'psa' | 'worldpop';
 
+/** Which 30 m elevation model (DEM) drives 3D terrain, hillshade, relief, slope and elevation sampling. */
+export type DemSource = 'copernicus' | 'fabdem' | 'gedtm30';
+
+export interface DemVariantMeta {
+  id: DemSource;
+  label: string;
+  shortLabel: string;
+  kind: 'DSM' | 'DTM';
+  resolutionM: number;
+  license: string;
+  description: string;
+  terrarium?: DemManifest['terrarium'];
+  relief?: DemManifest['relief'];
+  slope?: DemManifest['slope'];
+  grid?: DemManifest['grid'];
+  stats?: {
+    min_m: number;
+    max_m: number;
+    mean_m: number;
+    p95_m?: number;
+  };
+}
+
 export type BuildingClassConfidenceFilter = 'all' | 'hide_inferred' | 'verified_only';
 
 export type PowerGridFilterKey =

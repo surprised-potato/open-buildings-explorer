@@ -469,6 +469,7 @@ export function TwinViewport({
     theme,
     buildingColorMode,
     populationSource,
+    demSource,
     buildingConfidenceFilter,
     powerGridFilters,
     barangayChoropleth,
@@ -680,7 +681,7 @@ export function TwinViewport({
 
   useEffect(() => {
     scheduleGroundRefresh();
-  }, [terrainEnabled, terrainExaggeration, scheduleGroundRefresh]);
+  }, [terrainEnabled, terrainExaggeration, demSource, scheduleGroundRefresh]);
   const mobilityLoadingRef = useRef(false);
   const mobilityFailedRef = useRef(false);
   const mobilityFrameTickRef = useRef(0);
@@ -705,6 +706,7 @@ export function TwinViewport({
     theme,
     buildingColorMode,
     populationSource,
+    demSource,
     buildingConfidenceFilter,
     powerGridFilters,
     barangayChoropleth,
@@ -749,6 +751,7 @@ export function TwinViewport({
     theme,
     buildingColorMode,
     populationSource,
+    demSource,
     buildingConfidenceFilter,
     powerGridFilters,
     barangayChoropleth,
@@ -1488,6 +1491,7 @@ export function TwinViewport({
       theme: snap.theme,
       colorMode: snap.buildingColorMode,
       populationSource: snap.populationSource,
+      demSource: snap.demSource,
       terrainEnabled: snap.terrainEnabled,
       terrainExaggeration: snap.terrainExaggeration,
       sunHour: snap.sunHour,
@@ -1496,7 +1500,10 @@ export function TwinViewport({
       place: PLACE_SLUG,
     });
 
-    const nextUrl = hash || window.location.pathname + window.location.search;
+    // Keep the Reports deep link (owned by ReportsPanel) when the camera rewrites the hash.
+    const reports = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('reports');
+    const withReports = reports ? `${hash || '#'}${hash ? '&' : ''}reports=${encodeURIComponent(reports)}` : hash;
+    const nextUrl = withReports || window.location.pathname + window.location.search;
     window.history.replaceState(null, '', nextUrl);
   }, []);
 
@@ -1834,6 +1841,7 @@ export function TwinViewport({
     theme,
     buildingColorMode,
     populationSource,
+    demSource,
     buildingConfidenceFilter,
     powerGridFilters,
     barangayChoropleth,

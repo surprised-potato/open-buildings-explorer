@@ -5,12 +5,12 @@
 import { Check, ClipboardCopy, FileText, Maximize2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTwinStore } from '../../layers/registry';
-import { REPORTS } from '../../reports/catalog';
+import { barangayProfile } from '../../reports/lguReports';
+import { lguContext } from '../../reports/topics';
 import { reportToCsv } from '../../reports/export';
 import { requestReport } from '../../reports/request';
-import type { ReportContext } from '../../reports/types';
 import { barangayView, loadBarangayBundle, type BarangayBundle, type Rank } from '../../utils/barangayData';
-import { PLACE_SLUG, setActivePlace } from '../../utils/place';
+import { PLACE_SLUG } from '../../utils/place';
 import { BarList, ChartCard, Columns, DetailSection, KvTable, ShareLines, StackBar, StatTile, compact } from './charts';
 import { SURGE_COLORS, electricityColors } from '../../theme/palette';
 import { formatPhp } from './format';
@@ -33,7 +33,7 @@ export interface BarangayInspectorProps {
 }
 
 export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayInspectorProps) {
-  const { populationSource, setActiveView, setSelectedBarangayName, buildingPois } = useTwinStore();
+  const { populationSource, setActiveView, buildingPois } = useTwinStore();
   const [bundle, setBundle] = useState<BarangayBundle | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -48,33 +48,17 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
 
   const view = useMemo(() => (bundle ? barangayView(bundle, name, populationSource) : null), [bundle, name, populationSource]);
 
-  // The Barangay profile report, built from this LGU's files (so Details matches the Reports view).
+  // The Overview report at barangay scope, built from this LGU's files (so Details matches the Reports view).
   const profile = useMemo(() => {
     if (!bundle?.analytics) return null;
-    const def = REPORTS.find((r) => r.id === 'barangay-profile');
-    if (!def) return null;
-    const ctx: ReportContext = {
-      analytics: bundle.analytics,
-      barangay: name,
-      purposeMix: bundle.demand && bundle.demographics ? { demand: bundle.demand, demographics: bundle.demographics, typology: bundle.typology } : null,
-      population: bundle.population,
-      property: bundle.property,
-      electrification: null,
-      pois: buildingPois,
-      tripGen: null,
-      corridors: null,
-      corridorA: null,
-      corridorB: null,
-      mobilityStats: null,
-      zonalTierCounts: null,
-      zonalTierLabels: null,
-    };
+    const ctx = lguContext(bundle, name, { pois: place === PLACE_SLUG ? buildingPois : null });
+    if (!ctx) return null;
     try {
-      return def.build(ctx);
+      return barangayProfile.build(ctx);
     } catch {
       return null;
     }
-  }, [bundle, name, buildingPois]);
+  }, [bundle, name, buildingPois, place]);
 
   if (!bundle) return <p className="insp-chart-note">Loading barangay data…</p>;
   if (!view || (!view.item && !view.population)) {
@@ -93,13 +77,8 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
         type="button"
         className="btn"
         onClick={() => {
-          const open = () => {
-            requestReport('barangay-profile');
-            setSelectedBarangayName(name);
-            setActiveView('reports');
-          };
-          if (place !== PLACE_SLUG) void setActivePlace(BASE, place).then(open).catch(open);
-          else open();
+          requestReport({ topic: 'overview', scope: { level: 'barangay', lgu: place, barangay: name } });
+          setActiveView('reports');
         }}
       >
         <FileText size={13} aria-hidden="true" /> Full report

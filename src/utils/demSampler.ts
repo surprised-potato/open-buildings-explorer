@@ -96,6 +96,37 @@ export function formatElevation(meters: number | null): string {
   return `${clamped.toFixed(1)} m ASL`;
 }
 
+export async function loadDemGridFromSpec(
+  baseUrl: string,
+  grid: DemManifest['grid']
+): Promise<DemGridSampler | null> {
+  try {
+    const gridRes = await fetch(`${baseUrl}${grid.file}`);
+    if (!gridRes.ok) return null;
+    const buffer = await gridRes.arrayBuffer();
+
+    const expectedCount = grid.width * grid.height;
+    if (buffer.byteLength < expectedCount * 2) return null;
+
+    const view = new DataView(buffer);
+    const data = new Int16Array(expectedCount);
+    for (let i = 0; i < expectedCount; i += 1) {
+      data[i] = view.getInt16(i * 2, true);
+    }
+
+    return new DemGridSampler({
+      width: grid.width,
+      height: grid.height,
+      bbox: grid.bbox,
+      scale: grid.scale,
+      nodata: grid.nodata,
+      data,
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function loadDemGrid(
   baseUrl: string
 ): Promise<{ manifest: DemManifest; sampler: DemGridSampler } | null> {
@@ -106,27 +137,8 @@ export async function loadDemGrid(
     if (!manifestRes.ok) return null;
     const manifest = (await manifestRes.json()) as DemManifest;
 
-    const gridRes = await fetch(`${baseUrl}${manifest.grid.file}`);
-    if (!gridRes.ok) return null;
-    const buffer = await gridRes.arrayBuffer();
-
-    const expectedCount = manifest.grid.width * manifest.grid.height;
-    if (buffer.byteLength < expectedCount * 2) return null;
-
-    const view = new DataView(buffer);
-    const data = new Int16Array(expectedCount);
-    for (let i = 0; i < expectedCount; i += 1) {
-      data[i] = view.getInt16(i * 2, true);
-    }
-
-    const sampler = new DemGridSampler({
-      width: manifest.grid.width,
-      height: manifest.grid.height,
-      bbox: manifest.grid.bbox,
-      scale: manifest.grid.scale,
-      nodata: manifest.grid.nodata,
-      data,
-    });
+    const sampler = await loadDemGridFromSpec(baseUrl, manifest.grid);
+    if (!sampler) return null;
 
     return { manifest, sampler };
   } catch {

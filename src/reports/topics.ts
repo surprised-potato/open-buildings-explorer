@@ -1,0 +1,950 @@
+/**
+ * Topic reports. Each topic works at every scope: at the province it compares the LGUs, at an LGU it compares
+ * its barangays (reusing the LGU reports in lguReports.ts), and for a barangay it profiles the one place against
+ * its LGU and the province. All comparison numbers come from the unit model (units.ts).
+ */
+import type { BuildingPoiRecord } from '../layers/types';
+import type { BarangayBundle } from '../utils/barangayData';
+import { AGE_LABELS, AGE_BANDS } from '../utils/barangayData';
+import type { MobilitySimStats } from '../utils/mobilityTypes';
+import type { ReportChart } from './charts';
+import type { CorridorSnapshot } from './corridors';
+import {
+  PROPERTY_CAVEAT,
+  barangayProfile,
+  businessReport,
+  citySnapshot,
+  corridorReport,
+  dataQuality,
+  electricityReport,
+  hazardCaveats,
+  mobilityReport,
+  propertyReport,
+  purposeReport,
+  ranking,
+  terrainReport,
+  tripGenReport,
+  zonalCaveat,
+} from './lguReports';
+import type { TripGenSnapshot } from './tripGeneration';
+import type { ReportContext, ReportOutput, ReportSection, ReportTable, ReportTile, UnelectrifiedCluster } from './types';
+import { CLASS_LABELS, PURPOSE_LABELS, d, rankAmong, type ReportUnit, type ScopeData, type ScopeLevel } from './units';
+
+// ---------------------------------------------------------------- formatting
+
+const fin = (v: number | null | undefined): v is number => v !== null && v !== undefined && Number.isFinite(v);
+export const n0 = (v: number | null | undefined) => (fin(v) ? Math.round(v).toLocaleString('en-PH') : '–');
+export const n1 = (v: number | null | undefined) => (fin(v) ? v.toLocaleString('en-PH', { maximumFractionDigits: 1 }) : '–');
+export const p1 = (v: number | null | undefined) => (fin(v) ? `${v.toFixed(1)}%` : '–');
+const p0 = (v: number | null | undefined) => (fin(v) ? `${v.toFixed(0)}%` : '–');
+/** ₱ with a B / M suffix. */
+export function money(v: number | null | undefined): string {
+  if (!fin(v)) return '–';
+  if (Math.abs(v) >= 1e9) return `₱${(v / 1e9).toLocaleString('en-PH', { maximumFractionDigits: 1 })} B`;
+  if (Math.abs(v) >= 1e6) return `₱${(v / 1e6).toLocaleString('en-PH', { maximumFractionDigits: 0 })} M`;
+  return `₱${n0(v)}`;
+}
+const mPeso = (v: number) => Math.round(v / 1e6);
+const sum = (xs: number[]) => xs.reduce((s, v) => s + v, 0);
+
+// ---------------------------------------------------------------- scope helpers
+
+const peerNoun = (u: ReportUnit) => (u.level === 'lgu' ? 'LGUs' : 'barangays');
+const childNoun = (data: ScopeData) => (data.subject.level === 'province' ? 'LGU' : 'Barangay');
+/** Lower-case child noun for running text ("LGU" stays upper case). */
+const childWord = (data: ScopeData) => (data.subject.level === 'province' ? 'LGU' : 'barangay');
+
+/** The subject, then its LGU (for a barangay), then the province: the rows of "this vs that" charts. */
+function chain(data: ScopeData): ReportUnit[] {
+  const out = [data.subject];
+  if (data.parent && data.parent !== data.province.province) out.push(data.parent);
+  if (data.subject !== data.province.province) out.push(data.province.province);
+  return out;
+}
+
+/** "#4 of 32 LGUs · 2.1× province" for the subject's value of `get`. */
+function compareLine(data: ScopeData, get: (u: ReportUnit) => number | null | undefined, opts: { ratio?: boolean } = {}): string | undefined {
+  const parts: string[] = [];
+  const s = data.subject;
+  if (s.level !== 'province') {
+    const r = rankAmong(data.peers, s, get);
+    if (r) parts.push(`#${r.rank} of ${r.of} ${s.level === 'barangay' ? `in ${s.lguName}` : peerNoun(s)}`);
+    if (s.level === 'barangay') {
+      const rp = rankAmong(data.province.barangays, s, get);
+      if (rp) parts.push(`#${rp.rank} of ${rp.of} in province`);
+    }
+    if (opts.ratio && data.parent) {
+      const mine = get(s);
+      const theirs = get(data.parent);
+      if (fin(mine) && fin(theirs) && theirs > 0) {
+        parts.push(`${(mine / theirs).toLocaleString('en-PH', { maximumFractionDigits: 1 })}× ${data.parent.level === 'province' ? 'province' : 'LGU'}`);
+      }
+    }
+  }
+  return parts.length ? parts.join(' · ') : undefined;
+}
+
+function tile(data: ScopeData, label: string, value: string, get?: (u: ReportUnit) => number | null | undefined, ratio = false): ReportTile {
+  return { label, value, sub: get ? compareLine(data, get, { ratio }) : undefined };
+}
+
+type Col = [string, (u: ReportUnit) => string | number | null];
+
+/** One row per unit, with row ids so the panel can drill into it. */
+function unitTable(units: ReportUnit[], cols: Col[], sortBy: (u: ReportUnit) => number, nameCol: string): ReportTable {
+  const rows = [...units].sort((a, b) => sortBy(b) - sortBy(a));
+  return {
+    columns: [nameCol, ...cols.map((c) => c[0])],
+    rows: rows.map((u) => [u.name, ...cols.map((c) => c[1](u))]),
+    rowIds: rows.map((u) => u.id),
+  };
+}
+
+const top = (units: ReportUnit[], by: (u: ReportUnit) => number, n = 15) => [...units].sort((a, b) => by(b) - by(a)).slice(0, n);
+const shortName = (u: ReportUnit) => u.name.replace(/ City$/, '');
+
+function header(data: ScopeData, title: string): Pick<ReportOutput, 'title' | 'subtitle'> {
+  const s = data.subject;
+  const where =
+    s.level === 'province'
+      ? `${data.province.name} · ${data.province.lgus.length} LGUs · ${n0(s.facts.barangays)} barangays`
+      : s.level === 'lgu'
+        ? `${s.name} · ${s.kind === 'city' ? 'City' : 'Municipality'} · ${n0(s.facts.barangays)} barangays`
+        : `${/^barangay\b/i.test(s.name) ? s.name : `Barangay ${s.name}`} · ${s.lguName}${s.kind ? ` · ${s.kind}` : ''}`;
+  return { title: `${title}: ${s.name}`, subtitle: where };
+}
+
+function tilesSection(tiles: ReportTile[]): ReportSection {
+  return { heading: 'At a glance', tiles };
+}
+
+// ---------------------------------------------------------------- LGU report context (old reports)
+
+export interface LiveInputs {
+  pois?: Record<string, BuildingPoiRecord> | null;
+  clusters?: UnelectrifiedCluster[] | null;
+  mobilityStats?: MobilitySimStats | null;
+  tripGen?: TripGenSnapshot | null;
+  corridors?: CorridorSnapshot | null;
+  corridorA?: string | null;
+  corridorB?: string | null;
+}
+
+/** The context the LGU reports were written against, built from one LGU's bundle. */
+export function lguContext(b: BarangayBundle, barangay: string | null, live: LiveInputs = {}): ReportContext | null {
+  if (!b.analytics) return null;
+  return {
+    placeName: b.place?.displayName ?? b.slug,
+    analytics: b.analytics,
+    property: b.property,
+    population: b.population,
+    electrification: b.electrification ? { meta: b.electrification, clusters: live.clusters ?? [] } : null,
+    purposeMix: b.demand && b.demographics ? { demand: b.demand, demographics: b.demographics, typology: b.typology } : null,
+    pois: live.pois ?? {},
+    barangay,
+    mobilityStats: live.mobilityStats ?? null,
+    tripGen: live.tripGen ?? null,
+    corridors: live.corridors ?? null,
+    corridorA: live.corridorA ?? null,
+    corridorB: live.corridorB ?? null,
+    zonalTierCounts: b.zonal?.tierCounts ?? null,
+    zonalTierLabels: b.zonal?.tierLabels ?? null,
+  };
+}
+
+// ---------------------------------------------------------------- topic type
+
+export interface TopicView {
+  id: string;
+  label: string;
+  /** Reads the mobility simulation, which runs only for the LGU open on the map. */
+  needsSim?: boolean;
+  needsCorridors?: boolean;
+  needsTripTally?: boolean;
+}
+
+export interface TopicInput {
+  data: ScopeData;
+  /** LGU-report context for LGU and barangay scope. */
+  ctx: ReportContext | null;
+  view: string | null;
+  /** True when the scope's LGU is the one open on the map (the simulation is available). */
+  isActivePlace: boolean;
+}
+
+export interface Topic {
+  id: string;
+  title: string;
+  description: string;
+  /** Sub-reports at a scope (only Mobility has more than one). */
+  views?: (level: ScopeLevel) => TopicView[];
+  /** Extra per-LGU files the panel should load for this topic at LGU / barangay scope. */
+  needs?: { pois?: boolean; clusters?: boolean };
+  build: (input: TopicInput) => ReportOutput;
+}
+
+/** Sections of an LGU report, without its own title (the topic header replaces it). */
+const lguSections = (out: ReportOutput) => out.sections;
+
+// ---------------------------------------------------------------- shared column sets
+
+const overviewCols = (level: ScopeLevel): Col[] => [
+  ...(level === 'province' ? ([['Barangays', (u) => u.facts.barangays]] as Col[]) : ([['Area type', (u) => u.kind ?? '–']] as Col[])),
+  ['Residents', (u) => Math.round(u.facts.population)],
+  ['Area km²', (u) => n1(u.facts.areaKm2)],
+  ['Buildings', (u) => u.facts.buildings],
+  ['Buildings/km²', (u) => Math.round(d(u).buildingDensity ?? 0)],
+  ['Coverage %', (u) => n1(d(u).coveragePct)],
+  ['Commercial %', (u) => n1(d(u).commercialPct)],
+  ['POIs', (u) => u.facts.poiCount],
+  ['Value ₱M', (u) => mPeso(d(u).valueTotal)],
+  ['People in dark buildings', (u) => Math.round(d(u).darkPeople)],
+  ['Residents reached by surge', (u) => Math.round(d(u).surgeResidents)],
+];
+
+function overviewTiles(data: ScopeData): ReportTile[] {
+  const s = data.subject;
+  const x = d(s);
+  return [
+    tile(data, 'Residents (PSA 2020)', n0(s.facts.population), (u) => u.facts.population),
+    tile(data, 'Buildings', n0(s.facts.buildings), (u) => u.facts.buildings),
+    tile(data, 'Buildings per km²', n0(x.buildingDensity), (u) => d(u).buildingDensity, true),
+    tile(data, 'Est. property value', money(x.valueTotal), (u) => d(u).valueTotal),
+    tile(data, 'People in dark buildings', n0(x.darkPeople), (u) => d(u).darkPeople),
+    tile(data, 'Residents reached by surge', n0(x.surgeResidents), (u) => d(u).surgeResidents),
+  ];
+}
+
+function classDonut(u: ReportUnit): ReportChart {
+  return {
+    kind: 'donut',
+    title: 'Buildings by class',
+    centerLabel: 'buildings',
+    items: CLASS_LABELS.map((label, i) => ({ label, value: u.facts.classes[i] ?? 0 })),
+  };
+}
+
+function childrenSection(data: ScopeData, heading: string, cols: Col[], sortBy: (u: ReportUnit) => number, charts: ReportChart[] = [], note?: string): ReportSection[] {
+  if (!data.children.length) return [];
+    const noun = childWord(data);
+  const keepNote = note && data.subject.level === 'province';
+  const fix = (c: ReportChart): ReportChart => ({ ...c, title: c.title.replace(/LGUs/g, `${noun}s`) });
+  return [{ heading, charts: charts.map(fix), table: unitTable(data.children, cols, sortBy, childNoun(data)), note: keepNote ? note : `Click a row to open that ${noun}.` }];
+}
+
+// ---------------------------------------------------------------- topics
+
+const overview: Topic = {
+  id: 'overview',
+  title: 'Overview',
+  description: 'Headline numbers, building mix and how this place compares.',
+  build: ({ data, ctx }) => {
+    const s = data.subject;
+    const head = header(data, 'Overview');
+    const tiles = tilesSection(overviewTiles(data));
+    if (s.level === 'province') {
+      return {
+        ...head,
+        sections: [
+          tiles,
+          { heading: 'Building mix', charts: [classDonut(s)], facts: [['Area', `${n0(s.facts.areaKm2)} km²`], ['Floor area', `${n1(s.facts.gfaM2 / 1e6)} million m²`], ['Points of interest', n0(s.facts.poiCount)]] },
+          ...childrenSection(data, 'LGUs side by side', overviewCols('province'), (u) => u.facts.population, [
+            { kind: 'bar', title: 'Residents by LGU', items: top(data.children, (u) => u.facts.population, 32).map((u) => ({ label: shortName(u), value: u.facts.population })) },
+            {
+              kind: 'scatter',
+              title: 'Density vs tree cover',
+              xLabel: 'Buildings per km²',
+              yLabel: 'Tree cover %',
+              points: data.children.filter((u) => d(u).treePct !== null).map((u) => ({ label: shortName(u), x: d(u).buildingDensity ?? 0, y: d(u).treePct ?? 0 })),
+              note: 'Each dot is one LGU.',
+            },
+          ]),
+        ],
+        caveats: ['Building classes come from OSM tags, Overture and heuristics; many buildings are unclassified.', 'Population is PSA 2020, spread to buildings by residential floor area.'],
+      };
+    }
+    if (s.level === 'lgu' && ctx) {
+      const snap = citySnapshot.build(ctx);
+      const rank = ranking.build(ctx);
+      return {
+        ...head,
+        sections: [
+          tiles,
+          ...lguSections(snap).filter((x) => x.heading !== 'Most built-up barangays'),
+          ...childrenSection(data, 'Barangays side by side', overviewCols('lgu'), (u) => u.facts.population, rank.sections[0].charts ?? []),
+        ],
+        caveats: snap.caveats,
+      };
+    }
+    if (s.level === 'barangay' && ctx) {
+      const prof = barangayProfile.build(ctx);
+      return { ...head, sections: [tiles, ...lguSections(prof)], caveats: prof.caveats };
+    }
+    return { ...head, sections: [tiles], caveats: [] };
+  },
+};
+
+const people: Topic = {
+  id: 'people',
+  title: 'People',
+  description: 'Residents, age structure, density, and the census against WorldPop.',
+  build: ({ data }) => {
+    const s = data.subject;
+    const x = d(s);
+    const ages = AGE_BANDS.map((k) => AGE_LABELS[k]);
+    return {
+      ...header(data, 'People'),
+      sections: [
+        tilesSection([
+          tile(data, 'Residents (PSA 2020)', n0(s.facts.population), (u) => u.facts.population),
+          { label: 'WorldPop 2020 estimate', value: n0(s.facts.worldpop), sub: fin(x.worldpopDiffPct) ? `${x.worldpopDiffPct > 0 ? '+' : ''}${x.worldpopDiffPct.toFixed(0)}% vs census` : undefined },
+          tile(data, 'Residents per km²', n0(x.popDensity), (u) => d(u).popDensity, true),
+          tile(data, 'Children (0–14)', p1(x.childrenPct), (u) => d(u).childrenPct),
+          tile(data, 'Seniors (60+)', p1(x.seniorsPct), (u) => d(u).seniorsPct),
+          tile(data, 'Residents per home', n1(x.residentsPerHome), (u) => d(u).residentsPerHome),
+        ]),
+        {
+          heading: 'Age structure',
+          charts: [
+            { kind: 'bar', title: 'Residents by age', items: ages.map((label, i) => ({ label, value: Math.round(s.facts.ages[i] ?? 0) })) },
+            ...(chain(data).length > 1
+              ? ([{ kind: 'stack', title: 'Age mix compared', series: ages, normalize: true, rows: chain(data).map((u) => ({ label: shortName(u), values: u.facts.ages })) }] as ReportChart[])
+              : []),
+          ],
+          table: { columns: ['Age', 'Residents', 'Share'], rows: ages.map((a, i) => [a, n0(s.facts.ages[i]), p1((100 * (s.facts.ages[i] ?? 0)) / Math.max(1, sum(s.facts.ages)))]) },
+        },
+        ...childrenSection(
+          data,
+          `Residents by ${childWord(data)}`,
+          [
+            ...(s.level === 'lgu' ? ([['Area type', (u) => u.kind ?? '–']] as Col[]) : []),
+            ['Residents', (u) => Math.round(u.facts.population)],
+            ['WorldPop', (u) => Math.round(u.facts.worldpop)],
+            ['WorldPop vs census', (u) => (fin(d(u).worldpopDiffPct) ? `${d(u).worldpopDiffPct! > 0 ? '+' : ''}${d(u).worldpopDiffPct!.toFixed(0)}%` : '–')],
+            ['Per km²', (u) => Math.round(d(u).popDensity ?? 0)],
+            ['Children %', (u) => n1(d(u).childrenPct)],
+            ['Seniors %', (u) => n1(d(u).seniorsPct)],
+            ['Per home', (u) => n1(d(u).residentsPerHome)],
+          ],
+          (u) => u.facts.population,
+          [
+            { kind: 'bar', title: `Most residents, top 15`, items: top(data.children, (u) => u.facts.population).map((u) => ({ label: shortName(u), value: Math.round(u.facts.population) })) },
+            {
+              kind: 'scatter',
+              title: 'Census vs WorldPop',
+              xLabel: 'PSA 2020 residents',
+              yLabel: 'WorldPop 2020',
+              points: data.children.filter((u) => u.facts.worldpop > 0).map((u) => ({ label: shortName(u), x: u.facts.population, y: u.facts.worldpop })),
+              note: 'Dots above the diagonal are where WorldPop counts more people than the census.',
+            },
+          ]
+        ),
+      ],
+      caveats: [
+        'Residents: PSA 2020 Census of Population and Housing (via HDX, CC BY), spread over each barangay’s homes by residential floor area.',
+        'WorldPop 2020 (constrained, 100 m) is a modelled grid, shown as a second opinion; it often differs from the census in rural barangays.',
+      ],
+    };
+  },
+};
+
+const buildings: Topic = {
+  id: 'buildings',
+  title: 'Buildings & land use',
+  description: 'Building classes, floor area, height, land cover and new construction.',
+  build: ({ data }) => {
+    const s = data.subject;
+    const x = d(s);
+    const codes = data.province.firstSeenCodes;
+    const lcKeys = Object.entries(s.facts.landcoverKm2).sort((a, b) => b[1] - a[1]).map(([k]) => k).filter((k) => (x.landcoverPct[k] ?? 0) >= 0.5);
+    const lcLabel = (k: string) => data.province.landcoverLabels[k] ?? k;
+    return {
+      ...header(data, 'Buildings & land use'),
+      sections: [
+        tilesSection([
+          tile(data, 'Buildings', n0(s.facts.buildings), (u) => u.facts.buildings),
+          tile(data, 'Floor area (est.)', `${n1(s.facts.gfaM2 / 1e6)} M m²`, (u) => u.facts.gfaM2),
+          tile(data, 'Built coverage', p1(x.coveragePct), (u) => d(u).coveragePct, true),
+          tile(data, 'Mean height', `${n1(x.meanHeight)} m`, (u) => d(u).meanHeight),
+          tile(data, 'Commercial and mixed use', p1(x.commercialPct), (u) => d(u).commercialPct),
+          tile(data, 'First seen 2017–2023', n0(x.newSince2017), (u) => d(u).newSince2017),
+        ]),
+        {
+          heading: 'Building mix',
+          charts: [
+            classDonut(s),
+            ...(chain(data).length > 1
+              ? ([{ kind: 'stack', title: 'Class mix compared', series: CLASS_LABELS, normalize: true, rows: chain(data).map((u) => ({ label: shortName(u), values: u.facts.classes })) }] as ReportChart[])
+              : []),
+          ],
+          table: { columns: ['Class', 'Buildings', 'Share'], rows: CLASS_LABELS.map((c, i) => [c, n0(s.facts.classes[i]), p1(x.classPct[i])]) },
+        },
+        ...(lcKeys.length
+          ? [
+              {
+                heading: 'Land cover (satellite, 10 m)',
+                charts: [
+                  {
+                    kind: 'stack',
+                    title: 'Share of area',
+                    series: lcKeys.map(lcLabel),
+                    normalize: true,
+                    rows: chain(data).map((u) => ({ label: shortName(u), values: lcKeys.map((k) => u.facts.landcoverKm2[k] ?? 0) })),
+                  },
+                ] as ReportChart[],
+                table: { columns: ['Land cover', 'km²', 'Share'], rows: lcKeys.map((k) => [lcLabel(k), n1(s.facts.landcoverKm2[k]), p1(x.landcoverPct[k])]) },
+                note: 'Tree cover includes canopy over houses and gardens, so it is much higher than mapped parks.',
+              } as ReportSection,
+            ]
+          : []),
+        ...(s.facts.has.firstSeen
+          ? [
+              {
+                heading: 'When buildings first appear (satellite)',
+                charts: [
+                  {
+                    kind: 'bar',
+                    title: 'Buildings by first-seen year',
+                    items: s.facts.firstSeen.slice(1).map((v, i) => ({ label: codes[i + 1] ?? String(i + 1), value: v })),
+                  },
+                ] as ReportChart[],
+                facts: [
+                  ['Present by 2016', n0(s.facts.firstSeen[1])],
+                  ['First seen 2017–2023', n0(x.newSince2017)],
+                  ['New building sites', n0(s.facts.newSites)],
+                  ['No building signal in 2023', n0(s.facts.firstSeen[0])],
+                ] as Array<[string, string]>,
+              } as ReportSection,
+            ]
+          : []),
+        ...childrenSection(
+          data,
+          `Buildings by ${childWord(data)}`,
+          [
+            ['Buildings', (u) => u.facts.buildings],
+            ['Per km²', (u) => Math.round(d(u).buildingDensity ?? 0)],
+            ['Coverage %', (u) => n1(d(u).coveragePct)],
+            ['Floor area m²', (u) => Math.round(u.facts.gfaM2)],
+            ['Mean height m', (u) => n1(d(u).meanHeight)],
+            ['Residential %', (u) => n1(d(u).classPct[0])],
+            ['Commercial + mixed %', (u) => n1(d(u).commercialPct)],
+            ['Industrial %', (u) => n1(d(u).classPct[3])],
+            ['Unclassified %', (u) => n1(d(u).unclassifiedPct)],
+            ['Tree cover %', (u) => n1(d(u).treePct)],
+            ['Built-up %', (u) => n1(d(u).builtPct)],
+            ['First seen 2017+', (u) => d(u).newSince2017],
+          ],
+          (u) => u.facts.buildings,
+          [{ kind: 'bar', title: 'Buildings first seen 2017–2023, top 15', items: top(data.children, (u) => d(u).newSince2017).map((u) => ({ label: shortName(u), value: d(u).newSince2017 })) }]
+        ),
+      ],
+      caveats: [
+        'Building classes come from OSM tags, Overture and heuristics; many buildings are unclassified.',
+        'Heights are mostly estimated from footprint and context; few buildings have a measured height.',
+        'First-seen years come from the Open Buildings 2.5D Temporal dataset (presence score ≥ 0.5 by year).',
+      ],
+    };
+  },
+};
+
+function zonalSources(data: ScopeData, units: ReportUnit[]): string[] {
+  const byDo = new Map<string, string[]>();
+  for (const u of units) {
+    const z = data.province.bundles.get(u.lgu ?? '')?.analytics?.zonal;
+    if (!z) continue;
+    const key = `DO ${z.department_order} (effective ${z.effectivity})`;
+    byDo.set(key, [...(byDo.get(key) ?? []), shortName(u)]);
+  }
+  return [...byDo.entries()].map(([k, v]) => `${k}: ${v.join(', ')}`);
+}
+
+const property: Topic = {
+  id: 'property',
+  title: 'Property value',
+  description: 'Estimated land and structure value from BIR zonal values and building size.',
+  build: ({ data, ctx }) => {
+    const s = data.subject;
+    const x = d(s);
+    const v = s.facts.value;
+    const tiles = tilesSection([
+      tile(data, 'Est. total value', money(x.valueTotal), (u) => d(u).valueTotal),
+      tile(data, 'Land', money(v.land), (u) => u.facts.value.land),
+      tile(data, 'Structures', money(v.structure), (u) => u.facts.value.structure),
+      tile(data, 'Mean per building', money(x.valuePerBuilding), (u) => d(u).valuePerBuilding, true),
+      tile(data, 'Matched to a named street', p1(x.streetMatchPct), (u) => d(u).streetMatchPct),
+    ]);
+    const head = header(data, 'Property value');
+    if (s.level === 'lgu' && ctx?.property) {
+      const out = propertyReport.build(ctx);
+      return { ...head, sections: [tiles, ...lguSections(out)], caveats: out.caveats };
+    }
+    const groups = Object.entries(v.byGroup).sort((a, b) => b[1].total - a[1].total);
+    const tierLabels = data.province.tierLabels;
+    const sections: ReportSection[] = [
+      tiles,
+      {
+        heading: 'Value by land use',
+        charts: [
+          { kind: 'donut', title: 'Land vs structures', centerLabel: '₱ total', items: [{ label: 'Land', value: v.land }, { label: 'Structures', value: v.structure }] },
+          { kind: 'bar', title: 'Value by land use (₱M)', items: groups.map(([k, g]) => ({ label: k[0].toUpperCase() + k.slice(1), value: mPeso(g.total) })) },
+        ],
+        table: {
+          columns: ['Land use', 'Buildings', 'Value ₱M', 'Mean per building'],
+          rows: groups.map(([k, g]) => [k[0].toUpperCase() + k.slice(1), n0(g.buildings), n0(mPeso(g.total)), money(g.total / Math.max(1, g.buildings))]),
+        },
+      },
+      {
+        heading: 'How reliable is the zonal match?',
+        charts: [
+          {
+            kind: 'bar',
+            title: 'Buildings by match level',
+            items: v.tiers.map((t, i) => ({ label: tierLabels[i] ?? `Tier ${i + 1}`, value: t })).filter((t) => t.value > 0),
+          },
+        ],
+        note: 'Only buildings matched to a named street use that street’s value; the rest use the barangay “all other streets” value.',
+      },
+    ];
+    if (s.level === 'barangay' && s.item) {
+      const it = s.item;
+      sections.push({
+        heading: 'BIR zonal values (land)',
+        facts: [
+          ['Residential median', it.zonal_res_median ? `₱${n0(it.zonal_res_median)}/m²` : '–'],
+          ['Residential max', it.zonal_res_max ? `₱${n0(it.zonal_res_max)}/m²` : '–'],
+          ['Commercial median', it.zonal_com_median ? `₱${n0(it.zonal_com_median)}/m²` : '–'],
+          ['Commercial max', it.zonal_com_max ? `₱${n0(it.zonal_com_max)}/m²` : '–'],
+        ],
+        table: it.zonal_top_commercial?.length
+          ? { columns: ['Top commercial street', 'Vicinity', '₱/m²'], rows: it.zonal_top_commercial.map((t) => [t.street, t.vicinity, n0(t.value)]) }
+          : undefined,
+      });
+    }
+    sections.push(
+      ...childrenSection(
+        data,
+        `Value by ${childWord(data)}`,
+        [
+          ['Buildings valued', (u) => u.facts.value.buildings],
+          ['Land ₱M', (u) => mPeso(u.facts.value.land)],
+          ['Structures ₱M', (u) => mPeso(u.facts.value.structure)],
+          ['Total ₱M', (u) => mPeso(d(u).valueTotal)],
+          ['Mean ₱ per building', (u) => Math.round(d(u).valuePerBuilding ?? 0)],
+          ['Street-level match %', (u) => n1(d(u).streetMatchPct)],
+        ],
+        (u) => d(u).valueTotal,
+        [
+          {
+            kind: 'stack',
+            title: 'Estimated value, top 15 LGUs (₱)',
+            series: ['Land', 'Structures'],
+            normalize: false,
+            rows: top(data.children, (u) => d(u).valueTotal).map((u) => ({ label: shortName(u), values: [u.facts.value.land, u.facts.value.structure] })),
+          },
+        ]
+      )
+    );
+    const zs = s.level === 'province' ? zonalSources(data, data.children) : ctx ? [zonalCaveat(ctx)] : [];
+    if (s.level === 'province' && zs.length) sections.push({ heading: 'Zonal value sources', facts: zs.map((z) => { const [k, ...r] = z.split(': '); return [k, r.join(': ')] as [string, string]; }) });
+    return { ...head, sections, caveats: [PROPERTY_CAVEAT, ...(s.level === 'province' ? ['Zonal values are BIR tax floors per street, not market prices, and cover land only. Each LGU uses its own BIR department order (listed above).'] : zs)] };
+  },
+};
+
+const EL_SHORT = ['No data', 'Built after 2020', 'Electrified', 'Uncertain', 'Unelectrified', 'Unelectrified, remote', 'Remote, no score'];
+
+const electricity: Topic = {
+  id: 'electricity',
+  title: 'Electricity',
+  description: 'Likely electricity access from night-time light (HREA 2013–2020), and who lives in dark areas.',
+  needs: { clusters: true },
+  build: ({ data, ctx }) => {
+    const s = data.subject;
+    const x = d(s);
+    const years = data.province.years;
+    const lastLit = x.litShare[x.litShare.length - 1];
+    const firstLit = x.litShare[0];
+    const tiles = tilesSection([
+      tile(data, 'Buildings likely electrified', p1(x.electrifiedPct), (u) => d(u).electrifiedPct),
+      tile(data, 'People in dark buildings (census)', n0(x.darkPeople), (u) => d(u).darkPeople),
+      { label: 'People in dark buildings (WorldPop)', value: n0(x.darkPeopleWp) },
+      tile(data, 'Dark buildings', n0(x.darkBuildings), (u) => d(u).darkBuildings),
+      tile(data, 'Remote buildings (1 km+ from light)', n0(x.remoteBuildings), (u) => d(u).remoteBuildings),
+      { label: `Lit share ${years[years.length - 1]}`, value: fin(lastLit) ? p1(100 * lastLit) : '–', sub: fin(firstLit) ? `${p1(100 * firstLit)} in ${years[0]}` : undefined },
+    ]);
+    const head = header(data, 'Electricity');
+    if (s.level === 'lgu' && ctx?.electrification) {
+      const out = electricityReport.build(ctx);
+      return { ...head, sections: [tiles, ...lguSections(out)], caveats: out.caveats };
+    }
+    const meta = [...data.province.bundles.values()].find((b) => b.electrification)?.electrification;
+    const sections: ReportSection[] = [
+      tiles,
+      {
+        heading: 'People by likely access',
+        charts: [
+          { kind: 'donut', title: 'People by class (census-matched)', centerLabel: 'people', items: s.facts.el.peoplePsa.map((v, i) => ({ label: EL_SHORT[i], value: Math.round(v) })).filter((i) => i.value > 0) },
+          {
+            kind: 'bar',
+            title: 'Share of scored buildings lit (light score ≥ 0.5)',
+            items: years.map((y, i) => ({ label: String(y), value: (x.litShare[i] ?? 0) * 100, display: fin(x.litShare[i]) ? `${(100 * x.litShare[i]!).toFixed(1)}%` : '–' })),
+          },
+        ],
+        table: {
+          columns: ['Class', 'Buildings', 'People (census)', 'People (WorldPop)'],
+          rows: EL_SHORT.map((c, i) => [c, n0(s.facts.el.buildings[i]), n0(s.facts.el.peoplePsa[i]), n0(s.facts.el.peopleWp[i])]).filter((_, i) => (s.facts.el.buildings[i] ?? 0) > 0),
+        },
+      },
+    ];
+    sections.push(
+      ...childrenSection(
+        data,
+        `Access by ${childWord(data)}`,
+        [
+          ['Buildings', (u) => sum(u.facts.el.buildings)],
+          ['Electrified %', (u) => n1(d(u).electrifiedPct)],
+          ['Uncertain', (u) => u.facts.el.buildings[3] ?? 0],
+          ['Unelectrified', (u) => u.facts.el.buildings[4] ?? 0],
+          ['Remote', (u) => d(u).remoteBuildings],
+          ['People dark (census)', (u) => Math.round(d(u).darkPeople)],
+          ['People dark (WorldPop)', (u) => Math.round(d(u).darkPeopleWp)],
+          [`Lit ${years[0]}`, (u) => p0(fin(d(u).litShare[0]) ? 100 * d(u).litShare[0]! : null)],
+          [`Lit ${years[years.length - 1]}`, (u) => p0(fin(d(u).litShare[years.length - 1]) ? 100 * d(u).litShare[years.length - 1]! : null)],
+          ['Dark clusters', (u) => data.province.bundles.get(u.lgu ?? '')?.electrification?.clusters ?? null],
+        ],
+        (u) => d(u).darkPeople,
+        [
+          {
+            kind: 'stack',
+            title: 'People by class, top 15 LGUs by people in dark buildings',
+            series: ['Electrified', 'Uncertain', 'Unelectrified', 'Remote'],
+            normalize: false,
+            rows: top(data.children, (u) => d(u).darkPeople).map((u) => ({
+              label: shortName(u),
+              values: [u.facts.el.peoplePsa[2], u.facts.el.peoplePsa[3], u.facts.el.peoplePsa[4], (u.facts.el.peoplePsa[5] ?? 0) + (u.facts.el.peoplePsa[6] ?? 0)],
+            })),
+          },
+        ],
+        'Click a row to open that LGU, with its barangays and largest remote dark clusters.'
+      )
+    );
+    return {
+      ...head,
+      sections,
+      caveats: [
+        meta?.note ?? 'Estimate from night-time satellite light; dark does not mean unelectrified for certain.',
+        meta?.source ?? 'HREA v1.1 (University of Michigan / World Bank), CC BY 4.0.',
+        'Lit share for an LGU or the province weights each barangay by its scored buildings.',
+      ],
+    };
+  },
+};
+
+const hazards: Topic = {
+  id: 'hazards',
+  title: 'Hazards',
+  description: 'Buildings, residents and value reached by modelled storm surge or below 3 m elevation.',
+  build: ({ data, ctx }) => {
+    const s = data.subject;
+    const x = d(s);
+    const v = s.facts.value;
+    const lowM = [...data.province.bundles.values()].find((b) => b.property)?.property?.lowLyingM ?? 3;
+    const tiles = tilesSection([
+      tile(data, 'Buildings reached by surge', n0(x.surgeBuildings), (u) => d(u).surgeBuildings),
+      tile(data, 'Residents reached by surge', n0(x.surgeResidents), (u) => d(u).surgeResidents),
+      tile(data, 'Value reached by surge', money(x.surgeValue), (u) => d(u).surgeValue),
+      tile(data, 'Share of buildings reached', p1(x.surgeSharePct), (u) => d(u).surgeSharePct),
+      tile(data, `Buildings below ${lowM} m`, n0(x.lowLyingBuildings), (u) => d(u).lowLyingBuildings),
+      tile(data, `Value below ${lowM} m`, money(x.lowLyingValue), (u) => d(u).lowLyingValue),
+    ]);
+    const head = header(data, 'Hazards');
+    if (s.level === 'lgu' && ctx?.property) {
+      const out = terrainReport.build(ctx);
+      return { ...head, sections: [tiles, ...lguSections(out)], caveats: out.caveats };
+    }
+    const labels = data.province.surgeLabels;
+    const sections: ReportSection[] = [
+      tiles,
+      {
+        heading: 'Storm surge: by the lowest surge that reaches a building',
+        charts: [{ kind: 'bar', title: 'Buildings by lowest surge band', items: [1, 2, 3, 4].map((l) => ({ label: labels[l] ?? `Level ${l}`, value: v.surge[l] ?? 0 })) }],
+        table: {
+          columns: ['Surge band', 'Buildings', 'Residents', 'Value ₱M'],
+          rows: [1, 2, 3, 4].map((l) => [labels[l] ?? `Level ${l}`, n0(v.surge[l]), n0(s.facts.surgeResidents[l]), n0(mPeso(v.surgeValue[l] ?? 0))]),
+        },
+        note: 'Surge areas are nested: a building listed under 2-3 m is also reached by every larger surge.',
+      },
+      {
+        heading: 'Terrain',
+        facts: [
+          ['Mean elevation', fin(x.meanElev) ? `${n1(x.meanElev)} m` : '–'],
+          ['Elevation range', s.facts.elevMin === null ? '–' : `${n1(s.facts.elevMin)} to ${n1(s.facts.elevMax)} m`],
+          ['Low-lying land share', p1(x.lowLyingPct)],
+          [`Buildings below ${lowM} m`, `${n0(v.lowLying)} of ${n0(v.withElev)}`],
+        ],
+      },
+    ];
+    sections.push(
+      ...childrenSection(
+        data,
+        `Exposure by ${childWord(data)}`,
+        [
+          ['Buildings', (u) => u.facts.value.buildings],
+          ['Reached by surge', (u) => d(u).surgeBuildings],
+          ['Share reached %', (u) => n1(d(u).surgeSharePct)],
+          ['Reached at 2-3 m', (u) => u.facts.value.surge[1] ?? 0],
+          ['Residents reached', (u) => Math.round(d(u).surgeResidents)],
+          ['Value reached ₱M', (u) => mPeso(d(u).surgeValue)],
+          [`Below ${lowM} m`, (u) => d(u).lowLyingBuildings],
+          [`Value below ${lowM} m ₱M`, (u) => mPeso(d(u).lowLyingValue)],
+          ['Low-lying land %', (u) => n1(d(u).lowLyingPct)],
+        ],
+        (u) => d(u).surgeValue,
+        [
+          { kind: 'bar', title: 'Value reached by surge, top 15 (₱M)', items: top(data.children, (u) => d(u).surgeValue).filter((u) => d(u).surgeValue > 0).map((u) => ({ label: shortName(u), value: mPeso(d(u).surgeValue) })) },
+          { kind: 'bar', title: 'Residents reached by surge, top 15', items: top(data.children, (u) => d(u).surgeResidents).filter((u) => d(u).surgeResidents > 0).map((u) => ({ label: shortName(u), value: Math.round(d(u).surgeResidents) })) },
+        ]
+      )
+    );
+    return { ...head, sections, caveats: [...hazardCaveats(lowM), PROPERTY_CAVEAT] };
+  },
+};
+
+const business: Topic = {
+  id: 'business',
+  title: 'Business & places',
+  description: 'Points of interest by category, commercial buildings and hubs.',
+  needs: { pois: true },
+  build: ({ data, ctx }) => {
+    const s = data.subject;
+    const x = d(s);
+    const cats = Object.entries(s.facts.pois).sort((a, b) => b[1] - a[1]);
+    const tiles = tilesSection([
+      tile(data, 'Points of interest', n0(s.facts.poiCount), (u) => u.facts.poiCount),
+      tile(data, 'POIs per km²', n1(x.poiDensity), (u) => d(u).poiDensity, true),
+      tile(data, 'Commercial and mixed-use buildings', n0(s.facts.classes[1] + s.facts.classes[2]), (u) => u.facts.classes[1] + u.facts.classes[2]),
+      { label: 'Most common category', value: x.topPoi ?? '–', sub: cats[0] ? `${n0(cats[0][1])} places` : undefined },
+    ]);
+    const head = header(data, 'Business & places');
+    if (s.level === 'lgu' && ctx) {
+      const out = businessReport.build(ctx);
+      const hasPins = Object.keys(ctx.pois).length > 0;
+      return {
+        ...head,
+        sections: [tiles, ...lguSections(out).filter((x) => hasPins || (x.heading !== 'Location trust' && x.heading !== 'Unverified pins to check on the ground'))],
+        caveats: out.caveats,
+      };
+    }
+    const sections: ReportSection[] = [
+      tiles,
+      {
+        heading: 'POIs by category',
+        charts: [{ kind: 'bar', title: 'POIs by category, top 12', items: cats.slice(0, 12).map(([k, v]) => ({ label: k, value: v })) }],
+        table: { columns: ['Category', 'POIs', 'Share'], rows: cats.map(([k, v]) => [k, n0(v), p1((100 * v) / Math.max(1, s.facts.poiCount))]) },
+      },
+    ];
+    if (s.level === 'barangay' && s.item?.top_hubs?.length) {
+      sections.push({
+        heading: 'Hubs (buildings with the most places)',
+        table: { columns: ['Building', 'Class', 'Places inside'], rows: s.item.top_hubs.map((h) => [h.name ?? '(unnamed)', h.bclass ?? '', h.poi_count]) },
+      });
+    }
+    sections.push(
+      ...childrenSection(
+        data,
+        `Places by ${childWord(data)}`,
+        [
+          ['POIs', (u) => u.facts.poiCount],
+          ['Per km²', (u) => n1(d(u).poiDensity)],
+          ['Commercial + mixed buildings', (u) => u.facts.classes[1] + u.facts.classes[2]],
+          ['Top category', (u) => d(u).topPoi ?? '–'],
+        ],
+        (u) => u.facts.poiCount,
+        [{ kind: 'bar', title: 'POIs, top 15 LGUs', items: top(data.children, (u) => u.facts.poiCount).map((u) => ({ label: shortName(u), value: u.facts.poiCount })) }],
+        'Click a row to open that LGU, with its pins to check on the ground.'
+      )
+    );
+    return { ...head, sections, caveats: ['POIs come from OSM and Overture, matched to buildings; categories are grouped.'] };
+  },
+};
+
+const MOBILITY_VIEWS: TopicView[] = [
+  { id: 'purpose', label: 'Trip purpose' },
+  { id: 'snapshot', label: 'Simulation', needsSim: true },
+  { id: 'corridors', label: 'Corridors', needsSim: true, needsCorridors: true },
+  { id: 'trips', label: 'Trip generation', needsSim: true, needsTripTally: true },
+];
+
+const mobility: Topic = {
+  id: 'mobility',
+  title: 'Mobility',
+  description: 'Expected trip purpose everywhere; simulated traffic for the LGU open on the map.',
+  views: (level) => (level === 'lgu' ? MOBILITY_VIEWS : MOBILITY_VIEWS.slice(0, 1)),
+  build: ({ data, ctx, view, isActivePlace }) => {
+    const s = data.subject;
+    const x = d(s);
+    const head = header(data, 'Mobility');
+    const mix = x.purposeMix;
+    const tiles = tilesSection([
+      tile(data, 'Expected trips per day', n0(sum(s.facts.trips)), (u) => sum(u.facts.trips)),
+      // Each LGU's mix is scaled to the same model totals, so only barangays are ranked on it.
+      ...PURPOSE_LABELS.map((label, i) =>
+        s.level === 'barangay'
+          ? tile(data, label, p1(mix ? 100 * mix[i] : null), (u) => (d(u).purposeMix ? 100 * d(u).purposeMix![i] : null))
+          : { label, value: p1(mix ? 100 * mix[i] : null) }
+      ),
+    ]);
+    const v = view ?? 'purpose';
+    if (s.level === 'lgu' && v !== 'purpose') {
+      if (!isActivePlace || !ctx) {
+        return {
+          ...head,
+          sections: [{ heading: 'Simulation', note: `The traffic simulation runs for the LGU open on the map. Use “Show on map” to open ${s.name}, then come back to this report.` }],
+          caveats: [],
+        };
+      }
+      const def = v === 'snapshot' ? mobilityReport : v === 'corridors' ? corridorReport : tripGenReport;
+      const out = def.build(ctx);
+      return { ...head, title: `${out.title}: ${s.name}`, subtitle: out.subtitle, sections: out.sections, caveats: out.caveats };
+    }
+    if (s.level === 'lgu' && ctx?.purposeMix) {
+      const out = purposeReport.build(ctx);
+      return { ...head, sections: [tiles, ...lguSections(out)], caveats: out.caveats };
+    }
+    const sections: ReportSection[] = [
+      tiles,
+      ...(chain(data).length > 0
+        ? [
+            {
+              heading: 'Residents’ trip purpose (expected)',
+              charts: [{ kind: 'stack', title: 'Trip purpose compared', series: PURPOSE_LABELS, normalize: true, rows: chain(data).filter((u) => d(u).purposeMix).map((u) => ({ label: shortName(u), values: u.facts.trips })) }] as ReportChart[],
+            } as ReportSection,
+          ]
+        : []),
+      ...childrenSection(
+        data,
+        `Trip purpose by ${childWord(data)}`,
+        [
+          ['Residents', (u) => Math.round(u.facts.population)],
+          ['Trips per day', (u) => Math.round(sum(u.facts.trips))],
+          ['Work', (u) => p1(d(u).purposeMix ? 100 * d(u).purposeMix![0] : null)],
+          ['School', (u) => p1(d(u).purposeMix ? 100 * d(u).purposeMix![1] : null)],
+          ['Other', (u) => p1(d(u).purposeMix ? 100 * d(u).purposeMix![2] : null)],
+          ['Aged 5–24 %', (u) => p1((100 * ((u.facts.ages[1] ?? 0) + (u.facts.ages[2] ?? 0))) / Math.max(1, sum(u.facts.ages)))],
+        ],
+        (u) => (d(u).purposeMix?.[1] ?? 0),
+        [
+          {
+            kind: 'stack',
+            title: 'Purpose mix by LGU',
+            series: PURPOSE_LABELS,
+            normalize: true,
+            rows: [...data.children].sort((a, b) => (d(b).purposeMix?.[1] ?? 0) - (d(a).purposeMix?.[1] ?? 0)).map((u) => ({ label: shortName(u), values: u.facts.trips })),
+          },
+        ],
+        'Click a row to open that LGU and its simulation.'
+      ),
+    ];
+    if (s.level === 'province') sections.push({ heading: 'Simulation', note: 'Traffic is simulated per LGU. Open an LGU to see its simulation, corridors and trip generation.' });
+    return {
+      ...head,
+      sections,
+      caveats: [
+        'Trip rates are from the JICA Metro Cebu 2014 household survey (not Negros Occidental). The survey gives no purpose split by age; the matrix is an assumption.',
+        'Mix describes residents’ trips; commuting inflows are handled by the gravity model, not here.',
+      ],
+    };
+  },
+};
+
+const quality: Topic = {
+  id: 'quality',
+  title: 'Data quality',
+  description: 'How much is measured vs estimated, classified vs not, and matched to a street.',
+  needs: { pois: true },
+  build: ({ data, ctx }) => {
+    const s = data.subject;
+    const x = d(s);
+    const counts = (u: ReportUnit) => data.province.bundles.get(u.lgu ?? '')?.manifest?.counts ?? {};
+    const num = (u: ReportUnit, k: string) => {
+      const v = counts(u)[k];
+      return typeof v === 'number' ? v : 0;
+    };
+    const lgusOf = s.level === 'province' ? data.children : s.level === 'lgu' ? [s] : [];
+    const hs = (k: string) => sum(lgusOf.map((u) => num(u, k)));
+    const hTotal = hs('buildings');
+    const heightKnown = hs('buildings_measured') + hs('buildings_floors');
+    const tiles = tilesSection([
+      tile(data, 'Classified buildings', p1(x.unclassifiedPct === null ? null : 100 - x.unclassifiedPct), (u) => (d(u).unclassifiedPct === null ? null : 100 - d(u).unclassifiedPct!)),
+      tile(data, 'Matched to a named street', p1(x.streetMatchPct), (u) => d(u).streetMatchPct),
+      ...(hTotal ? [{ label: 'Height measured or from floors', value: p1((100 * heightKnown) / hTotal), sub: `${n0(heightKnown)} of ${n0(hTotal)} buildings` }] : []),
+      ...(s.facts.has.population < s.facts.barangays ? [{ label: 'Barangays without population data', value: n0(s.facts.barangays - s.facts.has.population) }] : []),
+    ]);
+    const head = header(data, 'Data quality');
+    const heightSection: ReportSection | null = hTotal
+      ? {
+          heading: 'Building height source',
+          charts: [
+            {
+              kind: 'donut',
+              title: 'Buildings by height source',
+              centerLabel: 'buildings',
+              items: [
+                { label: 'Measured', value: hs('buildings_measured') },
+                { label: 'From floor count', value: hs('buildings_floors') },
+                { label: 'Estimated', value: hs('buildings_estimated') },
+              ],
+            },
+          ],
+        }
+      : null;
+    if (s.level === 'lgu' && ctx) {
+      const out = dataQuality.build(ctx);
+      const hasPins = Object.keys(ctx.pois).length > 0;
+      return {
+        ...head,
+        sections: [tiles, ...(heightSection ? [heightSection] : []), ...lguSections(out).filter((x) => hasPins || x.heading !== 'POI location trust')],
+        caveats: out.caveats,
+      };
+    }
+    const sections: ReportSection[] = [
+      tiles,
+      ...(heightSection ? [heightSection] : []),
+      {
+        heading: 'Building classification',
+        charts: [{ kind: 'donut', title: 'Classified vs unclassified buildings', centerLabel: 'buildings', items: [{ label: 'Classified', value: s.facts.buildings - s.facts.classes[6] }, { label: 'Unclassified', value: s.facts.classes[6] }] }],
+      },
+      {
+        heading: 'Zonal value match level (per building)',
+        charts: [{ kind: 'bar', title: 'Buildings by match level', items: s.facts.value.tiers.map((t, i) => ({ label: data.province.tierLabels[i] ?? `Tier ${i + 1}`, value: t })).filter((t) => t.value > 0) }],
+      },
+      ...childrenSection(
+        data,
+        `Quality by ${childWord(data)}`,
+        [
+          ['Buildings', (u) => u.facts.buildings],
+          ['Classified %', (u) => n1(d(u).unclassifiedPct === null ? null : 100 - d(u).unclassifiedPct!)],
+          ['Height measured', (u) => num(u, 'buildings_measured')],
+          ['Height from floors', (u) => num(u, 'buildings_floors')],
+          ['POIs matched %', (u) => (num(u, 'pois_total') ? n1((100 * num(u, 'pois_matched')) / num(u, 'pois_total')) : '–')],
+          ['Street-level zonal match %', (u) => n1(d(u).streetMatchPct)],
+        ],
+        (u) => u.facts.buildings
+      ),
+    ];
+    return {
+      ...head,
+      sections,
+      caveats: [
+        'Property value estimates assume lot coverage and construction cost per m²; they are indicative only.',
+        'Terrain figures use a coarse DEM; low-lying share is a proxy, not a flood model.',
+        'POI location trust (verified / unverified pins) is listed per LGU; open an LGU to see it.',
+      ],
+    };
+  },
+};
+
+export const TOPICS: Topic[] = [overview, people, buildings, property, electricity, hazards, business, mobility, quality];
+
+export function findTopic(id: string | null | undefined): Topic {
+  return TOPICS.find((t) => t.id === id) ?? TOPICS[0];
+}

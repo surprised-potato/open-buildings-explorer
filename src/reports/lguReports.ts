@@ -9,9 +9,6 @@ import type { ReportChart } from './charts';
 import type { CorridorRow } from './corridors';
 import type { BuildingTripRow } from './tripGeneration';
 import type { ReportContext, ReportDefinition, ReportOutput } from './types';
-import { tryGetPlaceMeta } from '../utils/place';
-
-const placeName = () => tryGetPlaceMeta()?.displayName ?? 'City';
 
 const AGE_LABELS: Record<string, string> = {
   age_0_4: 'Under 5', age_5_14: '5–14', age_15_24: '15–24', age_25_59: '25–59', age_60_plus: '60+',
@@ -30,8 +27,12 @@ const n1 = (v: number | null | undefined) =>
 const peso = (v: number | null | undefined) => (v === null || v === undefined ? '–' : `₱${n0(v)}/m²`);
 const pct = (num: number, den: number) => (den > 0 ? `${((100 * num) / den).toFixed(1)}%` : '–');
 
-const ZONAL_CAVEAT =
-  'Zonal values are BIR tax floors per street (RDO 77, DO 058-2023), not market prices, and cover land only.';
+/** Zonal caveat naming this LGU's own BIR source and department order. */
+export function zonalCaveat(ctx: Pick<ReportContext, 'analytics'>): string {
+  const z = ctx.analytics?.zonal;
+  const src = z ? `${z.source}, DO ${z.department_order}, effective ${z.effectivity}` : 'BIR zonal values';
+  return `Zonal values are BIR tax floors per street (${src}), not market prices, and cover land only.`;
+}
 
 function find(ctx: ReportContext, name: string | null): BarangayAnalyticsItem | undefined {
   return ctx.analytics.barangays.find((b) => b.name === name);
@@ -57,7 +58,7 @@ function poiTrustCounts(ctx: ReportContext) {
   return out;
 }
 
-const citySnapshot: ReportDefinition = {
+export const citySnapshot: ReportDefinition = {
   id: 'city-snapshot',
   title: 'City snapshot',
   description: 'One-page summary of the place: buildings, land use mix, POIs, terrain and zonal values.',
@@ -67,7 +68,7 @@ const citySnapshot: ReportDefinition = {
     const bs = ctx.analytics.barangays;
     const top = [...bs].sort((a, b) => b.building_count - a.building_count).slice(0, 10);
     return {
-      title: `${placeName()} snapshot`,
+      title: `${ctx.placeName ?? 'City'} snapshot`,
       subtitle: `Data generated ${ctx.analytics.generated_at.slice(0, 10)}`,
       sections: [
         {
@@ -129,13 +130,13 @@ const citySnapshot: ReportDefinition = {
       ],
       caveats: [
         'Building classes come from OSM tags, Overture and heuristics; many buildings are unclassified.',
-        ZONAL_CAVEAT,
+        zonalCaveat(ctx),
       ],
     };
   },
 };
 
-const barangayProfile: ReportDefinition = {
+export const barangayProfile: ReportDefinition = {
   id: 'barangay-profile',
   title: 'Barangay profile',
   description: 'Everything we know about one barangay, with its rank among all barangays.',
@@ -156,7 +157,7 @@ const barangayProfile: ReportDefinition = {
         {
           heading: 'Size and density',
           table: {
-            columns: ['Metric', 'Value', 'City rank'],
+            columns: ['Metric', 'Value', 'Rank in LGU'],
             rows: [
               ['Area', `${n1(b.area_km2)} km²`, rank(ctx, b, (x) => x.area_km2)],
               ['Buildings', n0(b.building_count), rank(ctx, b, (x) => x.building_count)],
@@ -209,12 +210,12 @@ const barangayProfile: ReportDefinition = {
                 charts: [
                   {
                     kind: 'stack',
-                    title: 'Trip purpose: this barangay vs city',
+                    title: 'Trip purpose: this barangay vs LGU',
                     series: ['Work', 'School', 'Other'],
                     normalize: true,
                     rows: [
                       { label: b.name, values: [ctx.purposeMix.demand.barangays[b.name].mix.hbw, ctx.purposeMix.demand.barangays[b.name].mix.hbe, ctx.purposeMix.demand.barangays[b.name].mix.hbo] },
-                      { label: 'City', values: [ctx.purposeMix.demand.meta.cityShares.hbw, ctx.purposeMix.demand.meta.cityShares.hbe, ctx.purposeMix.demand.meta.cityShares.hbo] },
+                      { label: ctx.placeName ?? 'LGU', values: [ctx.purposeMix.demand.meta.cityShares.hbw, ctx.purposeMix.demand.meta.cityShares.hbe, ctx.purposeMix.demand.meta.cityShares.hbo] },
                     ],
                   },
                 ] as ReportChart[],
@@ -318,12 +319,12 @@ const barangayProfile: ReportDefinition = {
             : undefined,
         },
       ],
-      caveats: [ZONAL_CAVEAT, 'Ranks are by raw value, 1 = highest.'],
+      caveats: [zonalCaveat(ctx), 'Ranks are by raw value, 1 = highest.'],
     };
   },
 };
 
-const ranking: ReportDefinition = {
+export const ranking: ReportDefinition = {
   id: 'barangay-ranking',
   title: 'Barangay ranking table',
   description: 'All barangays side by side with key metrics. Best exported as CSV for a spreadsheet.',
@@ -372,11 +373,11 @@ const ranking: ReportDefinition = {
         },
       },
     ],
-    caveats: [ZONAL_CAVEAT],
+    caveats: [zonalCaveat(ctx)],
   }),
 };
 
-const businessReport: ReportDefinition = {
+export const businessReport: ReportDefinition = {
   id: 'business-poi',
   title: 'Business & POI report',
   description: 'POI categories per barangay, hubs, and how many pins are verified or need a field check.',
@@ -470,7 +471,7 @@ const businessReport: ReportDefinition = {
   },
 };
 
-const dataQuality: ReportDefinition = {
+export const dataQuality: ReportDefinition = {
   id: 'data-quality',
   title: 'Data quality & caveats',
   description: 'How much of the city is measured vs estimated, so readers know what to trust.',
@@ -550,7 +551,7 @@ const dataQuality: ReportDefinition = {
         },
       ],
       caveats: [
-        ZONAL_CAVEAT,
+        zonalCaveat(ctx),
         'Property value estimates assume lot coverage and construction cost per m²; they are indicative only.',
         'Terrain figures use a coarse DEM; low-lying share is a proxy, not a flood model.',
       ],
@@ -558,7 +559,7 @@ const dataQuality: ReportDefinition = {
   },
 };
 
-const mobilityReport: ReportDefinition = {
+export const mobilityReport: ReportDefinition = {
   id: 'mobility-snapshot',
   needsSim: true,
   title: 'Mobility snapshot',
@@ -623,7 +624,15 @@ const mobilityReport: ReportDefinition = {
   },
 };
 
-const PROPERTY_CAVEAT =
+export function hazardCaveats(lowLyingM: number): string[] {
+  return [
+    'Storm surge: Project NOAH modelled surge advisories (simulations of 721 historical cyclones), ODbL licence. A screening hazard, not a forecast, and it ignores sea walls and drainage.',
+    'River and rain flooding (Project NOAH 5, 25 and 100-year maps) is not counted per building yet. For Bacolod City those maps do not reach the city at all; elsewhere in the province they do. Here only the elevation proxy speaks to it.',
+    `Elevation comes from a coarse 30 m DEM, so ${lowLyingM} m is a screening threshold, not a flood hazard map.`,
+  ];
+}
+
+export const PROPERTY_CAVEAT =
   'Property values are model estimates: land = BIR zonal value x lot area (footprint / assumed coverage); structure = footprint x floors x assumed cost per m². They are not appraisals or market prices.';
 
 const mPeso = (v: number) => (v / 1e6).toLocaleString('en-PH', { maximumFractionDigits: 0 });
@@ -637,7 +646,7 @@ function waitingFor(title: string): ReportOutput {
   };
 }
 
-const propertyReport: ReportDefinition = {
+export const propertyReport: ReportDefinition = {
   id: 'property-value',
   title: 'Property value estimate',
   description: 'Estimated land and structure value by barangay, built from per-building zonal values.',
@@ -658,7 +667,7 @@ const propertyReport: ReportDefinition = {
       subtitle: `${n0(buildings)} buildings in ${rows.length} barangays`,
       sections: [
         {
-          heading: 'City total (estimate)',
+          heading: `${ctx.placeName ?? 'LGU'} total (estimate)`,
           facts: [
             ['Land', `₱${mPeso(land)} M (${pct(land, total)})`],
             ['Structures', `₱${mPeso(structure)} M (${pct(structure, total)})`],
@@ -671,7 +680,7 @@ const propertyReport: ReportDefinition = {
           charts: [
             {
               kind: 'donut',
-              title: 'City value: land vs structures',
+              title: 'Value: land vs structures',
               centerLabel: '₱ total',
               items: [{ label: 'Land', value: land }, { label: 'Structures', value: structure }],
             },
@@ -710,7 +719,7 @@ const propertyReport: ReportDefinition = {
           note: 'Only buildings matched to a named street use that street’s value; the rest use the barangay “all other streets” value.',
         },
       ],
-      caveats: [PROPERTY_CAVEAT, p.valuation.costSource, ZONAL_CAVEAT],
+      caveats: [PROPERTY_CAVEAT, p.valuation.costSource, zonalCaveat(ctx)],
     };
   },
 };
@@ -725,7 +734,7 @@ const ELECTRICITY_CLASS_SHORT = [
   'Remote, no score',
 ];
 
-const electricityReport: ReportDefinition = {
+export const electricityReport: ReportDefinition = {
   id: 'electricity-access',
   title: 'Electricity access (night lights)',
   description:
@@ -752,7 +761,7 @@ const electricityReport: ReportDefinition = {
     const remoteClusters = clusters.filter((c) => c.remote);
     return {
       title: 'Electricity access (night lights)',
-      subtitle: `${placeName()} · ${n0(total(m.buildings))} buildings · HREA ${m.years[m.years.length - 1]}`,
+      subtitle: `${ctx.placeName ?? 'City'} · ${n0(total(m.buildings))} buildings · HREA ${m.years[m.years.length - 1]}`,
       sections: [
         {
           heading: 'Totals (estimate)',
@@ -841,7 +850,7 @@ const electricityReport: ReportDefinition = {
   },
 };
 
-const terrainReport: ReportDefinition = {
+export const terrainReport: ReportDefinition = {
   id: 'terrain-exposure',
   title: 'Flood and surge exposure',
   description: 'Buildings and estimated value reached by modelled storm surge or below 3 m elevation, by barangay.',
@@ -869,7 +878,7 @@ const terrainReport: ReportDefinition = {
       subtitle: hasSurge ? `${n0(nSurge)} buildings reached by modelled surge, ${n0(nLow)} below ${p.lowLyingM} m` : `${n0(nLow)} of ${n0(nAll)} buildings below ${p.lowLyingM} m`,
       sections: [
         {
-          heading: 'City summary',
+          heading: 'Summary',
           facts: [
             ...(hasSurge
               ? ([
@@ -885,7 +894,7 @@ const terrainReport: ReportDefinition = {
               : []),
             [`Below ${p.lowLyingM} m elevation`, `${n0(nLow)} buildings (${pct(nLow, nAll)})`],
             ['Estimated value below that elevation', `₱${mPeso(vLow)} M (${pct(vLow, vAll)} of total)`],
-            ['City low-lying land share', `${n1(ctx.analytics.citywide.low_lying_pct)}%`],
+            ['Low-lying land share', `${n1(ctx.analytics.citywide.low_lying_pct)}%`],
           ],
         },
         ...(hasSurge
@@ -952,17 +961,12 @@ const terrainReport: ReportDefinition = {
           note: 'Barangays with no buildings below the threshold are omitted.',
         },
       ],
-      caveats: [
-        'Storm surge: Project NOAH modelled surge advisories (simulations of 721 historical cyclones), ODbL licence. A screening hazard, not a forecast, and it ignores sea walls and drainage.',
-        'River and rain flooding (Project NOAH 5, 25 and 100-year maps) is not counted per building yet. For Bacolod City those maps do not reach the city at all; elsewhere in the province they do. Here only the elevation proxy speaks to it.',
-        `Elevation comes from a coarse 30 m DEM, so ${p.lowLyingM} m is a screening threshold, not a flood hazard map.`,
-        PROPERTY_CAVEAT,
-      ],
+      caveats: [...hazardCaveats(p.lowLyingM), PROPERTY_CAVEAT],
     };
   },
 };
 
-const corridorReport: ReportDefinition = {
+export const corridorReport: ReportDefinition = {
   id: 'corridor-comparison',
   needsSim: true,
   title: 'Corridor comparison',
@@ -1060,7 +1064,7 @@ const corridorReport: ReportDefinition = {
   },
 };
 
-const tripGenReport: ReportDefinition = {
+export const tripGenReport: ReportDefinition = {
   id: 'trip-generation',
   needsSim: true,
   title: 'Trip generation by building',
@@ -1079,7 +1083,7 @@ const tripGenReport: ReportDefinition = {
     }
     const pair = (o: number, d: number) => [n0(o), n0(d)];
     const bRow = (r: BuildingTripRow) => [r.name, r.bclass, r.zone, ...pair(r.out, r.in), n0(r.outScaled), n0(r.inScaled)];
-    const bCols = ['Building', 'Class', 'Barangay', 'Trips out', 'Trips in', 'Out (city-scaled)', 'In (city-scaled)'];
+    const bCols = ['Building', 'Class', 'Barangay', 'Trips out', 'Trips in', 'Out (scaled)', 'In (scaled)'];
     return {
       title: 'Trip generation by building',
       subtitle: `${n0(g.totalTrips)} simulated trips over ${n1(g.simHours)} sim hours`,
@@ -1091,7 +1095,7 @@ const tripGenReport: ReportDefinition = {
             { kind: 'donut', title: 'Trips out, by land use', centerLabel: 'trips out', items: g.landUse.map((l) => ({ label: l.group, value: l.out })) },
           ],
           table: {
-            columns: ['Land use', 'Buildings', 'Trips out', 'Trips in', 'Out (city-scaled)', 'In (city-scaled)', 'Trips in per building'],
+            columns: ['Land use', 'Buildings', 'Trips out', 'Trips in', 'Out (scaled)', 'In (scaled)', 'Trips in per building'],
             rows: g.landUse.map((l) => [
               l.group, n0(l.buildings), ...pair(l.out, l.in), n0(l.outScaled), n0(l.inScaled),
               (l.in / Math.max(1, l.buildings)).toFixed(2),
@@ -1103,7 +1107,7 @@ const tripGenReport: ReportDefinition = {
           heading: 'Campuses and institutions',
           charts: [{ kind: 'bar', title: 'Trips in, top 12 campuses', items: g.campuses.slice(0, 12).map((c) => ({ label: c.name, value: c.in })) }],
           table: {
-            columns: ['Campus', 'Type', 'Buildings', 'Trips out', 'Trips in', 'Out (city-scaled)', 'In (city-scaled)'],
+            columns: ['Campus', 'Type', 'Buildings', 'Trips out', 'Trips in', 'Out (scaled)', 'In (scaled)'],
             rows: g.campuses.slice(0, 40).map((c) => [c.name, c.group, n0(c.buildings), ...pair(c.out, c.in), n0(c.outScaled), n0(c.inScaled)]),
           },
           note: 'Same-named schools, hospitals and civic buildings are grouped into one campus. Top 40 by trips in.',
@@ -1120,7 +1124,7 @@ const tripGenReport: ReportDefinition = {
         },
       ],
       caveats: [
-        'Counts are simulated agents. “City-scaled” multiplies each by how many real trips the sampled agent stands for when it is spawned; it is an estimate, not a count.',
+        'Counts are simulated agents. “Scaled” multiplies each by how many real trips the sampled agent stands for when it is spawned; it is an estimate, not a count.',
         'Counts start when the simulation starts or you reset them; run through a full day for daily totals.',
         'Building choice follows the gravity model and building role weights, so counts reflect modelled demand, not surveyed trips.',
       ],
@@ -1128,7 +1132,7 @@ const tripGenReport: ReportDefinition = {
   },
 };
 
-const purposeReport: ReportDefinition = {
+export const purposeReport: ReportDefinition = {
   id: 'trip-purpose',
   title: 'Trip purpose by barangay',
   description: 'Expected work / school / other mix of residents’ trips, from age structure and survey trip rates.',
@@ -1169,7 +1173,7 @@ const purposeReport: ReportDefinition = {
     const cs = pm.demand.meta.cityShares;
     return {
       title: 'Trip purpose by barangay',
-      subtitle: `City mix: work ${p(cs.hbw)}, school ${p(cs.hbe)}, other ${p(cs.hbo)}`,
+      subtitle: `${ctx.placeName ?? 'LGU'} mix: work ${p(cs.hbw)}, school ${p(cs.hbe)}, other ${p(cs.hbo)}`,
       sections: [
         {
           heading: 'By area type (population-weighted)',
@@ -1184,7 +1188,7 @@ const purposeReport: ReportDefinition = {
                   label: type,
                   values: [avg(list, (r) => r.work), avg(list, (r) => r.school), avg(list, (r) => r.other)],
                 })),
-                { label: 'City', values: [cs.hbw, cs.hbe, cs.hbo] },
+                { label: ctx.placeName ?? 'LGU', values: [cs.hbw, cs.hbe, cs.hbo] },
               ],
             },
             {
@@ -1238,7 +1242,8 @@ const purposeReport: ReportDefinition = {
   },
 };
 
-export const REPORTS: ReportDefinition[] = [
+/** Every LGU-scope report, by id (the topics compose these). */
+export const LGU_REPORTS: ReportDefinition[] = [
   citySnapshot,
   barangayProfile,
   ranking,

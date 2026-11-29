@@ -12,10 +12,22 @@ import type { TripGenSnapshot } from './tripGeneration';
 export interface ReportTable {
   columns: string[];
   rows: Array<Array<string | number | null>>;
+  /** Per row: the unit it describes ("slug" or "slug/barangay"), so the panel can drill into it. */
+  rowIds?: Array<string | null>;
+}
+
+/** A headline number at the top of a report. */
+export interface ReportTile {
+  label: string;
+  value: string;
+  /** Comparison line, e.g. "#4 of 32 LGUs · 2.1× province". */
+  sub?: string;
 }
 
 export interface ReportSection {
   heading: string;
+  /** Headline numbers drawn as tiles. */
+  tiles?: ReportTile[];
   /** Label / value pairs shown as a compact list. */
   facts?: Array<[string, string]>;
   /** Graphs drawn above the table; the table stays as the exact numbers. */
@@ -86,6 +98,8 @@ export interface ElectrificationData {
 }
 
 export interface ReportContext {
+  /** Display name of the LGU the report is about. */
+  placeName?: string;
   /** Null until the age-based purpose model files have loaded. */
   purposeMix: PurposeMixData | null;
   /** Live per-building trip generation roll-up; null when the simulation is unavailable. */
