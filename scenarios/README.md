@@ -1,0 +1,42 @@
+# Traffic scenarios
+
+Each file is one scenario: an ordered list of edits to a place's simulation network. The format is defined
+in `src/scenario/types.ts` (`Scenario`, `ScenarioEdit`) and applied by `src/scenario/applyScenario.ts` in the
+browser.
+
+- `close`: closes roads (inventory `segments` or simulation `edges`), optionally only for some `modes`.
+- `modify`: changes `lanesPerDir`, `speedKmh`, `oneway` (`forward` / `backward` / `both`) or `capacityFactor`.
+- `addRoad`: adds a road, bridge or tunnel between two ends snapped to a node (`{"node": n}`) or part-way
+  along an edge (`{"edge": e, "t": 0.4}`).
+- `signal`: adds, removes or retimes the traffic signal at a simulation node.
+
+Segment ids refer to `public/data/<place>/road_inventory.json`, and node and edge ids to that place's
+`mobility_network.bin`. `base` records the network size the scenario was drawn on, and the app warns when it
+no longer matches (after an OSM refresh).
+
+## In the app
+
+Open the **Plan** view (key 5). Pick roads or junctions on the map with the Close, Change, New road and
+Signal tools. Every edit re-routes the network at once, and the panel lists barangay pairs that lose their
+connection. **Compare AM peak** runs today's network and the scenario through the same morning simulation
+and shows the change in trip time, congestion and signal delay, plus a map of where traffic moves.
+**Run in Simulate** makes the live simulation use the scenario network. **Save** downloads the scenario as
+a JSON file. Example files in this folder appear under "Load an example" for their place. The current draft
+is kept in the browser between visits.
+
+## Offline equilibrium check
+
+```
+npm run scenario -- --place bacolod scenarios/bacolod/river-bridges-closed.json
+```
+
+`scripts/run_scenario.py` applies the same file to the calibrated trafficsim state. It uses the same edit
+rules as the browser and maps the browser's node, edge and segment ids onto the state by OSM position. It
+then runs the vendored Frank-Wolfe user-equilibrium assignment (BPR, logit mode choice) for the AM and PM
+peak hours on today's network and on the scenario. The results go to `build/<place>/scenarios/<id>/`:
+
+- `report.json`: PCU-hours, PCU-km, average speed, links over capacity, unreachable trips, mode trips, and
+  the links that gain or lose the most traffic, by street.
+- `link_flows.npz`: the flow on every link.
+
+Signal retiming has no effect in a static assignment, and the report counts it as ignored.

@@ -227,6 +227,8 @@ export interface MobilityDataset {
   buildings?: MobilityBuildings;
   /** Optional OSM highway=traffic_signals coordinates [lon, lat] from transport_osm.json. */
   osmSignals?: Array<[number, number]>;
+  /** Nodes that must not be signalised (a scenario removed their signal); applies to OSM and inferred. */
+  signalExclusions?: number[];
 }
 
 export interface MobilitySimParams {

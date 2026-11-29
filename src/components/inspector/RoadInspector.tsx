@@ -1,0 +1,246 @@
+/** Inspector for the road inventory layer: one road segment, or one junction. */
+import { useEffect, useState } from 'react';
+import { ExternalLink } from 'lucide-react';
+import { KvTable } from './charts';
+import { getActiveSimulation } from '../../utils/mobilitySim';
+import {
+  JURISDICTION_LABEL,
+  SOURCE_LABEL,
+  loadEdgeInventoryLink,
+  roadClassLabel,
+  type AttrSource,
+} from '../../utils/roadInventory';
+import { JUNCTION_CONTROL_COLORS, STATUS, roadClassColor } from '../../theme/palette';
+
+const SOURCE_BADGE: Record<AttrSource, string> = {
+  osm: 'badge badge-measured',
+  derived: 'badge badge-floors',
+  default: 'badge badge-estimated',
+};
+
+function SourceBadge({ src }: { src: unknown }) {
+  const s = (typeof src === 'string' && src in SOURCE_LABEL ? src : 'default') as AttrSource;
+  return (
+    <span className={SOURCE_BADGE[s]} style={{ marginLeft: 6, fontSize: 9.5, padding: '1px 5px' }}>
+      {SOURCE_LABEL[s]}
+    </span>
+  );
+}
+
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+function directionLabel(oneway: number): string {
+  if (oneway === 1) return 'One-way (as drawn)';
+  if (oneway === -1) return 'One-way (against drawing)';
+  return 'Two-way';
+}
+
+interface LiveLoad {
+  edges: number;
+  vc: number;
+  pcu: number;
+  speedRatio: number;
+}
+
+/** Live V/C and load on the simulation edges of a segment, refreshed while a simulation runs. */
+function useLiveLoad(seg: number | null): LiveLoad | null {
+  const [load, setLoad] = useState<LiveLoad | null>(null);
+  useEffect(() => {
+    if (seg === null) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    void loadEdgeInventoryLink().then((link) => {
+      if (cancelled || !link) return;
+      const edges = link.segmentEdges(seg);
+      const tick = () => {
+        const sim = getActiveSimulation();
+        if (!sim || edges.length === 0) {
+          setLoad(null);
+          return;
+        }
+        const l = sim.getEdgeLoad();
+        let vc = 0;
+        let pcu = 0;
+        let sr = 1;
+        for (const e of edges) {
+          vc = Math.max(vc, l.vc[e] ?? 0);
+          pcu += l.pcu[e] ?? 0;
+          sr = Math.min(sr, l.speedRatio[e] ?? 1);
+        }
+        setLoad({ edges: edges.length, vc, pcu, speedRatio: sr });
+      };
+      tick();
+      timer = setInterval(tick, 1000);
+    });
+    return () => {
+      cancelled = true;
+      if (timer) clearInterval(timer);
+    };
+  }, [seg]);
+  return load;
+}
+
+function vcColor(vc: number): string {
+  if (vc >= 1) return STATUS.critical;
+  if (vc >= 0.85) return STATUS.serious;
+  if (vc >= 0.6) return STATUS.warning;
+  return STATUS.good;
+}
+
+export function RoadInspector({ props }: { props: Record<string, unknown> }) {
+  const isJunction = typeof props.control === 'string';
+  const seg = isJunction ? null : num(props.seg);
+  const live = useLiveLoad(seg);
+
+  if (isJunction) {
+    const control = str(props.control);
+    const legs = num(props.legs);
+    const simNode = num(props.sim_node);
+    const osmNode = num(props.osm_node);
+    return (
+      <section className="insp-road" aria-label="Junction">
+        <KvTable
+          rows={[
+            [
+              'Control',
+              <span key="c">
+                <span style={{ color: JUNCTION_CONTROL_COLORS[control] ?? undefined, fontWeight: 600 }}>
+                  {control === 'none' ? 'Uncontrolled' : control === 'signal' ? 'Traffic signal' : 'Roundabout'}
+                </span>
+                <SourceBadge src={props.control_src} />
+              </span>,
+            ],
+            ['Legs', legs ?? '—'],
+            ['Highest road', roadClassLabel(str(props.top_class) || 'residential')],
+            ['Simulation node', simNode ?? 'Not in the simulation network'],
+            [
+              'OSM node',
+              osmNode !== null ? (
+                <a key="o" href={`https://www.openstreetmap.org/node/${osmNode}`} target="_blank" rel="noreferrer">
+                  {osmNode} <ExternalLink size={10} />
+                </a>
+              ) : (
+                '—'
+              ),
+            ],
+          ]}
+        />
+        {control === 'none' && (
+          <p className="insp-chart-note">
+            No stop or give-way signs are mapped in OSM here, so "uncontrolled" may simply mean "not surveyed".
+          </p>
+        )}
+      </section>
+    );
+  }
+
+  const hw = str(props.hw) || 'residential';
+  const lanes = num(props.lanes);
+  const lanesDir = num(props.lanes_dir);
+  const oneway = num(props.oneway) ?? 0;
+  const capDir = num(props.cap_dir);
+  const lengthM = num(props.length_m);
+  const width = num(props.width_m);
+  const speed = num(props.speed_kmh);
+  const paved = num(props.paved);
+  const conf = num(props.conf) ?? 0;
+  const bridge = num(props.bridge) === 1;
+  const tunnel = num(props.tunnel) === 1;
+  const way = num(props.way);
+  const surface = str(props.surface);
+
+  const rows: Array<Array<React.ReactNode>> = [
+    [
+      'Class',
+      <span key="cl" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ width: 14, height: 3, borderRadius: 2, background: roadClassColor(hw) }} aria-hidden="true" />
+        {roadClassLabel(hw)}
+        {str(props.ref) ? ` · route ${str(props.ref)}` : ''}
+      </span>,
+    ],
+    [
+      'Jurisdiction',
+      <span key="j">
+        {JURISDICTION_LABEL[str(props.juris)] ?? '—'}
+        <SourceBadge src={props.juris_src} />
+      </span>,
+    ],
+    ['Direction', directionLabel(oneway)],
+    [
+      'Lanes',
+      <span key="l">
+        {lanes ?? '—'}
+        {lanesDir !== null ? ` (sim uses ${lanesDir} per direction)` : ''}
+        <SourceBadge src={props.lanes_src} />
+      </span>,
+    ],
+    [
+      'Speed limit',
+      <span key="s">
+        {speed !== null ? `${Math.round(speed)} km/h` : '—'}
+        <SourceBadge src={props.speed_src} />
+      </span>,
+    ],
+    [
+      'Surface',
+      <span key="su">
+        {surface === 'unknown' ? 'Unknown' : surface.replace(/_/g, ' ')}
+        {paved === 1 && surface !== 'paved' ? ' (paved)' : paved === 0 ? ' (unpaved)' : ''}
+        <SourceBadge src={props.surface_src} />
+      </span>,
+    ],
+    [
+      'Width',
+      <span key="w">
+        {width !== null ? `${width.toFixed(1)} m` : '—'}
+        <SourceBadge src={props.width_src} />
+      </span>,
+    ],
+    ['Length', lengthM !== null ? (lengthM >= 1000 ? `${(lengthM / 1000).toFixed(2)} km` : `${Math.round(lengthM)} m`) : '—'],
+    ['Capacity', capDir !== null ? `${Math.round(capDir).toLocaleString()} veh/h per direction` : '—'],
+  ];
+  if (bridge || tunnel) {
+    rows.push([
+      bridge ? 'Bridge' : 'Tunnel',
+      `${str(props.bridge_name) || 'Unnamed'}${num(props.layer) ? ` · layer ${num(props.layer)}` : ''}`,
+    ]);
+  }
+  if (str(props.sidewalk)) rows.push(['Sidewalk', str(props.sidewalk)]);
+  if (str(props.lit)) rows.push(['Street lights', str(props.lit)]);
+  if (str(props.brgy)) rows.push(['Barangay', str(props.brgy)]);
+  rows.push([
+    'Data',
+    <span key="d">
+      {conf} of 4 key attributes tagged in OSM
+      {way !== null && (
+        <>
+          {' · '}
+          <a href={`https://www.openstreetmap.org/way/${way}`} target="_blank" rel="noreferrer">
+            way {way} <ExternalLink size={10} />
+          </a>
+        </>
+      )}
+    </span>,
+  ]);
+
+  return (
+    <section className="insp-road" aria-label="Road segment">
+      {live && (
+        <div className="metrics-grid" style={{ marginBottom: 8 }}>
+          <div className="metric-box">
+            <div className="metric-label">Live V/C</div>
+            <div className="metric-value" style={{ color: vcColor(live.vc) }}>
+              {live.vc.toFixed(2)}
+            </div>
+          </div>
+          <div className="metric-box">
+            <div className="metric-label">Speed vs free flow</div>
+            <div className="metric-value">{Math.round(live.speedRatio * 100)}%</div>
+          </div>
+        </div>
+      )}
+      <KvTable rows={rows} />
+    </section>
+  );
+}

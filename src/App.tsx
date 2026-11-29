@@ -9,6 +9,8 @@ import { MeasureControl, type MeasureMode } from './components/MeasureControl';
 import { MobileNav } from './components/MobileNav';
 import { MobilityPlaybackBar } from './components/MobilityPlaybackBar';
 import { ReportsPanel } from './components/ReportsPanel';
+import { ScenarioPanel } from './components/ScenarioPanel';
+import { setTool } from './scenario/store';
 import { TopBar } from './components/TopBar';
 import { TwinViewport } from './components/TwinViewport';
 import { ViewControl } from './components/ViewControl';
@@ -46,6 +48,16 @@ function TwinWorkspace() {
     toggleLayer('mobility', simulating);
     setMobilityPlaying(simulating);
   }, [activeView, toggleLayer, setMobilityPlaying]);
+
+  // Plan view: show the road inventory (to pick roads) and the scenario drawing; map tools end with the view.
+  useEffect(() => {
+    if (activeView === 'plan') {
+      toggleLayer('road-inventory', true);
+      toggleLayer('scenario', true);
+    } else {
+      setTool('none');
+    }
+  }, [activeView, toggleLayer]);
 
   // Site picking and measuring only make sense next to the Analyze view.
   useEffect(() => {
@@ -212,6 +224,9 @@ function TwinWorkspace() {
           onFlyTo={handleFlyTo}
           onFitBounds={handleFitBounds}
         />
+        {activeView === 'plan' && (
+          <ScenarioPanel onClose={() => setActiveView('explore')} onGoSimulate={() => setActiveView('simulate')} />
+        )}
         {activeView !== 'reports' && <FeatureInspector onFlyTo={handleFlyTo} onFitBounds={handleFitBounds} />}
       </div>
 

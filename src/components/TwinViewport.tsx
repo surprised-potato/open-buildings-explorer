@@ -72,6 +72,10 @@ import { idAt, loadBuildingPopulation, residentsAt } from '../utils/buildingPopu
 import { electrificationIdAt, loadBuildingElectrification } from '../utils/buildingElectrification';
 import { firstSeenIdAt, loadBuildingFirstSeen } from '../utils/buildingFirstSeen';
 import { STATUS, hexToRgb } from '../theme/palette';
+import { getPlanState, handlePlanClick, liveScenario, subscribePlan } from '../scenario/store';
+import { applySignalTimings } from '../scenario/applyScenario';
+import { updateScenarioOverlay } from '../layers/builtins/scenarioLayer';
+import { ROAD_INV_JUNCTION_ID, ROAD_INV_JUNCTION_MINOR_ID, ROAD_INV_LINE_ID } from '../layers/builtins/roadInventoryLayer';
 
 
 const TRAFFIC_LIGHT_SPRITE_SVG = (() => {
@@ -472,6 +476,7 @@ export function TwinViewport({
     demSource,
     buildingConfidenceFilter,
     powerGridFilters,
+    roadInventoryColorBy,
     barangayChoropleth,
     selectedBarangayName,
     setSelectedBarangayName,
@@ -536,6 +541,9 @@ export function TwinViewport({
   >([]);
 
   const mobilityDatasetRef = useRef<MobilityDataset | null>(null);
+  /** Today's network as loaded; mobilityDatasetRef holds the scenario network while one runs. */
+  const mobilityBaseDatasetRef = useRef<MobilityDataset | null>(null);
+  const mobilitySimLiveVersionRef = useRef(0);
   const mobilitySimRef = useRef<MobilitySimulation | null>(null);
 
   // While following a traveller, the wheel and pinch zoom around the screen centre (the traveller), not the cursor.
@@ -709,6 +717,7 @@ export function TwinViewport({
     demSource,
     buildingConfidenceFilter,
     powerGridFilters,
+    roadInventoryColorBy,
     barangayChoropleth,
     selectedBarangayName,
     setSelectedBarangayName,
@@ -754,6 +763,7 @@ export function TwinViewport({
     demSource,
     buildingConfidenceFilter,
     powerGridFilters,
+    roadInventoryColorBy,
     barangayChoropleth,
     selectedBarangayName,
     setSelectedBarangayName,
@@ -1434,6 +1444,7 @@ export function TwinViewport({
           populationSource: snap.populationSource,
           buildingConfidenceFilter: snap.buildingConfidenceFilter,
           powerGridFilters: snap.powerGridFilters,
+          roadInventoryColorBy: snap.roadInventoryColorBy,
           barangayChoropleth: snap.barangayChoropleth,
           selectedBarangayName: snap.selectedBarangayName,
           poiCategoryFilter: snap.poiCategoryFilter,
@@ -1582,7 +1593,7 @@ export function TwinViewport({
       }
 
       const canvas = map.getCanvas();
-      if (latestRef.current.measureMode !== 'off' || latestRef.current.sitePickMode) {
+      if (latestRef.current.measureMode !== 'off' || latestRef.current.sitePickMode || getPlanState().tool !== 'none') {
         canvas.style.cursor = 'crosshair';
         return;
       }
@@ -1648,6 +1659,24 @@ export function TwinViewport({
       if (latestRef.current.sitePickMode && onPickSite) {
         onPickSite([e.lngLat.lng, e.lngLat.lat]);
         return;
+      }
+
+      // Plan view tools: pick roads / junctions, draw a road.
+      if (getPlanState().tool !== 'none') {
+        const box: [maplibregl.PointLike, maplibregl.PointLike] = [
+          [e.point.x - 6, e.point.y - 6],
+          [e.point.x + 6, e.point.y + 6],
+        ];
+        const present = (ids: string[]) => ids.filter((id) => Boolean(map.getLayer(id)));
+        const lineIds = present([ROAD_INV_LINE_ID]);
+        const junctionIds = present([ROAD_INV_JUNCTION_ID, ROAD_INV_JUNCTION_MINOR_ID]);
+        const seg = lineIds.length
+          ? map.queryRenderedFeatures(box, { layers: lineIds }).map((f) => f.properties?.seg).find((v) => typeof v === 'number')
+          : undefined;
+        const node = junctionIds.length
+          ? map.queryRenderedFeatures(box, { layers: junctionIds }).map((f) => f.properties?.sim_node).find((v) => typeof v === 'number')
+          : undefined;
+        if (handlePlanClick({ lngLat: [e.lngLat.lng, e.lngLat.lat], segment: seg ?? null, junctionNode: node ?? null })) return;
       }
 
       try {
@@ -1844,6 +1873,7 @@ export function TwinViewport({
     demSource,
     buildingConfidenceFilter,
     powerGridFilters,
+    roadInventoryColorBy,
     barangayChoropleth,
     selectedBarangayName,
     setSelectedBarangayName,
@@ -1916,6 +1946,7 @@ export function TwinViewport({
     placeVersionSeenRef.current = placeVersion;
     setMobilityPlaying(false);
     mobilityDatasetRef.current = null;
+    mobilityBaseDatasetRef.current = null;
     mobilitySimRef.current = null;
     mobilityFailedRef.current = false;
     setActiveSimulation(null);
@@ -1974,8 +2005,13 @@ export function TwinViewport({
     loadMobilityDataset(base, controller.signal)
       .then((dataset) => {
         if (controller.signal.aborted) return;
-        mobilityDatasetRef.current = dataset;
-        const sim = new MobilitySimulation(dataset);
+        mobilityBaseDatasetRef.current = dataset;
+        const live = liveScenario();
+        const simDataset = live?.dataset ?? dataset;
+        mobilityDatasetRef.current = simDataset;
+        const sim = new MobilitySimulation(simDataset);
+        if (live?.signalTimings.length) applySignalTimings(sim, live.signalTimings);
+        mobilitySimLiveVersionRef.current = getPlanState().liveVersion;
         mobilitySimRef.current = sim;
         setActiveSimulation(sim);
         scheduleGroundRefresh();
@@ -2273,6 +2309,32 @@ export function TwinViewport({
     setMobilityTimeHours,
     setMobilityStats,
   ]);
+
+  // Plan view: redraw the scenario overlay when it changes, and swap the simulation onto the scenario
+  // network (or back to today's) when "run in Simulate" changes.
+  useEffect(() => {
+    let overlaySeen = getPlanState().overlayVersion;
+    return subscribePlan(() => {
+      const st = getPlanState();
+      const map = mapRef.current;
+      if (map && st.overlayVersion !== overlaySeen) {
+        overlaySeen = st.overlayVersion;
+        updateScenarioOverlay(map);
+      }
+      const base = mobilityBaseDatasetRef.current;
+      if (!base || st.liveVersion === mobilitySimLiveVersionRef.current) return;
+      mobilitySimLiveVersionRef.current = st.liveVersion;
+      const live = liveScenario();
+      const ds = live?.dataset ?? base;
+      mobilityDatasetRef.current = ds;
+      const sim = new MobilitySimulation(ds);
+      if (live?.signalTimings.length) applySignalTimings(sim, live.signalTimings);
+      mobilitySimRef.current = sim;
+      setActiveSimulation(sim);
+      overlayRef.current?.setProps({ layers: buildAllDeckLayers() });
+      onNotify(live ? `Simulating scenario “${st.scenario?.name ?? ''}”` : 'Simulating today’s network');
+    });
+  }, [buildAllDeckLayers, onNotify]);
 
   // Keep cursor synchronized with measure and site-pick modes
   useEffect(() => {

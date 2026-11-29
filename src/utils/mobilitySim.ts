@@ -2954,6 +2954,12 @@ export class MobilitySimulation {
     return this.signals.getSnapshot(junctionId, this.edgeQueuePcu);
   }
 
+  /** Junction id of the signalised junction at a network node, or null. */
+  junctionIdAtNode(node: number): number | null {
+    const j = this.signals.junctions.find((x) => x.nodeId === node);
+    return j ? j.id : null;
+  }
+
   setJunctionOverride(junctionId: number, patch: JunctionOverride): boolean {
     return this.signals.setOverride(junctionId, patch);
   }

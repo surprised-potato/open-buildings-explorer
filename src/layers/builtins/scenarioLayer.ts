@@ -1,0 +1,153 @@
+import type maplibregl from 'maplibre-gl';
+import type { LegendItem, TwinLayerDefinition } from '../types';
+import { planOverlay } from '../../scenario/store';
+import { CAT, HIGHLIGHT, NEUTRAL, STATUS } from '../../theme/palette';
+
+export const SCENARIO_SOURCE_ID = 'scenario-overlay';
+const LINE_ID = 'scenario-lines';
+const DASH_ID = 'scenario-lines-dashed';
+const VOL_ID = 'scenario-volume';
+const CASING_ID = 'scenario-bridge-casing';
+const POINT_ID = 'scenario-points';
+const LAYER_IDS = [VOL_ID, CASING_ID, LINE_ID, DASH_ID, POINT_ID];
+
+export const SCENARIO_COLORS = {
+  closed: STATUS.critical,
+  restricted: STATUS.warning,
+  modified: CAT.violet,
+  newRoad: CAT.green,
+  more: CAT.orange,
+  less: CAT.blue,
+  picked: HIGHLIGHT.selected,
+  draft: HIGHLIGHT.hover,
+} as const;
+
+export const SCENARIO_LEGEND: LegendItem[] = [
+  { label: 'Closed road', color: SCENARIO_COLORS.closed, shape: 'line' },
+  { label: 'Closed to some modes', color: SCENARIO_COLORS.restricted, shape: 'line' },
+  { label: 'Changed road', color: SCENARIO_COLORS.modified, shape: 'line' },
+  { label: 'New road / bridge', color: SCENARIO_COLORS.newRoad, shape: 'line' },
+  { label: 'More traffic than today', color: SCENARIO_COLORS.more, shape: 'line' },
+  { label: 'Less traffic than today', color: SCENARIO_COLORS.less, shape: 'line' },
+];
+
+const kind = ['get', 'kind'] as unknown as maplibregl.ExpressionSpecification;
+
+/** Push the current scenario overlay to the map (called when the Plan state changes). */
+export function updateScenarioOverlay(map: maplibregl.Map): void {
+  const src = map.getSource(SCENARIO_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+  src?.setData(planOverlay() as never);
+}
+
+/**
+ * The Plan view's drawing: scenario edits (closures, changes, new roads, signals), the roads or junction
+ * being picked, the road being drawn, and the traffic change from the last comparison.
+ */
+export const scenarioLayer: TwinLayerDefinition = {
+  id: 'scenario',
+  name: 'Scenario Edits',
+  description: 'Road closures, changes, new roads and signals in the scenario being planned, and its traffic change.',
+  category: 'infrastructure',
+  engine: 'maplibre',
+  defaultVisible: false,
+  defaultOpacity: 1,
+  legend: SCENARIO_LEGEND,
+  maplibre(ctx) {
+    const { map, visible, opacity, theme } = ctx;
+    if (!visible && !map.getSource(SCENARIO_SOURCE_ID)) return [];
+    if (!map.getSource(SCENARIO_SOURCE_ID)) {
+      map.addSource(SCENARIO_SOURCE_ID, { type: 'geojson', data: planOverlay() as never });
+    }
+    const visibility = visible ? 'visible' : 'none';
+    const casing = theme === 'light' ? '#0f172a' : '#f8fafc';
+    if (!map.getLayer(LINE_ID)) {
+      map.addLayer({
+        id: VOL_ID,
+        type: 'line',
+        source: SCENARIO_SOURCE_ID,
+        filter: ['in', kind, ['literal', ['more', 'less']]],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['match', kind, 'more', SCENARIO_COLORS.more, SCENARIO_COLORS.less],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11, ['+', 1, ['*', 3, ['get', 'w']]], 16, ['+', 2, ['*', 10, ['get', 'w']]]],
+          'line-opacity': 0.75,
+        },
+      });
+      map.addLayer({
+        id: CASING_ID,
+        type: 'line',
+        source: SCENARIO_SOURCE_ID,
+        filter: ['==', kind, 'new-bridge'],
+        layout: { 'line-cap': 'butt', 'line-join': 'round' },
+        paint: { 'line-color': casing, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6, 16, 14] },
+      });
+      map.addLayer({
+        id: LINE_ID,
+        type: 'line',
+        source: SCENARIO_SOURCE_ID,
+        filter: ['in', kind, ['literal', ['modified', 'new-road', 'new-bridge', 'picked']]],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': [
+            'match',
+            kind,
+            'modified',
+            SCENARIO_COLORS.modified,
+            'picked',
+            SCENARIO_COLORS.picked,
+            SCENARIO_COLORS.newRoad,
+          ],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 16, 9],
+        },
+      });
+      map.addLayer({
+        id: DASH_ID,
+        type: 'line',
+        source: SCENARIO_SOURCE_ID,
+        filter: ['in', kind, ['literal', ['closed', 'restricted', 'draft']]],
+        layout: { 'line-cap': 'butt', 'line-join': 'round' },
+        paint: {
+          'line-color': ['match', kind, 'closed', SCENARIO_COLORS.closed, 'restricted', SCENARIO_COLORS.restricted, SCENARIO_COLORS.draft],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 16, 8],
+          'line-dasharray': [1.2, 0.8],
+        },
+      });
+      map.addLayer({
+        id: POINT_ID,
+        type: 'circle',
+        source: SCENARIO_SOURCE_ID,
+        filter: ['==', ['geometry-type'], 'Point'],
+        paint: {
+          'circle-radius': ['match', kind, 'draft-point', 4, 'draft-snap', 6, 8],
+          'circle-color': [
+            'match',
+            kind,
+            'signal-add',
+            STATUS.critical,
+            'signal-remove',
+            NEUTRAL.other,
+            'signal-retime',
+            STATUS.warning,
+            'picked-node',
+            SCENARIO_COLORS.picked,
+            'draft-snap',
+            SCENARIO_COLORS.newRoad,
+            SCENARIO_COLORS.draft,
+          ],
+          'circle-stroke-color': casing,
+          'circle-stroke-width': 2,
+        },
+      });
+    } else {
+      updateScenarioOverlay(map);
+    }
+    for (const id of LAYER_IDS) {
+      map.setLayoutProperty(id, 'visibility', visibility);
+      // keep the scenario drawing above the roads and buildings
+      map.moveLayer(id);
+    }
+    map.setPaintProperty(LINE_ID, 'line-opacity', opacity);
+    map.setPaintProperty(DASH_ID, 'line-opacity', opacity);
+    return [];
+  },
+};

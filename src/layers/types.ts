@@ -51,6 +51,9 @@ export type PowerGridFilterKey =
 
 export type PowerGridFilters = Record<PowerGridFilterKey, boolean>;
 
+/** Attribute the road inventory layer is coloured by. */
+export type RoadInventoryColorBy = 'class' | 'lanes' | 'surface' | 'speed' | 'jurisdiction' | 'confidence';
+
 export type BarangayChoroplethMetric =
   | 'off'
   | 'building_density_per_km2'
@@ -210,9 +213,9 @@ export interface TwinManifest {
   files: Record<string, string>;
 }
 
-export type AppView = 'explore' | 'analyze' | 'simulate' | 'reports';
+export type AppView = 'explore' | 'analyze' | 'simulate' | 'reports' | 'plan';
 
-export const APP_VIEWS: AppView[] = ['explore', 'analyze', 'simulate', 'reports'];
+export const APP_VIEWS: AppView[] = ['explore', 'analyze', 'simulate', 'reports', 'plan'];
 
 export interface BuildingPoiItem {
   osm_id: string;
@@ -359,6 +362,7 @@ export interface MapLibreLayerContext {
   populationSource?: PopulationSource;
   buildingConfidenceFilter?: BuildingClassConfidenceFilter;
   powerGridFilters?: PowerGridFilters;
+  roadInventoryColorBy?: RoadInventoryColorBy;
   terrainEnabled: boolean;
   terrainExaggeration: number;
   demManifest?: DemManifest | null;

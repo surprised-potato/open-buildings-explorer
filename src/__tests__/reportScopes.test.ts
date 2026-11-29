@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { BarangayBundle } from '../utils/barangayData';
 import { reportToCsv, reportToHtml } from '../reports/export';
 import { TOPICS, lguContext } from '../reports/topics';
+import type { RoadInventoryFile } from '../utils/roadInventory';
 import { buildProvince, d, derive, emptyFacts, rankAmong, resolveScope, sumFacts, type ReportUnit } from '../reports/units';
 
 const read = <T,>(slug: string, f: string): T | null => {
@@ -105,11 +106,14 @@ describe('topic reports', () => {
       for (const t of TOPICS) {
         const views = t.views?.(data.subject.level) ?? [{ id: 'main' }];
         for (const v of views) {
-          const out = t.build({ data, ctx, view: v.id, isActivePlace: false });
+          const roads = t.needs?.roads && data.scope.lgu ? read<RoadInventoryFile>(data.scope.lgu, 'road_inventory.json') : undefined;
+          const out = t.build({ data, ctx, view: v.id, isActivePlace: false, roads });
           expect(out.title.length).toBeGreaterThan(0);
           expect(reportToCsv(out)).toContain(out.title);
           expect(reportToHtml(out)).toContain('<h1>');
-          if (v.id === 'main' || v.id === 'purpose') expect(out.sections[0].tiles?.length, `${t.id} @ ${scope.level}`).toBeGreaterThan(0);
+          // Roads is built per LGU: no tiles at province scope or for an LGU without an inventory yet.
+          const noRoadData = t.id === 'roads' && (scope.level === 'province' || !roads);
+          if ((v.id === 'main' || v.id === 'purpose') && !noRoadData) expect(out.sections[0].tiles?.length, `${t.id} @ ${scope.level}`).toBeGreaterThan(0);
         }
       }
     }

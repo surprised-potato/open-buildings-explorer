@@ -27,6 +27,7 @@ import {
   zonalCaveat,
 } from './lguReports';
 import type { TripGenSnapshot } from './tripGeneration';
+import { decodeSegment, roadClassLabel, type RoadInventoryFile } from '../utils/roadInventory';
 import type { ReportContext, ReportOutput, ReportSection, ReportTable, ReportTile, UnelectrifiedCluster } from './types';
 import { CLASS_LABELS, PURPOSE_LABELS, d, rankAmong, type ReportUnit, type ScopeData, type ScopeLevel } from './units';
 
@@ -170,6 +171,8 @@ export interface TopicInput {
   view: string | null;
   /** True when the scope's LGU is the one open on the map (the simulation is available). */
   isActivePlace: boolean;
+  /** The LGU's road inventory, for topics with needs.roads (undefined while loading, null if not built). */
+  roads?: RoadInventoryFile | null;
 }
 
 export interface Topic {
@@ -179,7 +182,7 @@ export interface Topic {
   /** Sub-reports at a scope (only Mobility has more than one). */
   views?: (level: ScopeLevel) => TopicView[];
   /** Extra per-LGU files the panel should load for this topic at LGU / barangay scope. */
-  needs?: { pois?: boolean; clusters?: boolean };
+  needs?: { pois?: boolean; clusters?: boolean; roads?: boolean };
   build: (input: TopicInput) => ReportOutput;
 }
 
@@ -943,7 +946,189 @@ const quality: Topic = {
   },
 };
 
-export const TOPICS: Topic[] = [overview, people, buildings, property, electricity, hazards, business, mobility, quality];
+
+// ---------------------------------------------------------------- roads (road inventory)
+
+const MAJOR_ROADS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'];
+const baseHw = (hw: string) => hw.replace(/_link$/, '');
+/** Lower = more important road; non-major classes rank after tertiary. */
+const classRank = (hw: string) => {
+  const i = MAJOR_ROADS.indexOf(baseHw(hw));
+  return i < 0 ? MAJOR_ROADS.length : i;
+};
+const kmRows = (rec: Record<string, number>, total: number, label: (k: string) => string = (k) => k) =>
+  Object.entries(rec)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => [label(k), n1(v), p1((100 * v) / Math.max(total, 1e-9))]);
+/** Merge *_link classes into their parent for charts. */
+function byBaseClass(rec: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(rec)) out[baseHw(k)] = (out[baseHw(k)] ?? 0) + v;
+  return out;
+}
+const SURFACE_LABEL: Record<string, string> = { paved: 'Paved', unpaved: 'Unpaved', unknown: 'Not recorded' };
+const JURIS_LABEL: Record<string, string> = { national: 'National', provincial: 'Provincial', city: 'City', barangay: 'Barangay' };
+const GAP_LABEL: Record<string, string> = { lanes: 'Lanes', speed: 'Speed limit', surface: 'Surface', width: 'Width', juris: 'Jurisdiction' };
+
+/** Named roads inside one barangay, longest first, from the segment table. */
+function namedRoads(file: RoadInventoryFile, barangay: string): Array<[string, string, number]> {
+  const brgy = file.columns.brgy as { values: string[]; index: number[] };
+  const bi = brgy.values.indexOf(barangay);
+  if (bi < 0) return [];
+  const acc = new Map<string, { hw: string; m: number }>();
+  for (let i = 0; i < brgy.index.length; i += 1) {
+    if (brgy.index[i] !== bi) continue;
+    const seg = decodeSegment(file, i);
+    if (!seg || !seg.name) continue;
+    const cur = acc.get(seg.name);
+    if (cur) {
+      cur.m += seg.length_m;
+      if (classRank(seg.hw) < classRank(cur.hw)) cur.hw = seg.hw;
+    } else acc.set(seg.name, { hw: seg.hw, m: seg.length_m });
+  }
+  return [...acc.entries()].sort((a, b) => b[1].m - a[1].m).map(([name, v]) => [name, v.hw, v.m]);
+}
+
+const roads: Topic = {
+  id: 'roads',
+  title: 'Roads',
+  description: 'Road inventory: length by class, jurisdiction and surface, bridges, junctions and data gaps.',
+  needs: { roads: true },
+  build: ({ data, roads: file }) => {
+    const s = data.subject;
+    const head = header(data, 'Roads');
+    if (s.level === 'province') {
+      return { ...head, sections: [{ heading: 'Road inventory', note: 'The road inventory is built per LGU. Open an LGU or a barangay to see its roads.' }], caveats: [] };
+    }
+    if (file === undefined) return { ...head, sections: [{ heading: 'Road inventory', note: 'Loading the road inventory…' }], caveats: [] };
+    if (file === null) {
+      return {
+        ...head,
+        sections: [{ heading: 'Road inventory', note: `No road inventory has been built for ${s.lguName ?? s.name} yet (pipeline stage road-inventory, npm run data:roads).` }],
+        caveats: [],
+      };
+    }
+    const sum_ = file.summary;
+    const caveats = [`${file.source}.`, ...file.notes];
+
+    if (s.level === 'barangay') {
+      const b = sum_.by_barangay[s.name];
+      if (!b) return { ...head, sections: [{ heading: 'Road inventory', note: 'No mapped roads fall in this barangay’s outline.' }], caveats };
+      const major = MAJOR_ROADS.reduce((acc, c) => acc + (byBaseClass(b.km_by_class)[c] ?? 0), 0);
+      const known = b.km_paved + b.km_unpaved;
+      const bridgeRows = file.bridges.filter((x) => x.barangay === s.name);
+      const named = namedRoads(file, s.name);
+      const lguKm = Object.values(sum_.by_barangay).map((x) => x.km);
+      return {
+        ...head,
+        sections: [
+          tilesSection([
+            { label: 'Road length', value: `${n1(b.km)} km`, sub: `#${lguKm.filter((k) => k > b.km).length + 1} of ${lguKm.length} barangays` },
+            { label: 'Trunk to tertiary', value: `${n1(major)} km`, sub: p1((100 * major) / Math.max(b.km, 1e-9)) + ' of length' },
+            { label: 'Paved (where recorded)', value: known > 0 ? p0((100 * b.km_paved) / known) : '–', sub: `${n1(b.km - known)} km not recorded` },
+            { label: 'Bridges and flyovers', value: n0(b.bridges) },
+          ]),
+          {
+            heading: 'Length by road class',
+            charts: [{ kind: 'bar', title: 'km by class', items: Object.entries(byBaseClass(b.km_by_class)).sort((x, y) => y[1] - x[1]).map(([k, v]) => ({ label: roadClassLabel(k), value: v })) }],
+            table: { columns: ['Class', 'km', 'Share'], rows: kmRows(b.km_by_class, b.km, roadClassLabel) },
+          },
+          ...(named.length
+            ? [{ heading: 'Named roads', table: { columns: ['Road', 'Class', 'Length in barangay (m)'], rows: named.slice(0, 25).map(([n, hw, m]) => [n, roadClassLabel(hw), n0(m)]) } } as ReportSection]
+            : []),
+          ...(bridgeRows.length
+            ? [{ heading: 'Bridges and flyovers', table: { columns: ['Name', 'Road', 'Length (m)', 'Lanes'], rows: bridgeRows.map((x) => [x.name || '(unnamed)', x.road || '–', n0(x.length_m), x.lanes]) } } as ReportSection]
+            : []),
+        ],
+        caveats,
+      };
+    }
+
+    // LGU
+    const classes = byBaseClass(sum_.km_by_class);
+    const majorKm = MAJOR_ROADS.reduce((acc, c) => acc + (classes[c] ?? 0), 0);
+    const paved = sum_.km_by_paved.paved ?? 0;
+    const unpaved = sum_.km_by_paved.unpaved ?? 0;
+    const childByName = new Map(data.children.map((u) => [u.name, u]));
+    const brgyRows = Object.entries(sum_.by_barangay).sort((a, b) => b[1].km - a[1].km);
+    const signals = sum_.junctions_by_control.signal ?? 0;
+    return {
+      ...head,
+      sections: [
+        tilesSection([
+          { label: 'Road length', value: `${n0(sum_.km)} km`, sub: `${n0(sum_.segments)} segments` },
+          { label: 'Trunk to tertiary', value: `${n0(majorKm)} km`, sub: `${p1((100 * majorKm) / sum_.km)} of length` },
+          { label: 'National roads', value: `${n1(sum_.km_by_jurisdiction.national ?? 0)} km` },
+          { label: 'Paved (where recorded)', value: paved + unpaved > 0 ? p0((100 * paved) / (paved + unpaved)) : '–', sub: `${p0((100 * (sum_.km_by_paved.unknown ?? 0)) / sum_.km)} of length not recorded` },
+          { label: 'Bridges and flyovers', value: n0(file.bridges.length) },
+          { label: 'Signalised junctions', value: n0(signals), sub: `of ${n0(sum_.junctions)} junctions` },
+        ]),
+        {
+          heading: 'Length by road class',
+          charts: [{ kind: 'bar', title: 'km by class', items: Object.entries(classes).sort((x, y) => y[1] - x[1]).map(([k, v]) => ({ label: roadClassLabel(k), value: v })) }],
+          table: { columns: ['Class', 'km', 'Share'], rows: kmRows(sum_.km_by_class, sum_.km, roadClassLabel) },
+        },
+        {
+          heading: 'Jurisdiction',
+          charts: [{ kind: 'donut', title: 'km by jurisdiction', centerLabel: 'km', items: Object.entries(sum_.km_by_jurisdiction).map(([k, v]) => ({ label: JURIS_LABEL[k] ?? k, value: v })) }],
+          table: { columns: ['Jurisdiction', 'km', 'Share'], rows: kmRows(sum_.km_by_jurisdiction, sum_.km, (k) => JURIS_LABEL[k] ?? k) },
+          note: `Only ${p0(100 * (1 - (sum_.share_not_from_osm.juris ?? 0)))} of the length carries a DPWH designation in OSM; the rest is inferred from class and route number, so the city / barangay split is indicative.`,
+        },
+        {
+          heading: 'Surface and lanes',
+          charts: [
+            { kind: 'donut', title: 'Surface', centerLabel: 'km', items: Object.entries(sum_.km_by_paved).map(([k, v]) => ({ label: SURFACE_LABEL[k] ?? k, value: v })) },
+            { kind: 'bar', title: 'km by number of lanes', items: Object.entries(sum_.km_by_lanes).sort((a, b) => Number(a[0]) - Number(b[0])).map(([k, v]) => ({ label: `${k} lane${k === '1' ? '' : 's'}`, value: v })) },
+          ],
+          table: { columns: ['Surface tag', 'km', 'Share'], rows: kmRows(sum_.km_by_surface, sum_.km, (k) => k.replace(/_/g, ' ')) },
+          note: `${n1(sum_.km_oneway)} km is one-way. Untagged roads count as 2 lanes (1 each way), the simulation’s capacity rule.`,
+        },
+        {
+          heading: 'Bridges and flyovers',
+          table: {
+            columns: ['Name', 'Road', 'Class', 'Length (m)', 'Lanes', 'Barangay'],
+            rows: file.bridges.slice(0, 40).map((x) => [x.name || '(unnamed)', x.road || '–', roadClassLabel(x.class), n0(x.length_m), x.lanes, x.barangay || '–']),
+          },
+          note: file.bridges.length > 40 ? `The 40 longest of ${file.bridges.length}. Names ending in “bridge” are made from the road name.` : 'Names ending in “bridge” are made from the road name.',
+        },
+        {
+          heading: 'Junction control',
+          facts: Object.entries(sum_.junctions_by_control).map(([k, v]) => [k === 'none' ? 'No mapped control' : k === 'signal' ? 'Traffic signals' : 'Roundabouts', n0(v)] as [string, string]),
+          note: 'Stop and give-way signs are rarely mapped in OSM, so most junctions show no control.',
+        },
+        {
+          heading: 'Roads by barangay',
+          table: {
+            columns: ['Barangay', 'km', 'Trunk–tertiary km', 'Paved km', 'Unpaved km', 'Bridges'],
+            rows: brgyRows.map(([name, b]) => [
+              name,
+              n1(b.km),
+              n1(MAJOR_ROADS.reduce((acc, c) => acc + (byBaseClass(b.km_by_class)[c] ?? 0), 0)),
+              n1(b.km_paved),
+              n1(b.km_unpaved),
+              b.bridges,
+            ]),
+            rowIds: brgyRows.map(([name]) => childByName.get(name)?.id ?? null),
+          },
+          note: 'Click a row to open that barangay. Segments are placed by their midpoint.',
+        },
+        {
+          heading: 'Data gaps',
+          table: {
+            columns: ['Attribute', 'Share of length estimated'],
+            rows: Object.entries(sum_.share_not_from_osm).map(([k, v]) => [GAP_LABEL[k] ?? k, p0(100 * v)]),
+          },
+          note: file.edge_link
+            ? `${p1(100 * file.edge_link.rate)} of the simulation’s road edges are linked to an inventory segment.`
+            : undefined,
+        },
+      ],
+      caveats,
+    };
+  },
+};
+
+export const TOPICS: Topic[] = [overview, people, buildings, property, electricity, hazards, business, mobility, roads, quality];
 
 export function findTopic(id: string | null | undefined): Topic {
   return TOPICS.find((t) => t.id === id) ?? TOPICS[0];

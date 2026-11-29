@@ -15,6 +15,7 @@ import {
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTwinStore } from '../layers/registry';
 import { POWER_GRID_FILTER_OPTIONS } from '../layers/builtins/powerGridLayer';
+import { ROAD_INVENTORY_COLOR_OPTIONS } from '../layers/builtins/roadInventoryLayer';
 import { Tooltip } from './Tooltip';
 import { OpacityScrubber } from './OpacityScrubber';
 import type {
@@ -24,6 +25,7 @@ import type {
   DemSource,
   PopulationSource,
   LayerCategory,
+  RoadInventoryColorBy,
   TwinLayerDefinition,
 } from '../layers/types';
 
@@ -205,6 +207,8 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
     powerGridFilters,
     setPowerGridFilter,
     setAllPowerGridFilters,
+    roadInventoryColorBy,
+    setRoadInventoryColorBy,
     terrainEnabled,
     setTerrainEnabled,
     terrainExaggeration,
@@ -602,6 +606,37 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
 
                     {entry.visible && (
                       <>
+
+                        {layer.id === 'road-inventory' && (
+                          <div
+                            style={{
+                              marginTop: 6,
+                              paddingTop: 6,
+                              borderTop: '1px dashed var(--border-subtle)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8,
+                              fontSize: 11,
+                            }}
+                          >
+                            <label htmlFor="road-inventory-color-by" style={{ color: 'var(--text-secondary)' }}>
+                              Colour by
+                            </label>
+                            <select
+                              id="road-inventory-color-by"
+                              className="select-input"
+                              value={roadInventoryColorBy}
+                              onChange={(e) => setRoadInventoryColorBy(e.target.value as RoadInventoryColorBy)}
+                              style={{ flex: 1, minWidth: 0, fontSize: 11 }}
+                            >
+                              {ROAD_INVENTORY_COLOR_OPTIONS.map((o) => (
+                                <option key={o.value} value={o.value}>
+                                  {o.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
 
                         {layer.id === 'power-grid' && (
                           <div

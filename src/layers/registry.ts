@@ -48,6 +48,7 @@ import type {
   LayerStateEntry,
   PowerGridFilterKey,
   PowerGridFilters,
+  RoadInventoryColorBy,
   SearchablePlaceItem,
   SelectedFeature,
   TwinLayerDefinition,
@@ -73,6 +74,7 @@ interface PersistedPrefs {
   followView?: boolean;
   buildingConfidenceFilter?: BuildingClassConfidenceFilter;
   powerGridFilters?: Partial<PowerGridFilters>;
+  roadInventoryColorBy?: RoadInventoryColorBy;
   terrainEnabled?: boolean;
   terrainExaggeration?: number;
   sunHour?: number;
@@ -103,6 +105,8 @@ export interface TwinStoreContextValue {
   powerGridFilters: PowerGridFilters;
   setPowerGridFilter: (key: PowerGridFilterKey, enabled: boolean) => void;
   setAllPowerGridFilters: (enabled: boolean) => void;
+  roadInventoryColorBy: RoadInventoryColorBy;
+  setRoadInventoryColorBy: (by: RoadInventoryColorBy) => void;
   terrainEnabled: boolean;
   setTerrainEnabled: (enabled: boolean) => void;
   terrainExaggeration: number;
@@ -371,6 +375,9 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       ...DEFAULT_POWER_GRID_FILTERS,
       ...(persisted.powerGridFilters ?? {}),
     })
+  );
+  const [roadInventoryColorBy, setRoadInventoryColorBy] = useState<RoadInventoryColorBy>(
+    () => persisted.roadInventoryColorBy ?? 'class'
   );
   const [terrainEnabled, setTerrainEnabledState] = useState<boolean>(
     () => initialUrlState.terrainEnabled ?? persisted.terrainEnabled ?? true
@@ -743,6 +750,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       followView,
       buildingConfidenceFilter,
       powerGridFilters,
+      roadInventoryColorBy,
       terrainEnabled,
       terrainExaggeration,
       sunHour,
@@ -758,6 +766,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     followView,
     buildingConfidenceFilter,
     powerGridFilters,
+    roadInventoryColorBy,
     terrainEnabled,
     terrainExaggeration,
     sunHour,
@@ -993,8 +1002,10 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       buildingConfidenceFilter,
       setBuildingConfidenceFilter,
       powerGridFilters,
+      roadInventoryColorBy,
       setPowerGridFilter,
       setAllPowerGridFilters,
+      setRoadInventoryColorBy,
       terrainEnabled,
       setTerrainEnabled,
       terrainExaggeration,
@@ -1081,8 +1092,10 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       followView,
       buildingConfidenceFilter,
       powerGridFilters,
+      roadInventoryColorBy,
       setPowerGridFilter,
       setAllPowerGridFilters,
+      setRoadInventoryColorBy,
       terrainEnabled,
       setTerrainEnabled,
       terrainExaggeration,

@@ -370,6 +370,8 @@ export function buildJunctionConfigs(ds: MobilityDataset): {
   const kx = 111320 * Math.max(0.2, Math.cos((lat0 * Math.PI) / 180));
   const ky = 110540;
 
+  const excluded = new Set(ds.signalExclusions ?? []);
+
   // 1. Snap OSM signals to nearest graph node within 25 m.
   const osmSignals = ds.osmSignals ?? [];
   const osmNodeSet = new Set<number>();
@@ -384,7 +386,7 @@ export function buildJunctionConfigs(ds: MobilityDataset): {
         bestNode = n;
       }
     }
-    if (bestNode >= 0) {
+    if (bestNode >= 0 && !excluded.has(bestNode)) {
       osmSignalNodes[bestNode] = 1;
       osmNodeSet.add(bestNode);
     }
@@ -453,7 +455,7 @@ export function buildJunctionConfigs(ds: MobilityDataset): {
   // 2. Auto-detect high-capacity N-way (legCount >= 3) arterial intersections.
   const candidates: Array<{ nodeId: number; totalCap: number }> = [];
   for (let n = 0; n < nNodes; n += 1) {
-    if (osmNodeSet.has(n)) continue;
+    if (osmNodeSet.has(n) || excluded.has(n)) continue;
     const inEdges = incomingByNode[n];
     if (inEdges.length < 3) continue;
     let totalCap = 0;

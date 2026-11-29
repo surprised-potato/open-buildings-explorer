@@ -34,6 +34,8 @@ import {
 } from './inspector/format';
 import { BuildingInspector } from './inspector/BuildingInspector';
 import { BarangayInspector } from './inspector/BarangayInspector';
+import { RoadInspector } from './inspector/RoadInspector';
+import { roadClassLabel } from '../utils/roadInventory';
 
 
 interface FeatureInspectorProps {
@@ -240,6 +242,16 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
       : hostRecord?.bclass ?? null;
 
   const isPowerGrid = selectedFeature.layerId === 'power-grid';
+  const isRoadInventory = selectedFeature.layerId === 'road-inventory';
+  const roadFallbackTitle = isRoadInventory
+    ? typeof props.control === 'string'
+      ? props.control === 'signal'
+        ? 'Signalised junction'
+        : props.control === 'roundabout'
+          ? 'Roundabout'
+          : 'Junction'
+      : `Unnamed ${roadClassLabel(typeof props.hw === 'string' ? props.hw : 'residential').toLowerCase()} road`
+    : null;
   const powerKind = typeof props.kind === 'string' ? props.kind : null;
   const powerVoltageKv = typeof props.voltage_kv === 'number' ? props.voltage_kv : null;
   const powerOperator = typeof props.operator === 'string' && props.operator.trim() ? props.operator : null;
@@ -271,6 +283,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
     hostRecord?.name ||
     (typeof props.title === 'string' && props.title.trim()) ||
     powerFallbackTitle ||
+    roadFallbackTitle ||
     (bclassLabel && bclassLabel !== 'unknown'
       ? `${formatClassLabel(bclassLabel)} Building`
       : null) ||
@@ -952,7 +965,9 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
           </section>
         )}
 
-        {!isMobility && !isBuildingFeature && !isBarangay &&
+        {isRoadInventory && <RoadInspector props={props} />}
+
+        {!isMobility && !isBuildingFeature && !isBarangay && !isRoadInventory &&
           (effectiveHeight !== null ||
           numFloors !== null ||
           areaM2 !== null ||

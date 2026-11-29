@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { getBuildingLegend } from '../layers/builtins';
+import { getBuildingLegend, getRoadInventoryLegend } from '../layers/builtins';
 import { getChoroplethLegend } from '../layers/builtins/boundariesLayer';
 import { CAT, POI_COLORS } from '../theme/palette';
 import { useTwinStore } from '../layers/registry';
@@ -13,6 +13,7 @@ export function LegendBar() {
     buildingColorMode,
     barangayChoropleth,
     poiCategoryFilter,
+    roadInventoryColorBy,
     theme,
   } = useTwinStore();
 
@@ -42,7 +43,9 @@ export function LegendBar() {
       const state = layerState[layer.id];
       if (!state?.visible) continue;
 
-      if (layer.category === 'custom') {
+      if (layer.id === 'road-inventory') {
+        result.push(...getRoadInventoryLegend(roadInventoryColorBy, theme));
+      } else if (layer.category === 'custom') {
         const color = state.style?.fillColor ?? layer.defaultStyle?.fillColor ?? '#0ea5e9';
         result.push({
           label: layer.name,
@@ -61,6 +64,7 @@ export function LegendBar() {
     buildingColorMode,
     barangayChoropleth,
     poiCategoryFilter,
+    roadInventoryColorBy,
     theme,
   ]);
 

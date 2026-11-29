@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   MapPin,
   Printer,
+  Route,
   ShieldCheck,
   Store,
   Users,
@@ -32,6 +33,7 @@ import {
 import { aggregateTripGeneration, type TripGenSnapshot } from '../reports/tripGeneration';
 import { aggregateCorridors, findStreet, loadEdgeStreets, type CorridorSnapshot, type EdgeStreets } from '../reports/corridors';
 import { TOPICS, findTopic, lguContext } from '../reports/topics';
+import { loadRoadInventory, type RoadInventoryFile } from '../utils/roadInventory';
 import {
   loadProvince,
   parseScopeKey,
@@ -55,6 +57,7 @@ const TOPIC_ICONS: Record<string, LucideIcon> = {
   hazards: Waves,
   business: Store,
   mobility: Activity,
+  roads: Route,
   quality: ShieldCheck,
 };
 
@@ -186,6 +189,18 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
     };
   }, [wantsClusters, lgu]);
 
+  const [roadInventory, setRoadInventory] = useState<RoadInventoryFile | null | undefined>(undefined);
+  const wantsRoads = Boolean(topic.needs?.roads && level !== 'province' && lgu);
+  useEffect(() => {
+    setRoadInventory(undefined);
+    if (!wantsRoads || !lgu) return;
+    let live = true;
+    void loadRoadInventory(lgu).then((r) => live && setRoadInventory(r));
+    return () => {
+      live = false;
+    };
+  }, [wantsRoads, lgu]);
+
   // ------------------------------------------------------------ simulation (LGU open on the map only)
   const wantsSim = Boolean(view?.needsSim && isActivePlace);
   const wantsCorridors = Boolean(view?.needsCorridors && isActivePlace);
@@ -269,14 +284,14 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
         })
       : null;
     try {
-      return topic.build({ data, ctx, view: view?.id ?? null, isActivePlace });
+      return topic.build({ data, ctx, view: view?.id ?? null, isActivePlace, roads: roadInventory });
     } catch (e) {
       console.error('Report failed', e);
       return { title: topic.title, subtitle: 'This report could not be built for this place.', sections: [], caveats: [] };
     }
     // simVersion: background run finished, stats object changed in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, topic, view, isActivePlace, pois, clusters, mobilityStats, tripGen, corridors, corridorA, corridorB, simVersion]);
+  }, [data, topic, view, isActivePlace, pois, clusters, roadInventory, mobilityStats, tripGen, corridors, corridorA, corridorB, simVersion]);
 
   // ------------------------------------------------------------ actions
   const go = useCallback((next: ReportScope) => {

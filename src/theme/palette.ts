@@ -294,3 +294,32 @@ export function seriesColors(labels: string[]): string[] {
   let k = 0;
   return fixed.map((c) => c ?? free[k++ % Math.max(1, free.length)] ?? NEUTRAL.other);
 }
+
+/** Road inventory: functional class (links share their parent's colour), jurisdiction, paved state. */
+export const ROAD_CLASS_COLORS: Record<string, string> = {
+  motorway: CAT.red,
+  trunk: CAT.orange,
+  primary: CAT.yellow,
+  secondary: CAT.blue,
+  tertiary: CAT.aqua,
+  unclassified: CAT.violet,
+  residential: NEUTRAL.other,
+  living_street: NEUTRAL.other,
+};
+export const roadClassColor = (hw: string | null | undefined) =>
+  ROAD_CLASS_COLORS[(hw ?? '').replace(/_link$/, '')] ?? NEUTRAL.other;
+export const ROAD_JURISDICTION_COLORS: Record<string, string> = {
+  national: CAT.red,
+  provincial: CAT.orange,
+  city: CAT.blue,
+  barangay: NEUTRAL.other,
+};
+export const ROAD_PAVED_COLORS = { paved: CAT.blue, unpaved: CAT.orange, unknown: NEUTRAL.other } as const;
+/** How many of lanes / speed / surface / width come from OSM tags (0-4). A state, so STATUS colours. */
+export const ROAD_CONFIDENCE_COLORS = [STATUS.critical, STATUS.serious, STATUS.warning, STATUS.good, STATUS.good];
+/** Junction control types. */
+export const JUNCTION_CONTROL_COLORS: Record<string, string> = {
+  signal: STATUS.critical,
+  roundabout: CAT.violet,
+  none: NEUTRAL.other,
+};

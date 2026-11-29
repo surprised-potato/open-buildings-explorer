@@ -1,0 +1,193 @@
+/**
+ * Road inventory data (scripts/build_road_inventory.py): the segment table and summaries in
+ * road_inventory.json, and mobility_edge_inventory.json, which links each simulation edge to its segment.
+ */
+import { PLACE_SLUG, placeFile } from './place';
+
+export type AttrSource = 'osm' | 'derived' | 'default';
+
+interface StringColumn {
+  values: string[];
+  index: number[];
+}
+
+export interface RoadInventorySummary {
+  segments: number;
+  km: number;
+  km_by_class: Record<string, number>;
+  km_by_surface: Record<string, number>;
+  km_by_paved: Record<string, number>;
+  km_by_jurisdiction: Record<string, number>;
+  km_by_lanes: Record<string, number>;
+  km_oneway: number;
+  share_not_from_osm: Record<string, number>;
+  junctions: number;
+  junctions_by_control: Record<string, number>;
+  by_barangay: Record<
+    string,
+    { km: number; km_by_class: Record<string, number>; km_paved: number; km_unpaved: number; bridges: number }
+  >;
+}
+
+export interface RoadBridge {
+  way: number;
+  name: string;
+  name_src: AttrSource;
+  road: string;
+  class: string;
+  length_m: number;
+  lanes: number;
+  width_m: number;
+  barangay: string;
+  lon: number;
+  lat: number;
+  segments: number[];
+}
+
+export interface RoadInventoryFile {
+  version: number;
+  place: string;
+  source: string;
+  notes: string[];
+  summary: RoadInventorySummary;
+  bridges: RoadBridge[];
+  edge_link: { edges: number; exact: number; nearest: number; unmatched: number; rate: number } | null;
+  columns: Record<string, number[] | StringColumn>;
+}
+
+/** One inventory segment, decoded from the columnar table (same fields as the PMTiles feature properties). */
+export interface RoadSegment {
+  seg: number;
+  way: number;
+  hw: string;
+  name: string;
+  ref: string;
+  juris: string;
+  juris_src: AttrSource;
+  oneway: number;
+  lanes: number;
+  lanes_src: AttrSource;
+  lanes_dir: number;
+  speed_kmh: number;
+  speed_src: AttrSource;
+  surface: string;
+  surface_src: AttrSource;
+  paved: number;
+  width_m: number;
+  width_src: AttrSource;
+  sidewalk: string;
+  lit: string;
+  bridge: number;
+  tunnel: number;
+  layer: number;
+  bridge_name: string;
+  cap_dir: number;
+  length_m: number;
+  brgy: string;
+  conf: number;
+}
+
+export interface EdgeInventoryLink {
+  segments: number;
+  /** Per simulation edge: inventory segment index, or -1. */
+  edgeSegment: Int32Array;
+  /** Per simulation edge: +1 along the OSM way, -1 against it, 0 unmatched. */
+  edgeDir: Int8Array;
+  /** Per segment: the simulation edges on it (one per direction it carries traffic). */
+  segmentEdges(seg: number): number[];
+}
+
+const inventoryCache = new Map<string, Promise<RoadInventoryFile | null>>();
+const linkCache = new Map<string, Promise<EdgeInventoryLink | null>>();
+
+function dataUrl(name: string, slug: string): string {
+  const base = import.meta.env?.BASE_URL ?? '/';
+  return `${base}${placeFile(name, slug)}`;
+}
+
+async function fetchJson<T>(url: string): Promise<T | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function loadRoadInventory(slug: string = PLACE_SLUG): Promise<RoadInventoryFile | null> {
+  let p = inventoryCache.get(slug);
+  if (!p) {
+    p = fetchJson<RoadInventoryFile>(dataUrl('road_inventory.json', slug));
+    inventoryCache.set(slug, p);
+  }
+  return p;
+}
+
+export function decodeSegment(file: RoadInventoryFile, seg: number): RoadSegment | null {
+  const way = file.columns.way as number[] | undefined;
+  if (!way || seg < 0 || seg >= way.length) return null;
+  const out: Record<string, unknown> = { seg };
+  for (const [name, col] of Object.entries(file.columns)) {
+    out[name] = Array.isArray(col) ? col[seg] : col.values[col.index[seg]];
+  }
+  return out as unknown as RoadSegment;
+}
+
+export function parseEdgeInventoryLink(raw: {
+  segments: number;
+  edge_segment: number[];
+  edge_dir: number[];
+}): EdgeInventoryLink {
+  const edgeSegment = Int32Array.from(raw.edge_segment);
+  const edgeDir = Int8Array.from(raw.edge_dir);
+  let bySegment: Map<number, number[]> | null = null;
+  return {
+    segments: raw.segments,
+    edgeSegment,
+    edgeDir,
+    segmentEdges(seg: number): number[] {
+      if (!bySegment) {
+        bySegment = new Map();
+        for (let e = 0; e < edgeSegment.length; e += 1) {
+          const s = edgeSegment[e];
+          if (s < 0) continue;
+          const list = bySegment.get(s);
+          if (list) list.push(e);
+          else bySegment.set(s, [e]);
+        }
+      }
+      return bySegment.get(seg) ?? [];
+    },
+  };
+}
+
+export function loadEdgeInventoryLink(slug: string = PLACE_SLUG): Promise<EdgeInventoryLink | null> {
+  let p = linkCache.get(slug);
+  if (!p) {
+    p = fetchJson<{ segments: number; edge_segment: number[]; edge_dir: number[] }>(
+      dataUrl('mobility_edge_inventory.json', slug)
+    ).then((raw) => (raw ? parseEdgeInventoryLink(raw) : null));
+    linkCache.set(slug, p);
+  }
+  return p;
+}
+
+export const SOURCE_LABEL: Record<AttrSource, string> = {
+  osm: 'OSM',
+  derived: 'Derived',
+  default: 'Assumed',
+};
+
+export const JURISDICTION_LABEL: Record<string, string> = {
+  national: 'National',
+  provincial: 'Provincial',
+  city: 'City',
+  barangay: 'Barangay',
+};
+
+export function roadClassLabel(hw: string): string {
+  const base = hw.replace(/_link$/, '');
+  const label = base === 'living_street' ? 'Living street' : base[0]?.toUpperCase() + base.slice(1);
+  return hw.endsWith('_link') ? `${label} link` : label;
+}

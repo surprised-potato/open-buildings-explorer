@@ -1,4 +1,4 @@
-import { BarChart3, Compass, FileText, Layers, Play } from 'lucide-react';
+import { BarChart3, Compass, FileText, Layers, Play, TrafficCone } from 'lucide-react';
 import { useTwinStore } from '../layers/registry';
 import type { AppView } from '../layers/types';
 
@@ -7,6 +7,7 @@ const TABS: { view: AppView; label: string; icon: typeof Compass }[] = [
   { view: 'analyze', label: 'Analyze', icon: BarChart3 },
   { view: 'simulate', label: 'Simulate', icon: Play },
   { view: 'reports', label: 'Reports', icon: FileText },
+  { view: 'plan', label: 'Plan', icon: TrafficCone },
 ];
 
 interface MobileNavProps {
