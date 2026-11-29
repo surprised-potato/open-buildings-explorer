@@ -1,8 +1,24 @@
-import type { DamGridMeta, ReachGraph, WatershedCandidates, WatershedGrids } from './types';
+import type {
+  DamGridMeta,
+  MaragandangCaseStudy,
+  ReachGraph,
+  WatershedCandidates,
+  WatershedGrids,
+} from './types';
 
 let graphPromise: Promise<ReachGraph | null> | null = null;
 let candPromise: Promise<WatershedCandidates | null> | null = null;
 let gridsPromise: Promise<WatershedGrids | null> | null = null;
+let caseStudyPromise: Promise<MaragandangCaseStudy | null> | null = null;
+
+export function loadMaragandangCaseStudy(baseUrl: string): Promise<MaragandangCaseStudy | null> {
+  if (!caseStudyPromise) {
+    caseStudyPromise = fetch(`${baseUrl}data/_region/watershed/maragandang_survey.json`)
+      .then((res) => (res.ok ? (res.json() as Promise<MaragandangCaseStudy>) : null))
+      .catch(() => null);
+  }
+  return caseStudyPromise;
+}
 
 export function loadReachGraph(baseUrl: string): Promise<ReachGraph | null> {
   if (!graphPromise) {

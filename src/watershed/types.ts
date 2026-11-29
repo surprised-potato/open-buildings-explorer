@@ -266,3 +266,45 @@ export interface HydroLayoutResult {
   capexMPhp: number;
   lcoePhp: number;
 }
+
+export interface DemValidationStat {
+  n: number;
+  bias_m: number;
+  mae_m: number;
+  rmse_m: number;
+  corr: number;
+}
+
+export interface MaragandangCaseStudy {
+  meta: {
+    name: string;
+    location: string;
+    point_count: number;
+    survey_date: string;
+    weir_coord: [number, number];
+    powerhouse_coord: [number, number];
+    study_gross_head_m: number;
+    study_net_head_m: number;
+    study_design_flow_cms: number;
+    study_firm_flow_cms: number;
+    study_capacity_kw: number;
+    study_gwh_yr: number;
+    study_grid_km: number;
+    alignment_note: string;
+  };
+  dem_validation: Record<'fabdem' | 'gedtm30' | 'copernicus', DemValidationStat>;
+  corridor: [number, number][];
+  corridor_profile: Array<{
+    dist_m: number;
+    z_survey: number;
+    z_fabdem: number;
+    z_gedtm30: number;
+  }>;
+  landmarks: Array<{
+    id: number;
+    label: string;
+    coord: [number, number];
+    elev_m: number;
+  }>;
+  sample_points: Array<[number, number, number]>;
+}

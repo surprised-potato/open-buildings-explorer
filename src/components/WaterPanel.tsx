@@ -27,6 +27,7 @@ import {
   setHydroPickMode,
   setWaterTab,
   setWaterWhatIf,
+  toggleCaseStudyOverlay,
   toggleDamFlipUpstream,
   undoDamAxisPoint,
   useWaterStore,
@@ -651,11 +652,11 @@ export function WaterPanel({ open, onClose, onFlyTo }: WaterPanelProps) {
                 className="btn btn-ghost"
                 style={{ fontSize: 11 }}
                 onClick={() => {
-                  loadMaragandangBenchmark();
-                  onFlyTo({ center: [123.075, 10.461], zoom: 13.8, pitch: 55 });
+                  void loadMaragandangBenchmark();
+                  onFlyTo({ center: [123.077, 10.459], zoom: 14.0, pitch: 54 });
                 }}
               >
-                Load Maragandang 2 Benchmark (Bago City)
+                Load Maragandang 2 Case Study (2,190 Survey Pts)
               </button>
               <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
                 {ws.hydroLayout
@@ -758,6 +759,85 @@ export function WaterPanel({ open, onClose, onFlyTo }: WaterPanelProps) {
                     <strong>₱{ws.hydroLayout.capexMPhp}M · ₱{ws.hydroLayout.lcoePhp}/kWh</strong>
                   </div>
                 </div>
+
+                {ws.caseStudy && (
+                  <div className="layer-card" style={{ padding: 8, fontSize: 10.5, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div className="control-row">
+                      <strong style={{ color: '#e879f9', fontSize: 11 }}>
+                        Field Survey Case Study ({ws.caseStudy.meta.point_count.toLocaleString()} pts)
+                      </strong>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        style={{ fontSize: 10, padding: '2px 6px', height: 22 }}
+                        onClick={toggleCaseStudyOverlay}
+                      >
+                        {ws.showCaseStudyOverlay ? 'Hide Survey' : 'Show Survey'}
+                      </button>
+                    </div>
+                    <div style={{ fontSize: 10, color: 'var(--text-secondary)' }}>
+                      Magenta line = Dec 2016 total-station traverse (Proposed Weir 2 → Weir 3 / Desander 3 / Surge Tank 3 → Powerhouse).
+                    </div>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10 }}>
+                      <thead>
+                        <tr style={{ color: 'var(--text-muted)', textAlign: 'left', borderBottom: '1px solid var(--border-subtle)' }}>
+                          <th style={{ padding: '2px 0' }}>Metric</th>
+                          <th style={{ textAlign: 'right' }}>Field Study</th>
+                          <th style={{ textAlign: 'right' }}>Auto-Model</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td style={{ padding: '2px 0' }}>Gross / Net Head</td>
+                          <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                            {ws.caseStudy.meta.study_gross_head_m} / {ws.caseStudy.meta.study_net_head_m} m
+                          </td>
+                          <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                            {ws.hydroLayout.grossHeadM} / {ws.hydroLayout.netHeadM} m
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style={{ padding: '2px 0' }}>Design Capacity</td>
+                          <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                            {ws.caseStudy.meta.study_capacity_kw.toLocaleString()} kW
+                          </td>
+                          <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                            {ws.hydroLayout.designKw.toLocaleString()} kW
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style={{ padding: '2px 0' }}>Annual Energy</td>
+                          <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                            {ws.caseStudy.meta.study_gwh_yr} GWh
+                          </td>
+                          <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                            {ws.hydroLayout.gwhYr} GWh
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <div style={{ paddingTop: 4, borderTop: '1px dashed var(--border-subtle)' }}>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 3 }}>
+                        30 m DEM accuracy vs. 2,190 ground points (de-biased):
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
+                        {(
+                          [
+                            ['GEDTM-30', ws.caseStudy.dem_validation.gedtm30],
+                            ['FABDEM', ws.caseStudy.dem_validation.fabdem],
+                            ['GLO-30', ws.caseStudy.dem_validation.copernicus],
+                          ] as const
+                        ).map(([lbl, st]) => (
+                          <div key={lbl} style={{ background: 'var(--bg-subtle)', borderRadius: 5, padding: '4px 5px', textAlign: 'center' }}>
+                            <div style={{ fontSize: 9.5, fontWeight: 600 }}>{lbl}</div>
+                            <div style={{ fontSize: 10, fontFamily: 'var(--font-mono)' }}>MAE {st.mae_m}m</div>
+                            <div style={{ fontSize: 9, color: 'var(--text-muted)' }}>r={st.corr.toFixed(3)}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </>

@@ -27,6 +27,10 @@ export const WATERSHED_HYDRO_HEADRACE_ID = 'watershed-hydro-headrace';
 export const WATERSHED_HYDRO_PENSTOCK_ID = 'watershed-hydro-penstock';
 export const WATERSHED_HYDRO_NODES_ID = 'watershed-hydro-nodes';
 export const WATERSHED_HYDRO_LABELS_ID = 'watershed-hydro-labels';
+export const WATERSHED_SURVEY_CORRIDOR_ID = 'watershed-survey-corridor';
+export const WATERSHED_SURVEY_POINTS_ID = 'watershed-survey-points';
+export const WATERSHED_SURVEY_LANDMARKS_ID = 'watershed-survey-landmarks';
+export const WATERSHED_SURVEY_LABELS_ID = 'watershed-survey-labels';
 export const WATERSHED_CANDIDATES_ID = 'watershed-candidates';
 
 const ALL_LAYER_IDS = [
@@ -42,6 +46,10 @@ const ALL_LAYER_IDS = [
   WATERSHED_HYDRO_PENSTOCK_ID,
   WATERSHED_HYDRO_NODES_ID,
   WATERSHED_HYDRO_LABELS_ID,
+  WATERSHED_SURVEY_CORRIDOR_ID,
+  WATERSHED_SURVEY_POINTS_ID,
+  WATERSHED_SURVEY_LANDMARKS_ID,
+  WATERSHED_SURVEY_LABELS_ID,
   WATERSHED_CANDIDATES_ID,
 ];
 
@@ -310,6 +318,61 @@ export const watershedLayer: TwinLayerDefinition = {
           'text-color': '#f8fafc',
           'text-halo-color': '#090d16',
           'text-halo-width': 1.5,
+        },
+      });
+      map.addLayer({
+        id: WATERSHED_SURVEY_POINTS_ID,
+        type: 'circle',
+        source: WATERSHED_OVERLAY_SOURCE_ID,
+        filter: ['==', ['get', 'overlayKind'], 'survey-point'],
+        layout: { visibility },
+        paint: {
+          'circle-radius': 2.2,
+          'circle-color': '#f0abfc',
+          'circle-opacity': 0.55,
+        },
+      });
+      map.addLayer({
+        id: WATERSHED_SURVEY_CORRIDOR_ID,
+        type: 'line',
+        source: WATERSHED_OVERLAY_SOURCE_ID,
+        filter: ['==', ['get', 'overlayKind'], 'survey-corridor'],
+        layout: { visibility, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#e879f9',
+          'line-width': 3.2,
+          'line-opacity': 0.92,
+        },
+      });
+      map.addLayer({
+        id: WATERSHED_SURVEY_LANDMARKS_ID,
+        type: 'circle',
+        source: WATERSHED_OVERLAY_SOURCE_ID,
+        filter: ['==', ['get', 'overlayKind'], 'survey-landmark'],
+        layout: { visibility },
+        paint: {
+          'circle-radius': 5.5,
+          'circle-color': '#e879f9',
+          'circle-stroke-color': '#0f172a',
+          'circle-stroke-width': 1.6,
+        },
+      });
+      map.addLayer({
+        id: WATERSHED_SURVEY_LABELS_ID,
+        type: 'symbol',
+        source: WATERSHED_OVERLAY_SOURCE_ID,
+        filter: ['==', ['get', 'overlayKind'], 'survey-landmark'],
+        layout: {
+          visibility,
+          'text-field': ['get', 'nodeLabel'],
+          'text-size': 10,
+          'text-offset': [0, -1.2],
+          'text-anchor': 'bottom',
+        },
+        paint: {
+          'text-color': '#f5d0fe',
+          'text-halo-color': '#090d16',
+          'text-halo-width': 1.4,
         },
       });
       map.addLayer({

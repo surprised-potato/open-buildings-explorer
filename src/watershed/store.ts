@@ -6,13 +6,19 @@ import { useSyncExternalStore } from 'react';
 import { designDamFromAxis } from './damDesigner';
 import { delineateUpstream, getGraphIndex } from './delineate';
 import { optimizeHydroLayout } from './hydroLayout';
-import { loadReachGraph, loadWaterCandidates, loadWatershedGrids } from './loader';
+import {
+  loadMaragandangCaseStudy,
+  loadReachGraph,
+  loadWaterCandidates,
+  loadWatershedGrids,
+} from './loader';
 import type {
   BankSide,
   DamDesignResult,
   DamType,
   DelineationResult,
   HydroLayoutResult,
+  MaragandangCaseStudy,
   ReachGraph,
   WatershedCandidates,
   WatershedGrids,
@@ -47,6 +53,8 @@ export interface WaterState {
   hydroGridKm: number;
   hydroLabel: string | null;
   hydroLayout: HydroLayoutResult | null;
+  caseStudy: MaragandangCaseStudy | null;
+  showCaseStudyOverlay: boolean;
   overlayVersion: number;
 }
 
@@ -82,6 +90,8 @@ let state: WaterState = {
   hydroGridKm: 2.0,
   hydroLabel: null,
   hydroLayout: null,
+  caseStudy: null,
+  showCaseStudyOverlay: false,
   overlayVersion: 0,
 };
 
@@ -310,11 +320,15 @@ export function loadHydroReachLayout(reachId: number, gridKm = 2.0): void {
   );
 }
 
-export function loadMaragandangBenchmark(): void {
-  // Maragandang 2 MHPP (Brgy. Mailum, Bago City): Q_19 = 0.67 m^3/s, Q_80 = 0.28 m^3/s, 0.6 km to CENECO 13.2 kV
-  const weir: [number, number] = [123.0905, 10.4655];
-  const ph: [number, number] = [123.0585, 10.4565];
-  const layout = recomputeHydro(weir, ph, 0.67, 0.28, 'auto', 0.6);
+export async function loadMaragandangBenchmark(): Promise<void> {
+  const base = import.meta.env?.BASE_URL ?? '/';
+  const cs = state.caseStudy ?? (await loadMaragandangCaseStudy(base));
+  const weir: [number, number] = cs?.meta.weir_coord ?? [123.088844, 10.459347];
+  const ph: [number, number] = cs?.meta.powerhouse_coord ?? [123.065775, 10.455344];
+  const qDes = cs?.meta.study_design_flow_cms ?? 0.67;
+  const qFirm = cs?.meta.study_firm_flow_cms ?? 0.28;
+  const gridKm = cs?.meta.study_grid_km ?? 0.6;
+  const layout = recomputeHydro(weir, ph, qDes, qFirm, 'auto', gridKm);
   emit(
     {
       tab: 'hydro',
@@ -322,14 +336,20 @@ export function loadMaragandangBenchmark(): void {
       hydroWeirCoord: weir,
       hydroPowerhouseCoord: ph,
       hydroBank: 'auto',
-      hydroFlowCms: 0.67,
-      hydroFirmFlowCms: 0.28,
-      hydroGridKm: 0.6,
-      hydroLabel: 'Maragandang 2 Benchmark (Bago)',
+      hydroFlowCms: qDes,
+      hydroFirmFlowCms: qFirm,
+      hydroGridKm: gridKm,
+      hydroLabel: 'Maragandang 2 Case Study (Bago)',
       hydroLayout: layout,
+      caseStudy: cs,
+      showCaseStudyOverlay: Boolean(cs),
     },
     true
   );
+}
+
+export function toggleCaseStudyOverlay(): void {
+  emit({ showCaseStudyOverlay: !state.showCaseStudyOverlay }, true);
 }
 
 export function setHydroBank(bank: BankSide): void {
@@ -365,6 +385,7 @@ export function clearHydroLayout(): void {
       hydroPowerhouseCoord: null,
       hydroLabel: null,
       hydroLayout: null,
+      showCaseStudyOverlay: false,
     },
     true
   );
@@ -481,6 +502,32 @@ export function waterOverlayGeoJson(): GeoJSON.FeatureCollection {
       properties: { overlayKind: 'hydro-weir', nodeLabel: 'Weir (click powerhouse)' },
       geometry: { type: 'Point', coordinates: state.hydroWeirCoord },
     });
+  }
+
+  // Maragandang 2 ground-survey traverse overlay (2,190 total-station points)
+  if (state.showCaseStudyOverlay && state.caseStudy) {
+    const cs = state.caseStudy;
+    if (cs.corridor.length >= 2) {
+      features.push({
+        type: 'Feature',
+        properties: { overlayKind: 'survey-corridor' },
+        geometry: { type: 'LineString', coordinates: cs.corridor },
+      });
+    }
+    for (const [lon, lat, elev] of cs.sample_points) {
+      features.push({
+        type: 'Feature',
+        properties: { overlayKind: 'survey-point', elev },
+        geometry: { type: 'Point', coordinates: [lon, lat] },
+      });
+    }
+    for (const lm of cs.landmarks) {
+      features.push({
+        type: 'Feature',
+        properties: { overlayKind: 'survey-landmark', nodeLabel: `${lm.label} (${lm.elev_m} m)` },
+        geometry: { type: 'Point', coordinates: lm.coord },
+      });
+    }
   }
 
   return { type: 'FeatureCollection', features };
