@@ -10,7 +10,9 @@ import { MobileNav } from './components/MobileNav';
 import { MobilityPlaybackBar } from './components/MobilityPlaybackBar';
 import { ReportsPanel } from './components/ReportsPanel';
 import { ScenarioPanel } from './components/ScenarioPanel';
+import { WaterPanel } from './components/WaterPanel';
 import { setTool } from './scenario/store';
+import { setDamDrawMode } from './watershed/store';
 import { TopBar } from './components/TopBar';
 import { TwinViewport } from './components/TwinViewport';
 import { ViewControl } from './components/ViewControl';
@@ -56,6 +58,11 @@ function TwinWorkspace() {
       toggleLayer('scenario', true);
     } else {
       setTool('none');
+    }
+    if (activeView === 'water') {
+      toggleLayer('watershed', true);
+    } else {
+      setDamDrawMode(false);
     }
   }, [activeView, toggleLayer]);
 
@@ -227,7 +234,14 @@ function TwinWorkspace() {
         {activeView === 'plan' && (
           <ScenarioPanel onClose={() => setActiveView('explore')} onGoSimulate={() => setActiveView('simulate')} />
         )}
-        {activeView !== 'reports' && <FeatureInspector onFlyTo={handleFlyTo} onFitBounds={handleFitBounds} />}
+        <WaterPanel
+          open={activeView === 'water'}
+          onClose={() => setActiveView('explore')}
+          onFlyTo={handleFlyTo}
+        />
+        {activeView !== 'reports' && activeView !== 'water' && (
+          <FeatureInspector onFlyTo={handleFlyTo} onFitBounds={handleFitBounds} />
+        )}
       </div>
 
       <MeasureControl

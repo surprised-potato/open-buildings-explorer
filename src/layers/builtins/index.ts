@@ -17,12 +17,14 @@ import { scenarioLayer } from './scenarioLayer';
 import { terrainLayer } from './terrainLayer';
 import { transitLayer } from './transitLayer';
 import { unelectrifiedLayer } from './unelectrifiedLayer';
+import { watershedLayer } from './watershedLayer';
 
 export const BUILTIN_LAYERS: TwinLayerDefinition[] = [
   baseLayer,
   terrainLayer,
   demReliefLayer,
   demSlopeLayer,
+  watershedLayer,
   hazardSurgeLayer,
   contoursLayer,
   roadsLayer,
@@ -60,4 +62,5 @@ export {
   terrainLayer,
   transitLayer,
   unelectrifiedLayer,
+  watershedLayer,
 };

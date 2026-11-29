@@ -1,0 +1,223 @@
+export type WaterProjectKind = 'hydro' | 'bulk_water' | 'impounding';
+
+export interface ReachRecord {
+  id: number;
+  dn: number | null;
+  basin: number;
+  ord: number;
+  name: string | null;
+  lgu: string | null;
+  len_m: number;
+  z0: number;
+  z1: number;
+  gz0: number;
+  gz1: number;
+  head_m: number;
+  head_diff_m: number;
+  slope_pct: number;
+  loc_km2: number;
+  tot_km2: number;
+  /** [tree, crop, built] fractions (0..1) */
+  lc: [number, number, number];
+  p_mean: number[];
+  p_dry: number[];
+  p_wet: number[];
+  q_mon: number[];
+  q_mean: number;
+  q30: number;
+  q50: number;
+  q80: number;
+  q95: number;
+  start: [number, number];
+  end: [number, number];
+  mid: [number, number];
+}
+
+export interface ReachGraph {
+  meta: {
+    region: string;
+    primary_dem: string;
+    crosscheck_dem: string;
+    rainfall: string;
+    landcover: string;
+    threshold_km2: number;
+    reach_count: number;
+  };
+  reaches: ReachRecord[];
+}
+
+export interface HydroCandidate {
+  id: string;
+  kind: 'hydro';
+  reach_id: number;
+  name: string;
+  lgu: string;
+  coord: [number, number];
+  tot_km2: number;
+  head_m: number;
+  head_diff_m: number;
+  penstock_m: number;
+  q50: number;
+  q80: number;
+  q95: number;
+  firm_kw: number;
+  design_kw: number;
+  gwh_yr: number;
+  grid_km: number;
+  dark_km: number | null;
+  dark_pop: number;
+  offgrid_fit: boolean;
+  capex_m_php: number;
+  lcoe_php: number;
+}
+
+export interface BulkWaterCandidate {
+  id: string;
+  kind: 'bulk_water';
+  reach_id: number;
+  name: string;
+  lgu: string;
+  coord: [number, number];
+  tot_km2: number;
+  elev_m: number;
+  q95: number;
+  q50: number;
+  yield_mld: number;
+  pop_served: number;
+  target_name: string;
+  pipe_km: number;
+  gravity: boolean;
+  capex_m_php: number;
+  unit_cost_php: number;
+}
+
+export interface ImpoundingCandidate {
+  id: string;
+  kind: 'impounding';
+  reach_id: number;
+  name: string;
+  lgu: string;
+  coord: [number, number];
+  tot_km2: number;
+  q50: number;
+  q95: number;
+  head_diff_m: number;
+  dam_height_m: number;
+  crest_elev_m: number;
+  crest_length_m: number;
+  fill_m3: number;
+  storage_mcm: number;
+  area_ha: number;
+  storage_fill_ratio: number;
+  capex_m_php: number;
+  cost_per_m3_php: number;
+  axis: [[number, number], [number, number]];
+}
+
+export type WaterCandidate = HydroCandidate | BulkWaterCandidate | ImpoundingCandidate;
+
+export interface WatershedCandidates {
+  meta: {
+    region: string;
+    eflow_reserve_pct: number;
+    caveat: string;
+  };
+  hydro: HydroCandidate[];
+  bulk_water: BulkWaterCandidate[];
+  impounding: ImpoundingCandidate[];
+}
+
+export interface DamGridMeta {
+  width: number;
+  height: number;
+  bbox: [number, number, number, number];
+  scale: number;
+  nodata: number;
+  cell_m: number;
+  fabdem_file: string;
+  gedtm30_file: string;
+}
+
+export interface WatershedGrids {
+  meta: DamGridMeta;
+  fabdem: Int16Array;
+  gedtm30: Int16Array;
+}
+
+export type ClimateScenario = 'elnino' | 'normal' | 'wet';
+
+export interface WhatIfParams {
+  climate: ClimateScenario;
+  eflowPct: number; // 0..40
+  forestDeltaPct: number; // -30..+30
+  penstockHeadM?: number;
+}
+
+export interface DelineationResult {
+  reach: ReachRecord;
+  upstreamIds: number[];
+  totalAreaKm2: number;
+  landCover: { tree: number; crop: number; built: number; other: number };
+  monthlyRainMm: number[];
+  monthlyQ: number[];
+  qMean: number;
+  q30: number;
+  q50: number;
+  q80: number;
+  q95: number;
+  hydro: {
+    headM: number;
+    firmKw: number;
+    designKw: number;
+    gwhYr: number;
+    capexMPhp: number;
+    lcoePhp: number;
+  };
+  bulkWater: {
+    dependableMld: number;
+    meanMld: number;
+    popServed: number;
+    capexMPhp: number;
+    unitCostPhp: number;
+  };
+}
+
+export type DamType = 'earthfill' | 'concrete';
+
+export interface CrossSectionSample {
+  distM: number;
+  lon: number;
+  lat: number;
+  zFabdem: number;
+  zGedtm: number;
+}
+
+export interface DamDesignResult {
+  axis: [number, number][];
+  profile: CrossSectionSample[];
+  thalwegElevM: number;
+  thalwegCoord: [number, number];
+  leftAbutmentM: number;
+  rightAbutmentM: number;
+  maxSafeHeightM: number;
+  suggestedHeightM: number;
+  suggestedType: DamType;
+  damType: DamType;
+  damHeightM: number;
+  crestElevM: number;
+  crestLengthM: number;
+  crestWidthM: number;
+  upstreamSlope: number;
+  downstreamSlope: number;
+  fillVolumeM3: number;
+  storageMcm: number;
+  surfaceAreaHa: number;
+  meanDepthM: number;
+  storageFillRatio: number;
+  crossDemDeltaM: number;
+  capexMPhp: number;
+  costPerM3Php: number;
+  reservoirGeoJson: GeoJSON.FeatureCollection;
+  inundatedCells: number;
+  cappedSearch: boolean;
+}

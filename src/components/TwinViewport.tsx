@@ -75,6 +75,18 @@ import { STATUS, hexToRgb } from '../theme/palette';
 import { getPlanState, handlePlanClick, liveScenario, subscribePlan } from '../scenario/store';
 import { applySignalTimings } from '../scenario/applyScenario';
 import { updateScenarioOverlay } from '../layers/builtins/scenarioLayer';
+import {
+  WATERSHED_CANDIDATES_ID,
+  WATERSHED_STREAMS_LINE_ID,
+  updateWatershedOverlay,
+} from '../layers/builtins/watershedLayer';
+import {
+  addDamAxisPoint,
+  getWaterState,
+  selectWaterReach,
+  setWaterTab,
+  subscribeWater,
+} from '../watershed/store';
 import { ROAD_INV_JUNCTION_ID, ROAD_INV_JUNCTION_MINOR_ID, ROAD_INV_LINE_ID } from '../layers/builtins/roadInventoryLayer';
 
 
@@ -1680,6 +1692,32 @@ export function TwinViewport({
         if (handlePlanClick({ lngLat: [e.lngLat.lng, e.lngLat.lat], segment: seg ?? null, junctionNode: node ?? null })) return;
       }
 
+      const wsState = getWaterState();
+      if (wsState.damDrawMode) {
+        addDamAxisPoint([e.lngLat.lng, e.lngLat.lat]);
+        return;
+      }
+      if (wsState.loaded && map.getLayer(WATERSHED_STREAMS_LINE_ID)) {
+        const wsLayers = [WATERSHED_CANDIDATES_ID, WATERSHED_STREAMS_LINE_ID].filter((id) => map.getLayer(id));
+        if (wsLayers.length > 0) {
+          const box: [[number, number], [number, number]] = [
+            [e.point.x - 8, e.point.y - 8],
+            [e.point.x + 8, e.point.y + 8],
+          ];
+          const hits = map.queryRenderedFeatures(box, { layers: wsLayers });
+          const hit = hits.find((f) => typeof f.properties?.reach_id === 'number' || typeof f.properties?.id === 'number');
+          if (hit) {
+            const rid =
+              typeof hit.properties?.reach_id === 'number'
+                ? hit.properties.reach_id
+                : (hit.properties?.id as number);
+            selectWaterReach(rid);
+            if (wsState.tab === 'screener') setWaterTab('catchment');
+            return;
+          }
+        }
+      }
+
       try {
         const deckHit = overlay.pickObject({
           x: e.point.x,
@@ -2336,6 +2374,22 @@ export function TwinViewport({
       onNotify(live ? `Simulating scenario “${st.scenario?.name ?? ''}”` : 'Simulating today’s network');
     });
   }, [buildAllDeckLayers, onNotify]);
+
+  // Water view: redraw watershed overlays (candidates, upstream catchment, dam axis, reservoir) on store updates
+  useEffect(() => {
+    let overlaySeen = getWaterState().overlayVersion;
+    return subscribeWater(() => {
+      const st = getWaterState();
+      const map = mapRef.current;
+      if (map && st.overlayVersion !== overlaySeen) {
+        overlaySeen = st.overlayVersion;
+        updateWatershedOverlay(map);
+      }
+      if (map) {
+        map.getCanvas().style.cursor = st.damDrawMode ? 'crosshair' : '';
+      }
+    });
+  }, []);
 
   // Keep cursor synchronized with measure and site-pick modes
   useEffect(() => {

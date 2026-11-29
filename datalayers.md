@@ -41,6 +41,7 @@ All files live in `public/data/bacolod/` unless noted. Sizes as of 2026-11-27.
 |---|---|---|---|---|
 | Elevation grid, relief, slope, contours, Terrarium tiles | `dem/*` | Copernicus GLO-30 DEM (30 m DSM) | Copernicus, free and open | `npm run data:dem` |
 | Bare-earth DEMs (FABDEM v1-2, GEDTM-30): Terrarium z10–z12, relief, slope, sampling grid | `_region/dem/fabdem/*`, `_region/dem/gedtm30/*`, `_region/terrain.json` (`variants`) | FABDEM v1-2 (Univ. of Bristol via Fondazione LINKS COGs); GEDTM-30 (OpenGeoHub / OpenLandMap COG) | FABDEM CC BY-NC-SA 4.0; GEDTM-30 CC BY 4.0 | `npm run data:alt-dems` |
+| Watershed network, rainfall climatology, project screener & 90 m Dam Designer grids | `_region/watershed/streams.pmtiles`, `subcatchments.pmtiles`, `reach_graph.json`, `candidates.json`, `fabdem_90m.bin`, `gedtm30_90m.bin` | FABDEM v1-2 (primary) + GEDTM-30 (cross-check), Copernicus ERA5-Land daily precipitation (2005–2024 via Open-Meteo), ESA WorldCover 10 m, OSM waterways | FABDEM CC BY-NC-SA 4.0; ERA5-Land / GEDTM-30 / WorldCover CC BY 4.0; OSM ODbL | `npm run data:watershed` |
 
 ### 1.3b Hazards and land cover (added 2026-11-27)
 

@@ -213,9 +213,9 @@ export interface TwinManifest {
   files: Record<string, string>;
 }
 
-export type AppView = 'explore' | 'analyze' | 'simulate' | 'reports' | 'plan';
+export type AppView = 'explore' | 'analyze' | 'simulate' | 'reports' | 'plan' | 'water';
 
-export const APP_VIEWS: AppView[] = ['explore', 'analyze', 'simulate', 'reports', 'plan'];
+export const APP_VIEWS: AppView[] = ['explore', 'analyze', 'simulate', 'reports', 'plan', 'water'];
 
 export interface BuildingPoiItem {
   osm_id: string;

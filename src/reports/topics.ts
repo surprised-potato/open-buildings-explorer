@@ -28,6 +28,7 @@ import {
 } from './lguReports';
 import type { TripGenSnapshot } from './tripGeneration';
 import { decodeSegment, roadClassLabel, type RoadIndexPlace, type RoadInventoryFile, type RoadInventoryIndex } from '../utils/roadInventory';
+import type { WatershedCandidates } from '../watershed/types';
 import type { ReportContext, ReportOutput, ReportSection, ReportTable, ReportTile, UnelectrifiedCluster } from './types';
 import { CLASS_LABELS, PURPOSE_LABELS, d, rankAmong, type ReportUnit, type ScopeData, type ScopeLevel } from './units';
 
@@ -175,6 +176,8 @@ export interface TopicInput {
   roads?: RoadInventoryFile | null;
   /** Province rollup of every LGU's inventory, for roads at province scope (undefined while loading). */
   roadIndex?: RoadInventoryIndex | null;
+  /** Province-wide screened water resource candidates (undefined while loading). */
+  water?: WatershedCandidates | null;
 }
 
 export interface Topic {
@@ -969,7 +972,10 @@ function byBaseClass(rec: Record<string, number>): Record<string, number> {
   return out;
 }
 const SURFACE_LABEL: Record<string, string> = { paved: 'Paved', unpaved: 'Unpaved', unknown: 'Not recorded' };
-const JURIS_LABEL: Record<string, string> = { national: 'National', provincial: 'Provincial', city: 'City', barangay: 'Barangay' };
+const JURIS_LABEL: Record<string, string> = { national: 'National', provincial: 'Provincial', city: 'City', barangay: 'Barangay', private: 'Private' };
+const NETWORK_LABEL: Record<string, string> = { simulation: 'In the traffic simulation', track: 'Tracks (not simulated)', service: 'Other service roads (not simulated)' };
+/** "of which N km simulated" for inventories that list tracks and service roads. */
+const simSub = (km: number, kmSim: number | undefined) => (kmSim !== undefined && kmSim < km - 0.05 ? `${n0(kmSim)} km in the simulation` : null);
 const GAP_LABEL: Record<string, string> = { lanes: 'Lanes', speed: 'Speed limit', surface: 'Surface', width: 'Width', juris: 'Jurisdiction' };
 
 /** Named roads inside one barangay, longest first, from the segment table. */
@@ -1014,7 +1020,7 @@ function provinceRoads(data: ScopeData, head: ReturnType<typeof header>, idx: Ro
     ...head,
     sections: [
       tilesSection([
-        { label: 'Road length', value: `${n0(t.km)} km`, sub: `${t.lgus} LGUs · ${n0(t.segments)} segments` },
+        { label: 'Road length', value: `${n0(t.km)} km`, sub: simSub(t.km, t.km_sim) ?? `${t.lgus} LGUs · ${n0(t.segments)} segments` },
         { label: 'Trunk to tertiary', value: `${n0(t.km_major)} km`, sub: `${p1((100 * t.km_major) / Math.max(t.km, 1e-9))} of length` },
         { label: 'National roads', value: `${n0(t.km_by_jurisdiction.national ?? 0)} km` },
         { label: 'Paved (where recorded)', value: paved + unpaved > 0 ? p0((100 * paved) / (paved + unpaved)) : '–', sub: `${p0((100 * (t.km_by_paved.unknown ?? 0)) / Math.max(t.km, 1e-9))} of length not recorded` },
@@ -1025,10 +1031,11 @@ function provinceRoads(data: ScopeData, head: ReturnType<typeof header>, idx: Ro
         heading: 'LGUs side by side',
         charts: [{ kind: 'bar', title: 'Trunk to tertiary km by LGU', items: [...places].sort((a, b) => b.km_major - a.km_major).map((p) => ({ label: label(p), value: p.km_major })) }],
         table: {
-          columns: ['LGU', 'km', 'Trunk–tertiary km', 'National km', 'Paved km', 'Unpaved km', 'Bridges', 'Signals', 'Lanes estimated'],
+          columns: ['LGU', 'km', 'Simulated km', 'Trunk–tertiary km', 'National km', 'Paved km', 'Unpaved km', 'Bridges', 'Signals', 'Lanes estimated'],
           rows: places.map((p) => [
             label(p),
             n0(p.km),
+            n0(p.km_sim ?? p.km),
             n0(p.km_major),
             n1(p.km_by_jurisdiction.national ?? 0),
             n0(p.km_by_paved.paved ?? 0),
@@ -1046,6 +1053,15 @@ function provinceRoads(data: ScopeData, head: ReturnType<typeof header>, idx: Ro
         charts: [{ kind: 'bar', title: 'km by class', items: Object.entries(classes).sort((x, y) => y[1] - x[1]).map(([k, v]) => ({ label: roadClassLabel(k), value: v })) }],
         table: { columns: ['Class', 'km', 'Share'], rows: kmRows(classes, t.km, roadClassLabel) },
       },
+      ...(t.km_by_network && Object.keys(t.km_by_network).length > 1
+        ? [
+            {
+              heading: 'Simulated and not simulated',
+              table: { columns: ['Network', 'km', 'Share'], rows: kmRows(t.km_by_network, t.km, (k) => NETWORK_LABEL[k] ?? k) },
+              note: 'Urban public service roads are simulated; tracks, driveways, parking aisles, private and rural service roads are listed in the inventory only.',
+            } as ReportSection,
+          ]
+        : []),
       {
         heading: 'Jurisdiction',
         charts: [{ kind: 'donut', title: 'km by jurisdiction', centerLabel: 'km', items: Object.entries(t.km_by_jurisdiction).map(([k, v]) => ({ label: JURIS_LABEL[k] ?? k, value: v })) }],
@@ -1133,7 +1149,7 @@ const roads: Topic = {
         ...head,
         sections: [
           tilesSection([
-            { label: 'Road length', value: `${n1(b.km)} km`, sub: `#${lguKm.filter((k) => k > b.km).length + 1} of ${lguKm.length} barangays` },
+            { label: 'Road length', value: `${n1(b.km)} km`, sub: `#${lguKm.filter((k) => k > b.km).length + 1} of ${lguKm.length} barangays${b.km_sim !== undefined && b.km_sim < b.km - 0.05 ? ` · ${n1(b.km_sim)} km simulated` : ''}` },
             { label: 'Trunk to tertiary', value: `${n1(major)} km`, sub: p1((100 * major) / Math.max(b.km, 1e-9)) + ' of length' },
             { label: 'Paved (where recorded)', value: known > 0 ? p0((100 * b.km_paved) / known) : '–', sub: `${n1(b.km - known)} km not recorded` },
             { label: 'Bridges and flyovers', value: n0(b.bridges) },
@@ -1166,7 +1182,7 @@ const roads: Topic = {
       ...head,
       sections: [
         tilesSection([
-          { label: 'Road length', value: `${n0(sum_.km)} km`, sub: `${n0(sum_.segments)} segments` },
+          { label: 'Road length', value: `${n0(sum_.km)} km`, sub: simSub(sum_.km, sum_.km_sim) ?? `${n0(sum_.segments)} segments` },
           { label: 'Trunk to tertiary', value: `${n0(majorKm)} km`, sub: `${p1((100 * majorKm) / sum_.km)} of length` },
           { label: 'National roads', value: `${n1(sum_.km_by_jurisdiction.national ?? 0)} km` },
           { label: 'Paved (where recorded)', value: paved + unpaved > 0 ? p0((100 * paved) / (paved + unpaved)) : '–', sub: `${p0((100 * (sum_.km_by_paved.unknown ?? 0)) / sum_.km)} of length not recorded` },
@@ -1178,6 +1194,15 @@ const roads: Topic = {
           charts: [{ kind: 'bar', title: 'km by class', items: Object.entries(classes).sort((x, y) => y[1] - x[1]).map(([k, v]) => ({ label: roadClassLabel(k), value: v })) }],
           table: { columns: ['Class', 'km', 'Share'], rows: kmRows(sum_.km_by_class, sum_.km, roadClassLabel) },
         },
+        ...(sum_.km_by_network && Object.keys(sum_.km_by_network).length > 1
+          ? [
+              {
+                heading: 'Simulated and not simulated',
+                table: { columns: ['Network', 'km', 'Share'], rows: kmRows(sum_.km_by_network, sum_.km, (k) => NETWORK_LABEL[k] ?? k) },
+                note: 'The simulation drives on public service roads and alleys in urban barangays (20 km/h unless tagged). Tracks (farm and cane roads), driveways, parking aisles, private roads and service roads in suburban and rural barangays are listed in the inventory only.',
+              } as ReportSection,
+            ]
+          : []),
         {
           heading: 'Jurisdiction',
           charts: [{ kind: 'donut', title: 'km by jurisdiction', centerLabel: 'km', items: Object.entries(sum_.km_by_jurisdiction).map(([k, v]) => ({ label: JURIS_LABEL[k] ?? k, value: v })) }],
@@ -1238,7 +1263,135 @@ const roads: Topic = {
   },
 };
 
-export const TOPICS: Topic[] = [overview, people, buildings, property, electricity, hazards, business, mobility, roads, quality];
+const water: Topic = {
+  id: 'water',
+  title: 'Water resources',
+  description: 'Screened run-of-river mini-hydro, dry-season bulk water intakes, and small impounding reservoir sites.',
+  build: ({ data, water: w }): ReportOutput => {
+    const s = data.subject;
+    if (w === undefined) {
+      return {
+        title: `Water resources · ${s.name}`,
+        subtitle: 'Loading watershed screening data…',
+        sections: [
+          {
+            heading: 'Screened potential',
+            tiles: [
+              { label: 'Mini-hydro capacity', value: '…' },
+              { label: 'Bulk water (Q95 net)', value: '…' },
+              { label: 'Impounding storage', value: '…' },
+            ],
+            note: 'Loading province watershed candidates…',
+          },
+        ],
+        caveats: [],
+      };
+    }
+    if (!w) {
+      return {
+        title: 'Water resources',
+        subtitle: 'Watershed dataset unavailable',
+        sections: [{ heading: 'Not built', note: 'Run npm run data:watershed to build the province watershed network and candidate screener.' }],
+        caveats: [],
+      };
+    }
+    const slug = s.level === 'province' ? null : data.scope.lgu ?? null;
+    const hydro = slug ? w.hydro.filter((x) => x.lgu === slug) : w.hydro;
+    const bulk = slug ? w.bulk_water.filter((x) => x.lgu === slug) : w.bulk_water;
+    const imp = slug ? w.impounding.filter((x) => x.lgu === slug) : w.impounding;
+    const totalHydroMw = sum(hydro.map((x) => x.design_kw)) / 1000;
+    const totalBulkMld = sum(bulk.map((x) => x.yield_mld));
+    const totalStorageMcm = sum(imp.map((x) => x.storage_mcm));
+
+    return {
+      title: `Water resources · ${s.name}`,
+      subtitle: `${hydro.length} mini-hydro · ${bulk.length} bulk water · ${imp.length} impounding candidates`,
+      sections: [
+        {
+          heading: 'Screened potential',
+          tiles: [
+            { label: 'Mini-hydro capacity', value: `${n1(totalHydroMw)} MW`, sub: `${hydro.length} screened sites` },
+            { label: 'Bulk water (Q95 net)', value: `${n1(totalBulkMld)} MLD`, sub: `${bulk.length} intakes after 20% e-flow` },
+            { label: 'Impounding storage', value: `${n1(totalStorageMcm)} MCM`, sub: `${imp.length} valley sites` },
+          ],
+        },
+        ...(hydro.length > 0
+          ? [
+              {
+                heading: 'Run-of-river mini / micro-hydro candidates',
+                charts: [
+                  {
+                    kind: 'bar',
+                    title: 'Top sites by design capacity (kW)',
+                    items: hydro.slice(0, 12).map((h) => ({ label: h.name, value: Math.round(h.design_kw) })),
+                  },
+                ] as ReportChart[],
+                table: {
+                  columns: ['River / Reach', 'LGU', 'Design kW', 'Firm kW (Q80)', 'Head m', 'GWh/yr', 'Grid km', 'LCOE ₱/kWh'],
+                  rows: hydro.slice(0, 30).map((h) => [
+                    h.name,
+                    h.lgu || '–',
+                    n0(h.design_kw),
+                    n0(h.firm_kw),
+                    `${n1(h.head_m)} (±${n1(h.head_diff_m)})`,
+                    n1(h.gwh_yr),
+                    n1(h.grid_km),
+                    `₱${h.lcoe_php.toFixed(2)}`,
+                  ]),
+                },
+              } as ReportSection,
+            ]
+          : []),
+        ...(bulk.length > 0
+          ? [
+              {
+                heading: 'Bulk water intake candidates (dry-season Q95)',
+                table: {
+                  columns: ['River / Reach', 'LGU', 'Yield MLD', 'Pop. served', 'Target barangay', 'Pipe km', 'Mode', 'Unit ₱/m³'],
+                  rows: bulk.slice(0, 30).map((b) => [
+                    b.name,
+                    b.lgu || '–',
+                    n1(b.yield_mld),
+                    n0(b.pop_served),
+                    b.target_name,
+                    n1(b.pipe_km),
+                    b.gravity ? 'Gravity' : 'Pumped',
+                    `₱${b.unit_cost_php.toFixed(2)}`,
+                  ]),
+                },
+              } as ReportSection,
+            ]
+          : []),
+        ...(imp.length > 0
+          ? [
+              {
+                heading: 'Small impounding / reservoir candidates',
+                table: {
+                  columns: ['River / Reach', 'LGU', 'Storage MCM', 'Height m', 'Crest m', 'Area ha', 'Storage/Fill', 'CAPEX ₱M'],
+                  rows: imp.slice(0, 25).map((r) => [
+                    r.name,
+                    r.lgu || '–',
+                    r.storage_mcm.toFixed(2),
+                    n1(r.dam_height_m),
+                    n0(r.crest_length_m),
+                    n1(r.area_ha),
+                    `${r.storage_fill_ratio.toFixed(1)}×`,
+                    `₱${n1(r.capex_m_php)}M`,
+                  ]),
+                },
+              } as ReportSection,
+            ]
+          : []),
+      ],
+      caveats: [
+        w.meta.caveat,
+        'Open the Water workspace (key 6) to inspect any river reach, test El Niño / reforestation scenarios, or draw a custom dam axis across a valley.',
+      ],
+    };
+  },
+};
+
+export const TOPICS: Topic[] = [overview, people, buildings, property, electricity, hazards, water, business, mobility, roads, quality];
 
 export function findTopic(id: string | null | undefined): Topic {
   return TOPICS.find((t) => t.id === id) ?? TOPICS[0];

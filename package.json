@@ -23,6 +23,7 @@
     "data:analytics": "uv run scripts/compute_barangay_analytics.py",
     "data:dem": "uv run scripts/fetch_dem.py",
     "data:alt-dems": "uv run python scripts/fetch_alt_dems.py",
+    "data:watershed": "uv run python scripts/fetch_chirps.py && uv run python -I scripts/extract_osm_waterways.py && uv run python scripts/build_watershed_network.py && uv run python -I scripts/screen_water_projects.py",
     "data:mobility": "uv run scripts/export_trafficsim_network.py && uv run python -I scripts/export_edge_streets.py",
     "data:power": "uv run python -I scripts/build_power_grid.py",
     "data:zonal": "uv run python -I scripts/parse_bir_zonal_values.py",

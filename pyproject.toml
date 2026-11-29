@@ -20,6 +20,7 @@ dependencies = [
 raster = [
     "rasterio>=1.4.0",
     "rasterstats>=0.20.0",
+    "whitebox>=2.3.0",
 ]
 ml = [
     "torch>=2.4.0",

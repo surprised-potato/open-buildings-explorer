@@ -3,6 +3,7 @@ import {
   Building2,
   ClipboardCopy,
   Download,
+  Droplets,
   FileText,
   Landmark,
   LayoutDashboard,
@@ -34,6 +35,8 @@ import { aggregateTripGeneration, type TripGenSnapshot } from '../reports/tripGe
 import { aggregateCorridors, findStreet, loadEdgeStreets, type CorridorSnapshot, type EdgeStreets } from '../reports/corridors';
 import { TOPICS, findTopic, lguContext } from '../reports/topics';
 import { loadRoadInventory, loadRoadInventoryIndex, type RoadInventoryFile, type RoadInventoryIndex, type RoadSegment } from '../utils/roadInventory';
+import { loadWaterCandidates } from '../watershed/loader';
+import type { WatershedCandidates } from '../watershed/types';
 import { RoadSegmentTable, type Bbox } from './reports/RoadSegmentTable';
 import {
   loadProvince,
@@ -56,6 +59,7 @@ const TOPIC_ICONS: Record<string, LucideIcon> = {
   property: Landmark,
   electricity: Zap,
   hazards: Waves,
+  water: Droplets,
   business: Store,
   mobility: Activity,
   roads: Route,
@@ -202,6 +206,7 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
     };
   }, [wantsRoads, lgu]);
   const [roadIndex, setRoadIndex] = useState<RoadInventoryIndex | null | undefined>(undefined);
+  const [waterCandidates, setWaterCandidates] = useState<WatershedCandidates | null | undefined>(undefined);
   const wantsRoadIndex = Boolean(topic.needs?.roads && level === 'province');
   useEffect(() => {
     if (!wantsRoadIndex) return;
@@ -281,6 +286,17 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
   );
 
   // ------------------------------------------------------------ the report
+  useEffect(() => {
+    if (topic.id !== 'water' || waterCandidates !== undefined) return;
+    let live = true;
+    void loadWaterCandidates(BASE).then((w) => {
+      if (live) setWaterCandidates(w);
+    });
+    return () => {
+      live = false;
+    };
+  }, [topic.id, waterCandidates]);
+
   const report = useMemo<ReportOutput | null>(() => {
     if (!data) return null;
     const ctx = data.bundle
@@ -295,14 +311,14 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
         })
       : null;
     try {
-      return topic.build({ data, ctx, view: view?.id ?? null, isActivePlace, roads: roadInventory, roadIndex });
+      return topic.build({ data, ctx, view: view?.id ?? null, isActivePlace, roads: roadInventory, roadIndex, water: waterCandidates });
     } catch (e) {
       console.error('Report failed', e);
       return { title: topic.title, subtitle: 'This report could not be built for this place.', sections: [], caveats: [] };
     }
     // simVersion: background run finished, stats object changed in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, topic, view, isActivePlace, pois, clusters, roadInventory, roadIndex, mobilityStats, tripGen, corridors, corridorA, corridorB, simVersion]);
+  }, [data, topic, view, isActivePlace, pois, clusters, roadInventory, roadIndex, waterCandidates, mobilityStats, tripGen, corridors, corridorA, corridorB, simVersion]);
 
   // ------------------------------------------------------------ actions
   const go = useCallback((next: ReportScope) => {

@@ -22,7 +22,7 @@ export interface UrlViewState {
 }
 
 const VALID_THEMES = new Set<BasemapTheme>(['dark', 'light', 'satellite', 'night']);
-const VALID_VIEWS = new Set<AppView>(['explore', 'analyze', 'simulate', 'reports', 'plan']);
+const VALID_VIEWS = new Set<AppView>(['explore', 'analyze', 'simulate', 'reports', 'plan', 'water']);
 const VALID_COLOR_MODES = new Set<BuildingColorMode>([
   'height',
   'source',

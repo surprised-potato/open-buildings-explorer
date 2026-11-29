@@ -1,4 +1,4 @@
-import { BarChart3, Compass, FileText, Play, TrafficCone } from 'lucide-react';
+import { BarChart3, Compass, Droplets, FileText, Play, TrafficCone } from 'lucide-react';
 import { useEffect } from 'react';
 import { useTwinStore } from '../layers/registry';
 import { APP_VIEWS, type AppView } from '../layers/types';
@@ -10,6 +10,7 @@ const VIEW_META: Record<AppView, { label: string; hint: string; icon: typeof Com
   simulate: { label: 'Simulate', hint: 'Run the traffic and mobility simulation', icon: Play },
   reports: { label: 'Reports', hint: 'Preview and export city and barangay reports', icon: FileText },
   plan: { label: 'Plan', hint: 'Road closures, new roads and bridges, signals: compare a scenario with today', icon: TrafficCone },
+  water: { label: 'Water', hint: 'Watersheds, mini-hydro, bulk water and interactive dam designer', icon: Droplets },
 };
 
 function isTyping(el: EventTarget | null): boolean {
