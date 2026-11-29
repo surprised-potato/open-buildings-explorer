@@ -92,4 +92,15 @@ describe('urlState view', () => {
     expect(encodeUrlState({ populationSource: 'psa' })).toBe('');
     expect(decodeUrlState('#ps=bogus').populationSource).toBeUndefined();
   });
+
+  it('round-trips non-default DEM sources and omits copernicus', () => {
+    expect(encodeUrlState({ demSource: 'copernicus' })).toBe('');
+    const fabHash = encodeUrlState({ demSource: 'fabdem' });
+    expect(fabHash).toContain('dem=fabdem');
+    expect(decodeUrlState(fabHash).demSource).toBe('fabdem');
+    const gedtmHash = encodeUrlState({ demSource: 'gedtm30' });
+    expect(gedtmHash).toContain('dem=gedtm30');
+    expect(decodeUrlState(gedtmHash).demSource).toBe('gedtm30');
+    expect(decodeUrlState('#dem=unknown').demSource).toBeUndefined();
+  });
 });

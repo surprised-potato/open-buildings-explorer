@@ -39,7 +39,8 @@ All files live in `public/data/bacolod/` unless noted. Sizes as of 2026-11-27.
 
 | Layer | File | Source | Licence | Rebuild |
 |---|---|---|---|---|
-| Elevation grid, relief, slope, contours, Terrarium tiles | `dem/*` | Copernicus GLO-30 DEM (30 m) | Copernicus, free and open | `npm run data:dem` |
+| Elevation grid, relief, slope, contours, Terrarium tiles | `dem/*` | Copernicus GLO-30 DEM (30 m DSM) | Copernicus, free and open | `npm run data:dem` |
+| Bare-earth DEMs (FABDEM v1-2, GEDTM-30): Terrarium z10–z12, relief, slope, sampling grid | `_region/dem/fabdem/*`, `_region/dem/gedtm30/*`, `_region/terrain.json` (`variants`) | FABDEM v1-2 (Univ. of Bristol via Fondazione LINKS COGs); GEDTM-30 (OpenGeoHub / OpenLandMap COG) | FABDEM CC BY-NC-SA 4.0; GEDTM-30 CC BY 4.0 | `npm run data:alt-dems` |
 
 ### 1.3b Hazards and land cover (added 2026-11-27)
 

@@ -18,6 +18,7 @@
     "data:overrides": "uv run python -I scripts/apply_boundary_overrides.py",
     "data:analytics": "uv run scripts/compute_barangay_analytics.py",
     "data:dem": "uv run scripts/fetch_dem.py",
+    "data:alt-dems": "uv run python scripts/fetch_alt_dems.py",
     "data:mobility": "uv run scripts/export_trafficsim_network.py && uv run python -I scripts/export_edge_streets.py",
     "data:power": "uv run python -I scripts/build_power_grid.py",
     "data:zonal": "uv run python -I scripts/parse_bir_zonal_values.py",
