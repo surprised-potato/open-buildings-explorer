@@ -365,6 +365,7 @@ export interface MapLibreLayerContext {
   roadInventoryColorBy?: RoadInventoryColorBy;
   terrainEnabled: boolean;
   terrainExaggeration: number;
+  demSource?: DemSource;
   demManifest?: DemManifest | null;
   barangayChoropleth?: BarangayChoroplethMetric;
   selectedBarangayName?: string | null;

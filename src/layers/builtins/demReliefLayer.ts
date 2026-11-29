@@ -49,18 +49,24 @@ export const demReliefLayer: TwinLayerDefinition = {
     const existingSource = map.getSource(DEM_RELIEF_SOURCE_ID) as
       | maplibregl.ImageSource
       | undefined;
-    if (!existingSource) {
+    if (existingSource && activeReliefUrl.get(map) !== url) {
+      if (map.getLayer(DEM_RELIEF_LAYER_ID)) {
+        map.removeLayer(DEM_RELIEF_LAYER_ID);
+      }
+      map.removeSource(DEM_RELIEF_SOURCE_ID);
+    }
+
+    if (!map.getSource(DEM_RELIEF_SOURCE_ID)) {
       map.addSource(DEM_RELIEF_SOURCE_ID, {
         type: 'image',
         url,
         coordinates,
       });
       activeReliefUrl.set(map, url);
-    } else if (activeReliefUrl.get(map) !== url) {
-      existingSource.updateImage({ url, coordinates });
-      activeReliefUrl.set(map, url);
     } else if (demManifest?.relief.coordinates) {
-      existingSource.setCoordinates(demManifest.relief.coordinates);
+      (map.getSource(DEM_RELIEF_SOURCE_ID) as maplibregl.ImageSource).setCoordinates(
+        demManifest.relief.coordinates
+      );
     }
 
     const visibility = visible ? 'visible' : 'none';

@@ -13,7 +13,7 @@ function getOriginAndBase(): string {
 export const TERRAIN_SOURCE_ID = 'bacolod-copernicus-dem';
 export const TERRAIN_HILLSHADE_LAYER_ID = 'terrain-hillshade';
 
-const activeTerrainTileUrl = new WeakMap<object, string>();
+const activeTerrainSourceByMap = new WeakMap<object, { sourceId: string; tileUrl: string }>();
 
 export const terrainLayer: TwinLayerDefinition = {
   id: 'terrain',
@@ -32,6 +32,7 @@ export const terrainLayer: TwinLayerDefinition = {
       terrainEnabled,
       terrainExaggeration,
       theme,
+      demSource,
       demManifest,
     } = ctx;
 
@@ -40,18 +41,27 @@ export const terrainLayer: TwinLayerDefinition = {
     if (!demManifest) return [];
     const template = demManifest.terrarium.tiles_template ?? placeFile('dem/terrarium/{z}/{x}/{y}.png');
     const tileUrl = `${getOriginAndBase()}${template}`;
+    const sourceId =
+      demSource && demSource !== 'copernicus'
+        ? `${TERRAIN_SOURCE_ID}-${demSource}`
+        : TERRAIN_SOURCE_ID;
 
-    const prevUrl = activeTerrainTileUrl.get(map);
-    if (map.getSource(TERRAIN_SOURCE_ID) && prevUrl && prevUrl !== tileUrl) {
+    const prev = activeTerrainSourceByMap.get(map);
+    const sourceChanged = Boolean(prev && (prev.sourceId !== sourceId || prev.tileUrl !== tileUrl));
+
+    if (sourceChanged) {
       map.setTerrain(null);
       if (map.getLayer(TERRAIN_HILLSHADE_LAYER_ID)) {
         map.removeLayer(TERRAIN_HILLSHADE_LAYER_ID);
       }
-      map.removeSource(TERRAIN_SOURCE_ID);
+      // If the same sourceId had a different tileUrl (e.g. switching places), replace it
+      if (prev && prev.sourceId === sourceId && map.getSource(sourceId)) {
+        map.removeSource(sourceId);
+      }
     }
 
-    if (!map.getSource(TERRAIN_SOURCE_ID)) {
-      map.addSource(TERRAIN_SOURCE_ID, {
+    if (!map.getSource(sourceId)) {
+      map.addSource(sourceId, {
         type: 'raster-dem',
         tiles: [tileUrl],
         encoding: 'terrarium',
@@ -60,8 +70,8 @@ export const terrainLayer: TwinLayerDefinition = {
         maxzoom: demManifest.terrarium.maxzoom ?? 13,
         bounds: demManifest.terrarium.bounds,
       });
-      activeTerrainTileUrl.set(map, tileUrl);
     }
+    activeTerrainSourceByMap.set(map, { sourceId, tileUrl });
 
     const active = terrainEnabled || visible;
     const visibility = active ? 'visible' : 'none';
@@ -84,7 +94,7 @@ export const terrainLayer: TwinLayerDefinition = {
         {
           id: TERRAIN_HILLSHADE_LAYER_ID,
           type: 'hillshade',
-          source: TERRAIN_SOURCE_ID,
+          source: sourceId,
           layout: { visibility },
           paint: {
             'hillshade-exaggeration': Math.min(1, Math.max(0.1, opacity)),
@@ -107,11 +117,15 @@ export const terrainLayer: TwinLayerDefinition = {
 
     if (active && terrainExaggeration > 0) {
       map.setTerrain({
-        source: TERRAIN_SOURCE_ID,
+        source: sourceId,
         exaggeration: terrainExaggeration,
       });
     } else {
       map.setTerrain(null);
+    }
+
+    if (sourceChanged) {
+      map.triggerRepaint();
     }
 
     return [];

@@ -363,6 +363,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
   );
   const [demVariants, setDemVariants] = useState<Partial<Record<DemSource, DemVariantMeta>>>({});
   const [baseDemVersion, setBaseDemVersion] = useState(0);
+  const [demSamplerVersion, setDemSamplerVersion] = useState(0);
   const baseDemRef = useRef<{ manifest: DemManifest; sampler: DemGridSampler } | null>(null);
   const variantSamplerCacheRef = useRef<Partial<Record<DemSource, DemGridSampler>>>({});
   const [followView, setFollowView] = useState<boolean>(() => persisted.followView ?? true);
@@ -604,7 +605,10 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const base = import.meta.env?.BASE_URL ?? '/';
     const controller = new AbortController();
-    fetch(`${base}data/_region/terrain.json`, { signal: controller.signal })
+    fetch(`${base}data/_region/terrain.json`, {
+      signal: controller.signal,
+      cache: 'no-cache',
+    })
       .then((res) => (res.ok ? res.json() : null))
       .then((json: { variants?: Partial<Record<DemSource, DemVariantMeta>> } | null) => {
         if (!controller.signal.aborted && json?.variants) {
@@ -624,6 +628,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
 
     if (demSource === 'copernicus') {
       demSamplerRef.current = baseLoaded.sampler;
+      setDemSamplerVersion((v) => v + 1);
       setDemManifest(baseLoaded.manifest);
       return;
     }
@@ -631,6 +636,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     const variant = demVariants[demSource];
     if (!variant || !variant.terrarium || !variant.relief || !variant.slope || !variant.grid) {
       demSamplerRef.current = baseLoaded.sampler;
+      setDemSamplerVersion((v) => v + 1);
       setDemManifest(baseLoaded.manifest);
       return;
     }
@@ -650,6 +656,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     const cachedSampler = variantSamplerCacheRef.current[demSource];
     if (cachedSampler) {
       demSamplerRef.current = cachedSampler;
+      setDemSamplerVersion((v) => v + 1);
       setDemManifest(mergedManifest);
       return;
     }
@@ -660,6 +667,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       if (cancelled || !sampler) return;
       variantSamplerCacheRef.current[demSource] = sampler;
       demSamplerRef.current = sampler;
+      setDemSamplerVersion((v) => v + 1);
     });
 
     return () => {
@@ -953,9 +961,13 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const sampleElevation = useCallback((lon: number, lat: number) => {
-    return demSamplerRef.current?.sampleElevation(lon, lat) ?? null;
-  }, []);
+  const sampleElevation = useCallback(
+    (lon: number, lat: number) => {
+      void demSamplerVersion;
+      return demSamplerRef.current?.sampleElevation(lon, lat) ?? null;
+    },
+    [demSamplerVersion]
+  );
 
   const toggleMobilityMode = useCallback((mode: MobilityModeId) => {
     setMobilityEnabledModes((prev) => ({

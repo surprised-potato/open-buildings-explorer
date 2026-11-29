@@ -1451,6 +1451,7 @@ export function TwinViewport({
           buildingPois: snap.buildingPois,
           terrainEnabled: snap.terrainEnabled,
           terrainExaggeration: snap.terrainExaggeration,
+          demSource: snap.demSource,
           demManifest: snap.demManifest,
           style: entry.style ?? layer.defaultStyle,
           selectedFeature: snap.selectedFeature,
@@ -1557,7 +1558,7 @@ export function TwinViewport({
     });
     map.on('moveend', scheduleGroundRefresh);
     map.on('sourcedata', (e) => {
-      if (e.sourceId === TERRAIN_SOURCE_ID && e.isSourceLoaded) scheduleGroundRefresh();
+      if (e.sourceId?.startsWith(TERRAIN_SOURCE_ID) && e.isSourceLoaded) scheduleGroundRefresh();
     });
     onMapReady(map);
 

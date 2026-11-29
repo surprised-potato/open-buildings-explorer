@@ -47,18 +47,24 @@ export const demSlopeLayer: TwinLayerDefinition = {
     const existingSource = map.getSource(DEM_SLOPE_SOURCE_ID) as
       | maplibregl.ImageSource
       | undefined;
-    if (!existingSource) {
+    if (existingSource && activeSlopeUrl.get(map) !== url) {
+      if (map.getLayer(DEM_SLOPE_LAYER_ID)) {
+        map.removeLayer(DEM_SLOPE_LAYER_ID);
+      }
+      map.removeSource(DEM_SLOPE_SOURCE_ID);
+    }
+
+    if (!map.getSource(DEM_SLOPE_SOURCE_ID)) {
       map.addSource(DEM_SLOPE_SOURCE_ID, {
         type: 'image',
         url,
         coordinates,
       });
       activeSlopeUrl.set(map, url);
-    } else if (activeSlopeUrl.get(map) !== url) {
-      existingSource.updateImage({ url, coordinates });
-      activeSlopeUrl.set(map, url);
     } else if (demManifest?.slope.coordinates) {
-      existingSource.setCoordinates(demManifest.slope.coordinates);
+      (map.getSource(DEM_SLOPE_SOURCE_ID) as maplibregl.ImageSource).setCoordinates(
+        demManifest.slope.coordinates
+      );
     }
 
     const visibility = visible ? 'visible' : 'none';
