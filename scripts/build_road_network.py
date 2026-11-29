@@ -12,8 +12,13 @@ The "hybrid" route of pipeline-plan.md:
 Output: build/<place>/trafficsim_state/state.{json,npz}, the format export_trafficsim_network.py reads, and
 build/<place>/network_report.json with counts, coverage, calibration and the assumptions used.
 
-Places with their own `trafficsim_state_dir` in the registry (Bacolod) keep that calibrated state; this
-script is for the others. Run: uv run python scripts/build_road_network.py --place talisay
+Urban public service roads join the graph too (scripts/service_roads.py: untyped or alley, public access,
+urban barangay by barangay_typology.json from the previous run; none on a first run without it).
+
+Places with their own `trafficsim_state_dir` in the registry (Bacolod) keep that calibrated state: it is
+copied to build/<place>/trafficsim_state with the same service roads spliced in (existing nodes, edge
+indices, zones, closures and mode constants unchanged; no recalibration).
+Run: uv run python scripts/build_road_network.py --place talisay
 """
 from __future__ import annotations
 
@@ -36,6 +41,8 @@ import osm_import  # noqa: E402
 from engine import assign as fast_assign  # noqa: E402
 from server import economy, store  # noqa: E402
 from server.project import Project  # noqa: E402
+
+import service_roads  # noqa: E402
 
 PLACE = current_place()
 REGION_OSM = REPO_ROOT / "data" / "osm" / "negros-occidental"
@@ -125,6 +132,34 @@ def calibrate_modes(P: Project, rounds: int = CALIBRATION_ROUNDS) -> dict[str, A
 
 # ---------------------------------------------------------------- build
 
+def sim_service_ways(place: Place, osm_dir: Path, clip: tuple[float, float, float, float]) -> list[dict]:
+    path = osm_dir / "minor_roads.json"
+    if not path.exists():
+        return []
+    minor = clip_elements(json.loads(path.read_text(encoding="utf-8"))["elements"], clip)
+    return service_roads.select(minor, service_roads.urban_areas(place.out_dir))
+
+
+def splice_calibrated(place: Place, boundaries: dict, osm_dir: Path, out: Path) -> dict[str, Any]:
+    """Bacolod: its calibrated state plus the simulated service roads, written to `out`."""
+    t0 = time.time()
+    city = next(f for f in boundaries["features"] if f["properties"].get("level") == "city")
+    clip = ring_bbox(outer_ring(city["geometry"]), CLIP_MARGIN_DEG)
+    P = Project()
+    if not store.load(P, str(place.trafficsim_state)):
+        raise SystemExit(f"Cannot load {place.trafficsim_state}")
+    roads = clip_elements(load_elements("roads.json", osm_dir), clip)
+    service = sim_service_ways(place, osm_dir, clip)
+    rep = service_roads.splice(P, service, roads)
+    store.save(P, str(out))
+    return {"place": place.slug, "mode": "calibrated state + service roads", "reference": str(place.trafficsim_state),
+            "service_roads": {**rep, "rule": "untyped or alley, public access, urban barangay"},
+            "assumptions": ["Mode constants and demand are the calibrated state's; not recalibrated after adding service roads",
+                            f"Service roads: {service_roads.SIM_SERVICE_SPEED_KMH} km/h unless tagged, "
+                            "800 veh/h per lane"],
+            "seconds": round(time.time() - t0, 1)}
+
+
 def build(place: Place, boundaries: dict, demographics: dict, osm_dir: Path, ref_dir: Path,
           calibrate: bool = True) -> tuple[Project, dict[str, Any]]:
     t0 = time.time()
@@ -137,6 +172,9 @@ def build(place: Place, boundaries: dict, demographics: dict, osm_dir: Path, ref
     clip = ring_bbox(city_ring, CLIP_MARGIN_DEG)
 
     roads = clip_elements(load_elements("roads.json", osm_dir), clip)
+    service = sim_service_ways(place, osm_dir, clip)
+    report["service_roads"] = {"ways": len(service), "rule": "untyped or alley, public access, urban barangay"}
+    roads = roads + service
     P = Project()
     nodes, edges = osm_import.build_graph({"elements": roads}, next(iter(P.modes)), polygon=city_ring, max_edges=None)
     if not edges:
@@ -200,6 +238,13 @@ def main() -> int:
     args = ap.parse_args()
 
     boundaries = json.loads((PLACE.out_dir / "boundaries.geojson").read_text(encoding="utf-8"))
+    if PLACE.trafficsim_state:
+        report = splice_calibrated(PLACE, boundaries, args.osm_dir, args.out)
+        (args.out.parent / "network_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        r = report["service_roads"]
+        print(f"{PLACE.slug}: calibrated state + {r['edges_added']} service-road edges ({r['edges_split']} edges split, "
+              f"{r['edges_dropped_unconnected']} unconnected dropped); {r['nodes']} nodes, {r['edges']} edges -> {args.out}")
+        return 0
     demo_path = PLACE.out_dir / "barangay_demographics.json"
     demographics = json.loads(demo_path.read_text(encoding="utf-8")) if demo_path.exists() else {}
     P, report = build(PLACE, boundaries, demographics, args.osm_dir, args.reference_state or reference_state_dir(),

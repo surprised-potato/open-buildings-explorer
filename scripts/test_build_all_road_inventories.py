@@ -21,6 +21,8 @@ def inv(km_by_class: dict[str, float], rate: float | None, gaps: dict[str, float
         "summary": {
             "segments": 10,
             "km": km,
+            "km_sim": km - km_by_class.get("track", 0.0),
+            "km_by_network": {"simulation": km - km_by_class.get("track", 0.0), **({"track": km_by_class["track"]} if "track" in km_by_class else {})},
             "km_by_class": km_by_class,
             "km_by_jurisdiction": {"national": km / 2, "barangay": km / 2},
             "km_by_paved": {"paved": km},
@@ -38,7 +40,7 @@ def inv(km_by_class: dict[str, float], rate: float | None, gaps: dict[str, float
 class RollupTest(unittest.TestCase):
     def setUp(self) -> None:
         self.a = place_entry("a", "A City", inv({"primary": 10.0, "primary_link": 1.0, "residential": 89.0}, 1.0, {"lanes": 0.5}, bridges=2))
-        self.b = place_entry("b", "B Town", inv({"residential": 50.0}, 0.9, {"lanes": 1.0}))
+        self.b = place_entry("b", "B Town", inv({"residential": 40.0, "track": 10.0}, 0.9, {"lanes": 1.0}))
 
     def test_entry_merges_links_and_counts(self) -> None:
         self.assertEqual(self.a["km_by_class"]["primary"], 11.0)
@@ -54,7 +56,9 @@ class RollupTest(unittest.TestCase):
         self.assertEqual(t["lgus"], 2)
         self.assertEqual(t["km"], 150.0)
         self.assertEqual(t["segments"], 20)
-        self.assertEqual(t["km_by_class"]["residential"], 139.0)
+        self.assertEqual(t["km_by_class"]["residential"], 129.0)
+        self.assertEqual(t["km_sim"], 140.0)
+        self.assertEqual(t["km_by_network"], {"simulation": 140.0, "track": 10.0})
         # (0.5 * 100 + 1.0 * 50) / 150
         self.assertAlmostEqual(t["share_not_from_osm"]["lanes"], 0.667, places=3)
         self.assertEqual(idx["missing"], ["c"])

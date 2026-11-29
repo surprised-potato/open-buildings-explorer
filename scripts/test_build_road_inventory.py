@@ -79,6 +79,28 @@ class Splitting(unittest.TestCase):
         self.assertEqual(pairs, [(100, 1, 3), (100, 3, 4), (200, 3, 6)])
         self.assertAlmostEqual(segs[0].length_m, 219.3, delta=1.0)
 
+    def test_minor_roads_cut_where_they_meet_the_network_but_never_cut_it(self):
+        # track 2-7-8 leaves the main road at node 2; service road 9-8 meets the track at 8
+        minor = [way(300, [2, 7, 8], {"highway": "track", "tracktype": "grade2"}),
+                 way(400, [9, 8], {"highway": "service", "service": "driveway"})]
+        sim = split_ways(self.ways)
+        self.assertEqual([(s.way, s.a, s.b) for s in sim], [(100, 1, 3), (100, 3, 4), (200, 3, 6)])  # unchanged
+        mins = split_ways(minor, also_connect=self.ways)
+        self.assertEqual([(s.way, s.a, s.b) for s in mins], [(300, 2, 8), (400, 9, 8)])
+        self.assertTrue(all(not s.attrs.sim for s in mins) and all(s.attrs.sim for s in sim))
+
+    def test_minor_road_attributes(self):
+        t = attributes({"highway": "track", "tracktype": "grade2"})
+        self.assertEqual((t.sim, t.subtype, t.lanes, t.speed_kmh, t.cap_dir), (False, "grade2", 1, 20.0, 0.0))
+        self.assertEqual((t.surface, t.paved), ("gravel", False))
+        d = attributes({"highway": "service", "service": "driveway"})
+        self.assertEqual((d.sim, d.subtype, d.juris, d.speed_kmh), (False, "driveway", "private", 20.0))
+        alley = attributes({"highway": "service", "service": "alley"})
+        self.assertEqual(alley.juris, "barangay")
+        self.assertEqual(attributes({"highway": "service", "access": "private"}).juris, "private")
+        row = segment_row(0, split_ways([way(1, [1, 2], {"highway": "track"})])[0], "X")
+        self.assertEqual((row["sim"], row["subtype"], row["access"]), (0, "", ""))
+
     def test_junction_control(self):
         segs = split_ways(self.ways + [way(300, [7, 3], {"highway": "residential"})])
         signals = [{"type": "node", "id": 3, "lat": 10.0, "lon": 123.003}]

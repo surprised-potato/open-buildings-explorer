@@ -15,6 +15,8 @@ import {
 export const ROAD_INV_SOURCE_ID = 'road-inventory';
 export const ROAD_INV_JUNCTION_SOURCE_ID = 'road-inventory-junctions';
 export const ROAD_INV_LINE_ID = 'road-inventory-line';
+/** Tracks and service roads: in the inventory, not in the traffic simulation (dashed). */
+export const ROAD_INV_MINOR_ID = 'road-inventory-minor';
 export const ROAD_INV_BRIDGE_ID = 'road-inventory-bridge';
 export const ROAD_INV_JUNCTION_ID = 'road-inventory-junction';
 export const ROAD_INV_JUNCTION_MINOR_ID = 'road-inventory-junction-minor';
@@ -39,6 +41,10 @@ const CLASS_LEGEND: Array<[string, string]> = [
   ['Unclassified', 'unclassified'],
   ['Residential / local', 'residential'],
 ];
+/** Segments the simulation drives on (older inventories have no sim column: all simulated). */
+const SIM_FILTER = ['!=', ['to-number', ['get', 'sim'], 1], 0];
+const MINOR_FILTER = ['==', ['to-number', ['get', 'sim'], 1], 0];
+const MINOR_DASH = [2, 1.5];
 
 const hwExpr = ['coalesce', ['get', 'hw'], ''];
 /** Class colours with *_link roads sharing their parent's colour. */
@@ -90,6 +96,8 @@ export function getRoadInventoryLegend(by: RoadInventoryColorBy, theme: Theme): 
         line('Provincial road', ROAD_JURISDICTION_COLORS.provincial),
         line('City road (mostly assumed)', ROAD_JURISDICTION_COLORS.city),
         line('Barangay road (mostly assumed)', ROAD_JURISDICTION_COLORS.barangay),
+        line('Private (driveway, parking, compound)', ROAD_JURISDICTION_COLORS.private),
+        { label: 'Dashed: not in the traffic simulation', color: NEUTRAL.other, shape: 'line' },
       ];
     case 'lanes': {
       const c = seqSteps(LANE_BREAKS.length, theme);
@@ -116,6 +124,9 @@ export function getRoadInventoryLegend(by: RoadInventoryColorBy, theme: Theme): 
     default:
       return [
         ...CLASS_LEGEND.map(([label, k]) => line(label, ROAD_CLASS_COLORS[k])),
+        line('Service road (urban public ones simulated)', ROAD_CLASS_COLORS.service),
+        line('Track', ROAD_CLASS_COLORS.track),
+        { label: 'Dashed: not in the traffic simulation', color: NEUTRAL.other, shape: 'line' },
         { label: 'Bridge / flyover', color: '#f8fafc', shape: 'line' },
         { label: 'Signalised junction', color: JUNCTION_CONTROL_COLORS.signal, shape: 'swatch' },
       ];
@@ -149,12 +160,12 @@ const bridgeWidthExpr = [
 export const roadInventoryLayer: TwinLayerDefinition = {
   id: 'road-inventory',
   name: 'Road Inventory',
-  description: 'Every drivable road segment with lanes, speed, surface, jurisdiction and bridges (OpenStreetMap, gaps estimated).',
+  description: 'Every road segment with lanes, speed, surface, jurisdiction and bridges (OpenStreetMap, gaps estimated). Dashed roads (tracks, driveways, parking aisles, private and rural service roads) are listed but not in the traffic simulation.',
   category: 'infrastructure',
   engine: 'maplibre',
   defaultVisible: false,
   defaultOpacity: 0.95,
-  pickableLayerIds: [ROAD_INV_LINE_ID, ROAD_INV_JUNCTION_ID, ROAD_INV_JUNCTION_MINOR_ID],
+  pickableLayerIds: [ROAD_INV_LINE_ID, ROAD_INV_MINOR_ID, ROAD_INV_JUNCTION_ID, ROAD_INV_JUNCTION_MINOR_ID],
   maplibre(ctx) {
     const { map, visible, opacity, theme } = ctx;
     const by = ctx.roadInventoryColorBy ?? 'class';
@@ -188,10 +199,24 @@ export const roadInventoryLayer: TwinLayerDefinition = {
       );
       map.addLayer(
         {
+          id: ROAD_INV_MINOR_ID,
+          type: 'line',
+          source: ROAD_INV_SOURCE_ID,
+          'source-layer': 'road_inventory',
+          filter: MINOR_FILTER as never,
+          minzoom: 13,
+          layout: { visibility, 'line-cap': 'butt', 'line-join': 'round' },
+          paint: { 'line-color': color, 'line-width': widthExpr as never, 'line-opacity': opacity, 'line-dasharray': MINOR_DASH },
+        },
+        beforeId
+      );
+      map.addLayer(
+        {
           id: ROAD_INV_LINE_ID,
           type: 'line',
           source: ROAD_INV_SOURCE_ID,
           'source-layer': 'road_inventory',
+          filter: SIM_FILTER as never,
           layout: { visibility, 'line-cap': 'round', 'line-join': 'round' },
           paint: { 'line-color': color, 'line-width': widthExpr as never, 'line-opacity': opacity },
         },
@@ -249,17 +274,19 @@ export const roadInventoryLayer: TwinLayerDefinition = {
       );
     } else {
       map.setPaintProperty(ROAD_INV_LINE_ID, 'line-color', color);
+      map.setPaintProperty(ROAD_INV_MINOR_ID, 'line-color', color);
     }
-    for (const id of [ROAD_INV_BRIDGE_ID, ROAD_INV_LINE_ID, ROAD_INV_SELECTED_ID, ROAD_INV_JUNCTION_MINOR_ID, ROAD_INV_JUNCTION_ID]) {
+    for (const id of [ROAD_INV_BRIDGE_ID, ROAD_INV_MINOR_ID, ROAD_INV_LINE_ID, ROAD_INV_SELECTED_ID, ROAD_INV_JUNCTION_MINOR_ID, ROAD_INV_JUNCTION_ID]) {
       map.setLayoutProperty(id, 'visibility', visibility);
     }
     const sel = ctx.selectedFeature;
     const selSeg = sel?.layerId === 'road-inventory' && typeof sel.properties?.seg === 'number' ? sel.properties.seg : -1;
     map.setFilter(ROAD_INV_SELECTED_ID, ['==', ['get', 'seg'], selSeg]);
     map.setPaintProperty(ROAD_INV_LINE_ID, 'line-opacity', opacity);
+    map.setPaintProperty(ROAD_INV_MINOR_ID, 'line-opacity', opacity);
     map.setPaintProperty(ROAD_INV_BRIDGE_ID, 'line-opacity', opacity);
     map.setPaintProperty(ROAD_INV_JUNCTION_ID, 'circle-opacity', opacity);
     map.setPaintProperty(ROAD_INV_JUNCTION_MINOR_ID, 'circle-opacity', opacity);
-    return [ROAD_INV_LINE_ID, ROAD_INV_JUNCTION_ID, ROAD_INV_JUNCTION_MINOR_ID];
+    return [ROAD_INV_LINE_ID, ROAD_INV_MINOR_ID, ROAD_INV_JUNCTION_ID, ROAD_INV_JUNCTION_MINOR_ID];
   },
 };

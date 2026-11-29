@@ -64,6 +64,21 @@ def stage_line(out: str) -> str:
     return out.strip().splitlines()[-1] if out.strip() else ""
 
 
+def ensure_minor_roads() -> None:
+    """Tracks and service roads (extract_osm_minor_roads.py), cut again when a newer Geofabrik file arrives."""
+    pbfs = sorted((REPO_ROOT / "data" / "osm" / "geofabrik").glob("philippines-*.osm.pbf"))
+    path = REPO_ROOT / "data" / "osm" / "negros-occidental" / "minor_roads.json"
+    if not pbfs:
+        return
+    if path.exists():
+        with path.open(encoding="utf-8") as fh:
+            head = fh.read(200)
+        if f'"pbf":"{pbfs[-1].name}"' in head:
+            return
+    print(f"== tracks and service roads from {pbfs[-1].name}")
+    subprocess.run([sys.executable, "-I", str(REPO_ROOT / "scripts" / "extract_osm_minor_roads.py")], cwd=REPO_ROOT, check=True)
+
+
 # ---------------------------------------------------------------- rollup and QA
 
 
@@ -85,6 +100,8 @@ def place_entry(slug: str, name: str, inv: dict[str, Any]) -> dict[str, Any]:
         "name": name,
         "segments": s["segments"],
         "km": km,
+        "km_sim": s.get("km_sim", km),
+        "km_by_network": s.get("km_by_network", {"simulation": km}),
         "km_major": round(sum(classes.get(c, 0.0) for c in MAJOR), 2),
         "km_by_class": classes,
         "km_by_jurisdiction": s["km_by_jurisdiction"],
@@ -120,6 +137,7 @@ def rollup(entries: list[dict[str, Any]], missing: list[str]) -> dict[str, Any]:
         "lgus": len(entries),
         "segments": 0,
         "km": 0.0,
+        "km_sim": 0.0,
         "km_major": 0.0,
         "km_oneway": 0.0,
         "bridges": 0,
@@ -130,17 +148,19 @@ def rollup(entries: list[dict[str, Any]], missing: list[str]) -> dict[str, Any]:
         "km_by_class": {},
         "km_by_jurisdiction": {},
         "km_by_paved": {},
+        "km_by_network": {},
         "share_not_from_osm": {},
     }
     gaps_km: dict[str, float] = {}
     for e in entries:
         for k in ("segments", "bridges", "junctions", "signals", "roundabouts"):
             tot[k] += e[k]
-        for k in ("km", "km_major", "km_oneway", "bridge_m"):
+        for k in ("km", "km_sim", "km_major", "km_oneway", "bridge_m"):
             tot[k] = round(tot[k] + e[k], 2)
         _add(tot["km_by_class"], e["km_by_class"])
         _add(tot["km_by_jurisdiction"], e["km_by_jurisdiction"])
         _add(tot["km_by_paved"], e["km_by_paved"])
+        _add(tot["km_by_network"], e["km_by_network"])
         for k, v in e["share_not_from_osm"].items():
             gaps_km[k] = gaps_km.get(k, 0.0) + v * e["km"]
     tot["share_not_from_osm"] = {k: round(v / max(tot["km"], 1e-9), 3) for k, v in gaps_km.items()}
@@ -167,19 +187,19 @@ def collect(places: list[Place]) -> tuple[list[dict[str, Any]], list[str]]:
 
 
 def print_table(index: dict[str, Any]) -> None:
-    hdr = f"{'LGU':<20} {'segs':>6} {'km':>7} {'major':>6} {'brdg':>5} {'junc':>6} {'sig':>4} {'match':>6} {'lanes?':>6} {'surf?':>6}  QA"
+    hdr = f"{'LGU':<20} {'segs':>6} {'km':>7} {'sim km':>7} {'major':>6} {'brdg':>5} {'junc':>6} {'sig':>4} {'match':>6} {'lanes?':>6} {'surf?':>6}  QA"
     print("\n" + hdr + "\n" + "-" * len(hdr))
     for e in index["places"]:
         rate = f"{100 * e['edge_match_rate']:.1f}" if e["edge_match_rate"] is not None else "–"
         g = e["share_not_from_osm"]
         print(
-            f"{e['slug']:<20} {e['segments']:>6} {e['km']:>7.0f} {e['km_major']:>6.0f} {e['bridges']:>5} "
+            f"{e['slug']:<20} {e['segments']:>6} {e['km']:>7.0f} {e['km_sim']:>7.0f} {e['km_major']:>6.0f} {e['bridges']:>5} "
             f"{e['junctions']:>6} {e['signals']:>4} {rate:>6} {100 * g.get('lanes', 0):>5.0f}% {100 * g.get('surface', 0):>5.0f}%  "
             f"{'; '.join(e['qa']) or 'ok'}"
         )
     t = index["totals"]
     print("-" * len(hdr))
-    print(f"{'PROVINCE (' + str(t['lgus']) + ')':<20} {t['segments']:>6} {t['km']:>7.0f} {t['km_major']:>6.0f} {t['bridges']:>5} {t['junctions']:>6} {t['signals']:>4}")
+    print(f"{'PROVINCE (' + str(t['lgus']) + ')':<20} {t['segments']:>6} {t['km']:>7.0f} {t['km_sim']:>7.0f} {t['km_major']:>6.0f} {t['bridges']:>5} {t['junctions']:>6} {t['signals']:>4}")
     if index["missing"]:
         print(f"\nNo inventory: {', '.join(index['missing'])}")
 
@@ -204,6 +224,7 @@ def main() -> int:
             import pipeline
 
             pipeline.ensure_region_extract(args)
+            ensure_minor_roads()
         t0 = time.time()
         with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
             futs = [pool.submit(run_one, p, args.force, args.dry_run) for p in places]

@@ -6,9 +6,9 @@
   "notes": "Example: both directions of the Carlos Hilado Highway and Araneta Avenue bridges closed to all traffic, e.g. for repair. Segment ids refer to road_inventory.json from the 2026-11-26 OSM snapshot.",
   "createdAt": "2026-11-29T00:00:00Z",
   "base": {
-    "nNodes": 13429,
-    "nEdges": 35162,
-    "segments": 18256
+    "nNodes": 14480,
+    "nEdges": 37549,
+    "segments": 23294
   },
   "edits": [
     {
@@ -16,18 +16,18 @@
       "kind": "close",
       "label": "Close Carlos Hilado Hwy and Araneta Ave bridges",
       "segments": [
-        2002,
-        7715,
-        5101,
-        14161,
-        6425,
-        18153,
-        11902,
-        13866,
-        8548,
-        13446,
-        18146,
-        18165
+        2150,
+        7979,
+        5286,
+        14502,
+        6679,
+        18610,
+        12213,
+        14199,
+        8825,
+        13760,
+        18603,
+        18622
       ]
     }
   ]

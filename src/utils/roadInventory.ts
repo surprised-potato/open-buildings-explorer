@@ -14,6 +14,11 @@ interface StringColumn {
 export interface RoadInventorySummary {
   segments: number;
   km: number;
+  /** Simulated roads only (absent in inventories built before tracks and service roads were added). */
+  segments_sim?: number;
+  km_sim?: number;
+  /** km of simulation roads, tracks and service roads. */
+  km_by_network?: Record<string, number>;
   km_by_class: Record<string, number>;
   km_by_surface: Record<string, number>;
   km_by_paved: Record<string, number>;
@@ -25,7 +30,7 @@ export interface RoadInventorySummary {
   junctions_by_control: Record<string, number>;
   by_barangay: Record<
     string,
-    { km: number; km_by_class: Record<string, number>; km_paved: number; km_unpaved: number; bridges: number }
+    { km: number; km_sim?: number; km_by_class: Record<string, number>; km_paved: number; km_unpaved: number; bridges: number }
   >;
 }
 
@@ -85,6 +90,11 @@ export interface RoadSegment {
   length_m: number;
   brgy: string;
   conf: number;
+  /** 1 = part of the traffic simulation; 0 = track or service road, inventory only (absent before 2026-11-29: all 1). */
+  sim?: number;
+  /** service=* (driveway, parking_aisle, alley, ...) or tracktype=* (grade1-5). */
+  subtype?: string;
+  access?: string;
   /** Halfway point and bounding box (absent in inventories built before 2026-11-29). */
   lon: number;
   lat: number;
@@ -191,6 +201,7 @@ export const JURISDICTION_LABEL: Record<string, string> = {
   provincial: 'Provincial',
   city: 'City',
   barangay: 'Barangay',
+  private: 'Private',
 };
 
 export function roadClassLabel(hw: string): string {
@@ -205,10 +216,13 @@ export interface RoadIndexPlace {
   name: string;
   segments: number;
   km: number;
+  /** Simulated roads only (tracks and service roads excluded). */
+  km_sim?: number;
   km_major: number;
   km_by_class: Record<string, number>;
   km_by_jurisdiction: Record<string, number>;
   km_by_paved: Record<string, number>;
+  km_by_network?: Record<string, number>;
   km_oneway: number;
   bridges: number;
   bridge_m: number;
@@ -227,7 +241,7 @@ export interface RoadInventoryIndex {
   places: RoadIndexPlace[];
   /** LGUs with no inventory built. */
   missing: string[];
-  totals: Omit<RoadIndexPlace, 'slug' | 'name' | 'edge_match_rate' | 'barangays' | 'qa'> & { lgus: number };
+  totals: Omit<RoadIndexPlace, 'slug' | 'name' | 'edge_match_rate' | 'barangays' | 'qa'> & { lgus: number; km_by_network?: Record<string, number> };
 }
 
 let indexCache: Promise<RoadInventoryIndex | null> | null = null;

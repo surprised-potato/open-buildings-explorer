@@ -20,6 +20,7 @@ export type Bbox = [number, number, number, number];
 
 type SurfaceFilter = 'all' | 'paved' | 'unpaved' | 'unknown';
 type DataFilter = 'all' | 'estimated' | 'tagged';
+type NetworkFilter = 'all' | 'sim' | 'minor';
 type SortDir = 1 | -1;
 
 interface Row {
@@ -48,7 +49,7 @@ interface Row {
 }
 
 const PAGE = 100;
-const MAJOR = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street'];
+const MAJOR = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service', 'track'];
 const baseHw = (hw: string) => hw.replace(/_link$/, '');
 const direction = (o: number) => (o === 0 ? 'Two-way' : 'One-way');
 const surfaceGroup = (s: RoadSegment): Exclude<SurfaceFilter, 'all'> => (s.paved === 1 ? 'paved' : s.paved === 0 ? 'unpaved' : 'unknown');
@@ -174,12 +175,12 @@ function toCsv(rows: Row[], grouped: boolean): string {
   const head = [
     'segment', 'osm_way', 'name', 'ref', 'class', 'jurisdiction', 'jurisdiction_src', 'oneway', 'lanes', 'lanes_src', 'lanes_per_dir_sim',
     'speed_kmh', 'speed_src', 'surface', 'surface_src', 'paved', 'width_m', 'width_src', 'sidewalk', 'lit', 'bridge', 'tunnel', 'layer',
-    'bridge_name', 'capacity_veh_h_per_dir', 'length_m', 'barangay', 'osm_tagged_of_4', 'lon', 'lat',
+    'bridge_name', 'capacity_veh_h_per_dir', 'length_m', 'barangay', 'osm_tagged_of_4', 'in_simulation', 'subtype', 'access', 'lon', 'lat',
   ];
   const body = rows.map(({ seg: s }) => [
     s.seg, s.way, s.name, s.ref, s.hw, s.juris, s.juris_src, s.oneway, s.lanes, s.lanes_src, s.lanes_dir, s.speed_kmh, s.speed_src, s.surface,
     s.surface_src, s.paved === -1 ? '' : s.paved, s.width_m, s.width_src, s.sidewalk, s.lit, s.bridge, s.tunnel, s.layer, s.bridge_name, s.cap_dir,
-    s.length_m, s.brgy, s.conf, s.lon, s.lat,
+    s.length_m, s.brgy, s.conf, s.sim ?? 1, s.subtype ?? '', s.access ?? '', s.lon, s.lat,
   ]);
   return [head, ...body].map((l) => l.map(csvCell).join(',')).join('\n') + '\n';
 }
@@ -202,6 +203,7 @@ export function RoadSegmentTable({
   const [surface, setSurface] = useState<SurfaceFilter>('all');
   const [data, setData] = useState<DataFilter>('all');
   const [bridgesOnly, setBridgesOnly] = useState(false);
+  const [network, setNetwork] = useState<NetworkFilter>('all');
   const [grouped, setGrouped] = useState(false);
   const [sort, setSort] = useState<{ key: ColKey; dir: SortDir }>({ key: 'lengthM', dir: -1 });
   const [page, setPage] = useState(0);
@@ -227,9 +229,10 @@ export function RoadSegmentTable({
         (surface === 'all' || surfaceGroup(s) === surface) &&
         (data === 'all' || (data === 'estimated' ? s.conf <= 1 : s.conf >= 3)) &&
         (!bridgesOnly || s.bridge === 1) &&
+        (network === 'all' || (network === 'sim') === ((s.sim ?? 1) !== 0)) &&
         (!q || s.name.toLowerCase().includes(q) || s.ref.toLowerCase().includes(q) || s.brgy.toLowerCase().includes(q) || String(s.way) === q)
     );
-  }, [segments, query, cls, juris, surface, data, bridgesOnly]);
+  }, [segments, query, cls, juris, surface, data, bridgesOnly, network]);
 
   const rows = useMemo(() => {
     const list = grouped ? groupRows(filtered) : filtered.map(segRow);
@@ -295,6 +298,13 @@ export function RoadSegmentTable({
           <option value="tagged">Mostly tagged in OSM (3–4 of 4)</option>
           <option value="estimated">Mostly estimated (0–1 of 4)</option>
         </select>
+        {segments.some((s) => s.sim === 0) && (
+          <select className="select-input" value={network} onChange={(e) => reset(setNetwork)(e.target.value as NetworkFilter)} aria-label="Simulation">
+            <option value="all">Simulated and not</option>
+            <option value="sim">In the traffic simulation</option>
+            <option value="minor">Not simulated (tracks, driveways, other service roads)</option>
+          </select>
+        )}
         <label className="road-table-check">
           <input type="checkbox" checked={bridgesOnly} onChange={(e) => reset(setBridgesOnly)(e.target.checked)} /> Bridges only
         </label>

@@ -92,9 +92,22 @@ def series_codes(s: np.ndarray) -> np.ndarray:
     return code
 
 
+GRID_CHUNK_PX = 4_000_000  # pixels per series_codes call: ~0.3 GB of temporaries instead of ~20 GB per LGU
+
+
 def first_year_grid(stack: np.ndarray) -> np.ndarray:
-    """Per-pixel codes for a (years, rows, cols) stack (same rule as series_codes)."""
-    return series_codes(stack.reshape(stack.shape[0], -1)).reshape(stack.shape[1:])
+    """Per-pixel codes for a (years, rows, cols) stack (same rule as series_codes), a band of rows at a time.
+
+    series_codes makes float32 and int64 temporaries the size of the whole stack; on an LGU-sized window
+    (12k x 12k pixels x 8 years) that peaked at ~27 GB, enough to run the machine out of memory when the
+    pipeline ran several places at once."""
+    n, rows, cols = stack.shape
+    out = np.empty((rows, cols), dtype=np.uint8)
+    step = max(1, GRID_CHUNK_PX // max(cols, 1))
+    for r in range(0, rows, step):
+        band = stack[:, r:r + step]
+        out[r:r + step] = series_codes(band.reshape(n, -1)).reshape(band.shape[1:])
+    return out
 
 
 def utm_arrays(lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

@@ -168,7 +168,7 @@ def main() -> None:
     if not zones_path.exists():
         # New places: mobility_zones.json is written later; the network stage's trafficsim state has the
         # same per-zone jobs and students.
-        state_dir = PLACE.trafficsim_state or REPO_ROOT / "build" / PLACE.slug / "trafficsim_state"
+        state_dir = (REPO_ROOT / "build" / PLACE.slug / "trafficsim_state") if ((REPO_ROOT / "build" / PLACE.slug / "trafficsim_state") / "state.json").exists() else (PLACE.trafficsim_state or (REPO_ROOT / "build" / PLACE.slug / "trafficsim_state"))
         zones_path = state_dir / "state.json"
     zones = {z["name"]: z for z in json.loads(zones_path.read_text(encoding="utf-8"))["zones"]}
     names, x = feature_matrix(analytics, demographics, zones)

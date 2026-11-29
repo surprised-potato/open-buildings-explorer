@@ -149,6 +149,9 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
   const tunnel = num(props.tunnel) === 1;
   const way = num(props.way);
   const surface = str(props.surface);
+  // Tracks and service roads (sim = 0) are listed but not driven on by the simulation; older tiles have no column.
+  const simulated = num(props.sim) !== 0;
+  const subtype = str(props.subtype);
 
   const rows: Array<Array<React.ReactNode>> = [
     [
@@ -156,6 +159,7 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
       <span key="cl" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
         <span style={{ width: 14, height: 3, borderRadius: 2, background: roadClassColor(hw) }} aria-hidden="true" />
         {roadClassLabel(hw)}
+        {subtype ? ` · ${subtype.replace(/_/g, ' ').replace(/^grade(\d)$/, 'grade $1')}` : ''}
         {str(props.ref) ? ` · route ${str(props.ref)}` : ''}
       </span>,
     ],
@@ -171,7 +175,7 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
       'Lanes',
       <span key="l">
         {lanes ?? '—'}
-        {lanesDir !== null ? ` (sim uses ${lanesDir} per direction)` : ''}
+        {simulated && lanesDir !== null ? ` (sim uses ${lanesDir} per direction)` : ''}
         <SourceBadge src={props.lanes_src} />
       </span>,
     ],
@@ -198,8 +202,11 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
       </span>,
     ],
     ['Length', lengthM !== null ? (lengthM >= 1000 ? `${(lengthM / 1000).toFixed(2)} km` : `${Math.round(lengthM)} m`) : '—'],
-    ['Capacity', capDir !== null ? `${Math.round(capDir).toLocaleString()} veh/h per direction` : '—'],
+    simulated
+      ? ['Capacity', capDir !== null ? `${Math.round(capDir).toLocaleString()} veh/h per direction` : '—']
+      : ['Simulation', 'Not in the traffic simulation (inventory only)'],
   ];
+  if (str(props.access)) rows.push(['Access', str(props.access)]);
   if (bridge || tunnel) {
     rows.push([
       bridge ? 'Bridge' : 'Tunnel',

@@ -55,6 +55,23 @@ describe.skipIf(!have)('road segment table (Bacolod)', () => {
     expect(bbox[1]).toBeLessThan(bbox[3]);
   });
 
+  it.skipIf(!('sim' in file.columns))('separates simulated roads from tracks and service roads', () => {
+    render(<RoadSegmentTable file={file} barangay={null} fileSlug="x" />);
+    const filter = screen.getByLabelText('Simulation');
+    fireEvent.change(filter, { target: { value: 'sim' } });
+    expect(count()).toContain(`${file.summary.segments_sim!.toLocaleString()} segments`);
+    fireEvent.change(filter, { target: { value: 'minor' } });
+    const minor = file.summary.segments - file.summary.segments_sim!;
+    expect(count()).toContain(`${minor.toLocaleString()} segments`);
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(rows.every((r) => within(r).queryByText(/^(Track|Service)$/))).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /CSV/ }));
+    const lines = downloads.at(-1)!.text.trim().split('\n');
+    const col = lines[0].split(',').indexOf('in_simulation');
+    expect(col).toBeGreaterThan(0);
+    expect(lines.slice(1).every((l) => l.split(',')[col] === '0')).toBe(true);
+  });
+
   it('limits to one barangay, filters by class and sorts by length', () => {
     render(<RoadSegmentTable file={file} barangay="Villamonte" fileSlug="x" />);
     expect(count()).toContain('in Villamonte');

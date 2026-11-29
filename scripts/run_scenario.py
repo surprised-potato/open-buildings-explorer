@@ -525,7 +525,7 @@ def main() -> int:
     ap.add_argument("--periods", default="am,pm", help="am, pm or am,pm")
     args = ap.parse_args()
     place = current_place()
-    state_dir = args.state_dir or place.trafficsim_state or REPO_ROOT / "build" / place.slug / "trafficsim_state"
+    state_dir = args.state_dir or ((REPO_ROOT / "build" / place.slug / "trafficsim_state") if ((REPO_ROOT / "build" / place.slug / "trafficsim_state") / "state.json").exists() else place.trafficsim_state or (REPO_ROOT / "build" / place.slug / "trafficsim_state"))
     periods = tuple(p for p in args.periods.split(",") if p in PERIODS)
     rep = run(place, args.scenario, state_dir, args.iterations, periods)
     print(f"Applied: {rep['applied']}")

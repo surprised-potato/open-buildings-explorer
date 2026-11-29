@@ -63,7 +63,7 @@ PLACE = current_place()
 REPO_ROOT = Path(__file__).resolve().parent.parent
 # Calibrated road graph from the separate trafficsim project (Bacolod only so far). Places without
 # one need a network built from OSM/Overture roads first (pipeline phase 2).
-DEFAULT_STATE_DIR = PLACE.trafficsim_state or REPO_ROOT / "build" / PLACE.slug / "trafficsim_state"
+DEFAULT_STATE_DIR = (REPO_ROOT / "build" / PLACE.slug / "trafficsim_state") if ((REPO_ROOT / "build" / PLACE.slug / "trafficsim_state") / "state.json").exists() else (PLACE.trafficsim_state or (REPO_ROOT / "build" / PLACE.slug / "trafficsim_state"))
 DEFAULT_BUILDINGS_PMTILES = PLACE.pmtiles("buildings")
 DEFAULT_BUILDING_POIS = PLACE.out_dir / "building_pois.json"
 DEFAULT_DEM_MANIFEST = PLACE.out_dir / "dem" / "dem_manifest.json"

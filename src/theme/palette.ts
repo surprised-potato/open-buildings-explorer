@@ -305,6 +305,9 @@ export const ROAD_CLASS_COLORS: Record<string, string> = {
   unclassified: CAT.violet,
   residential: NEUTRAL.other,
   living_street: NEUTRAL.other,
+  /** Inventory only, not in the traffic simulation. */
+  service: CAT.magenta,
+  track: CAT.green,
 };
 export const roadClassColor = (hw: string | null | undefined) =>
   ROAD_CLASS_COLORS[(hw ?? '').replace(/_link$/, '')] ?? NEUTRAL.other;
@@ -313,6 +316,7 @@ export const ROAD_JURISDICTION_COLORS: Record<string, string> = {
   provincial: CAT.orange,
   city: CAT.blue,
   barangay: NEUTRAL.other,
+  private: CAT.magenta,
 };
 export const ROAD_PAVED_COLORS = { paved: CAT.blue, unpaved: CAT.orange, unknown: NEUTRAL.other } as const;
 /** How many of lanes / speed / surface / width come from OSM tags (0-4). A state, so STATUS colours. */

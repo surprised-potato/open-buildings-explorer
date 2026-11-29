@@ -88,8 +88,8 @@ CLASS_MODEL = REPO_ROOT / "overrides" / "building_class_model.json"  # learned b
 
 
 def _state_dir(p: Place) -> Path:
-    """Calibrated external trafficsim state (Bacolod) or the one build_road_network.py writes."""
-    return p.trafficsim_state or BUILD / p.slug / "trafficsim_state"
+    """The state the network stage writes (for Bacolod: its calibrated state with service roads spliced in)."""
+    return BUILD / p.slug / "trafficsim_state"
 
 
 def _mobility_raw(p: Place) -> list[Path]:
@@ -99,13 +99,10 @@ def _mobility_raw(p: Place) -> list[Path]:
     return files
 
 
-def _builds_network(p: Place) -> bool:
-    return p.trafficsim_state is None
-
-
 def _network_raw(p: Place) -> list[Path]:
     ref = get_place("bacolod").trafficsim_state or BUILD / "bacolod" / "trafficsim_state"
-    return [REGION_OSM / "meta.json", ref / "state.json"]
+    own = sorted(p.trafficsim_state.glob("state.*")) if p.trafficsim_state else []
+    return [REGION_OSM / "meta.json", REGION_OSM / "minor_roads.json", ref / "state.json", *own]
 
 
 def _hrea(p: Place) -> list[Path]:
@@ -164,8 +161,9 @@ STAGES: list[Stage] = [
           description="Trip purpose production per barangay"),
     Stage("network", "build_road_network.py", ("overrides", "demographics"),
           lambda p: [_state_dir(p) / "state.json", _state_dir(p) / "state.npz"],
-          raw_inputs=_network_raw, isolated=False, applies=_builds_network,
-          description="Road graph, zones, demand and mode calibration from the Geofabrik extract (trafficsim code)"),
+          raw_inputs=_network_raw, helpers=("service_roads.py",), isolated=False,
+          description="Road graph (with urban service roads), zones, demand and mode calibration from the Geofabrik "
+                      "extract (trafficsim code); for Bacolod its calibrated state with service roads spliced in"),
     Stage("typology", "classify_barangays.py", ("analytics", "demographics", "network"), _o("barangay_typology.json"),
           description="Barangay area types (k-means)"),
     Stage("mobility", "export_trafficsim_network.py", ("analytics", "poi-votes", "demand", "typology", "transport", "dem", "network"),
@@ -176,8 +174,10 @@ STAGES: list[Stage] = [
           description="Street names per simulation edge"),
     Stage("road-inventory", "build_road_inventory.py", ("overrides", "transport", "mobility"),
           _o("road_inventory.pmtiles", "road_inventory.json", "road_junctions.geojson", "mobility_edge_inventory.json"),
-          raw_inputs=lambda p: [REGION_OSM / "meta.json", _state_dir(p) / "state.json"],
-          description="Road inventory (OSM attributes with sources), junctions, simulation edge -> segment link"),
+          raw_inputs=lambda p: [REGION_OSM / "meta.json", REGION_OSM / "minor_roads.json", _state_dir(p) / "state.json"],
+          helpers=("service_roads.py",),
+          description="Road inventory (OSM attributes with sources, tracks and service roads too), junctions, "
+                      "simulation edge -> segment link"),
     Stage("landcover", "compute_landcover_stats.py", ("mobility", "analytics"), _o("barangay_landcover.json"), raw_inputs=_landcover,
           description="ESA WorldCover shares per barangay (runs after mobility, which rewrites boundaries)"),
     Stage("population", "estimate_building_population.py", ("mobility", "building-values", "landcover", "demographics"),

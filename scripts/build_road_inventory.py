@@ -1,9 +1,16 @@
-"""Road inventory for one place: every drivable OSM road segment with its attributes, plus junctions,
-and the link from each simulation edge (mobility_network.bin) to its inventory segment.
+"""Road inventory for one place: every OSM road segment with its attributes, plus junctions, and the link
+from each simulation edge (mobility_network.bin) to its inventory segment.
 
-Source: the Geofabrik OSM snapshot (data/osm/<region>/roads.json, transport.json); no live fetches.
-Segments are split at junctions with the same rule as vendor/trafficsim/osm_import.build_graph, and
-free-flow speed and capacity use its functions, so the inventory and the simulation always agree.
+Source: the Geofabrik OSM snapshot (data/osm/<region>/roads.json, transport.json, minor_roads.json); no live
+fetches. Two kinds of segment, in this order:
+  simulation roads  roads.json (motorway to living_street): split at junctions with the same rule as
+                    vendor/trafficsim/osm_import.build_graph, speed and capacity from its functions, so the
+                    inventory and the simulation always agree. Column sim = 1.
+                    Urban public service roads (scripts/service_roads.py) are simulated too and sit in this
+                    block; any the network stage dropped (not connected) are flagged sim = 0.
+  minor roads       the rest of minor_roads.json (tracks, driveways, parking aisles, private and rural
+                    service roads, from extract_osm_minor_roads.py): inventory only (sim = 0, no capacity),
+                    appended after the simulation roads.
 
 Every attribute that is not an OSM tag carries a source code:
   osm      read from an OSM tag
@@ -38,6 +45,9 @@ from place import REPO_ROOT, Place, add_place_argument, current_place  # noqa: E
 
 sys.path.insert(0, str(REPO_ROOT / "vendor" / "trafficsim"))
 import osm_import  # noqa: E402
+import service_roads  # noqa: E402
+
+SIM_TAG = "obx:sim"  # marks a service way the simulation uses (set here, never in OSM)
 
 REGION_OSM = REPO_ROOT / "data" / "osm" / "negros-occidental"
 CLIP_MARGIN_DEG = 0.01
@@ -46,8 +56,10 @@ EDGE_MATCH_M = 15.0
 MAJOR = ("motorway", "trunk", "primary", "secondary", "tertiary")
 CLASS_ORDER = (
     "motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street",
-    "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link",
+    "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link", "service", "track",
 )
+MINOR_CLASSES = ("track", "service")  # inventory only, not simulated
+MINOR_SPEED_KMH = {"track": 20.0, "service": float(service_roads.SIM_SERVICE_SPEED_KMH)}
 CLASS_RANK = {c: i for i, c in enumerate(CLASS_ORDER)}
 PAVED = {"asphalt", "concrete", "paved", "concrete:lanes", "concrete:plates", "paving_stones", "sett", "chipseal",
          "metal", "wood"}
@@ -55,7 +67,7 @@ UNPAVED = {"unpaved", "ground", "dirt", "gravel", "grass", "sand", "compacted", 
            "pebblestone", "rock"}
 LANE_WIDTH_M = {"motorway": 3.5, "trunk": 3.35, "primary": 3.35, "secondary": 3.25, "tertiary": 3.0}
 DEFAULT_LANE_WIDTH_M = 2.8
-JURISDICTIONS = ("national", "provincial", "city", "barangay")
+JURISDICTIONS = ("national", "provincial", "city", "barangay", "private")
 
 
 # ---------------------------------------------------------------- tag parsing
@@ -99,6 +111,8 @@ def jurisdiction(tags: dict[str, str]) -> tuple[str, str]:
         return ("national", "derived") if tags.get("ref") else ("city", "default")
     if base == "tertiary":
         return "city", "default"
+    if hw == "service":  # driveways, parking aisles, compound and plantation roads
+        return ("barangay", "default") if tags.get("access", "") in ("", "yes", "permissive") and tags.get("service") in (None, "alley") else ("private", "default")
     return "barangay", "default"
 
 
@@ -136,6 +150,9 @@ class Attributes:
     width_src: str
     sidewalk: str
     lit: str
+    sim: bool
+    subtype: str
+    access: str
     bridge: bool
     tunnel: bool
     layer: int
@@ -152,16 +169,19 @@ class Attributes:
 
 def attributes(tags: dict[str, str]) -> Attributes:
     hw = tags.get("highway", "residential")
+    minor = hw in MINOR_CLASSES and not tags.get(SIM_TAG)
     direction = osm_import._oneway_direction(tags)
     oneway = direction != 0
     lanes_tag = parse_int(tags.get("lanes"))
     if lanes_tag:
         lanes, lanes_src = lanes_tag, "osm"
     else:
-        lanes, lanes_src = (1 if oneway else 2), "default"
+        # Tracks and service roads are single-lane carriageways unless tagged.
+        lanes, lanes_src = (1 if oneway or minor else 2), "default"
     lanes_dir = osm_import._lanes_per_direction(tags, oneway)  # the simulation's rule (1 when untagged)
     tag_speed = osm_import._parse_maxspeed(tags.get("maxspeed"))
-    speed, speed_src = (tag_speed, "osm") if tag_speed else (float(osm_import.DEFAULT_SPEED.get(hw, 30)), "default")
+    default_speed = MINOR_SPEED_KMH.get(hw) or float(osm_import.DEFAULT_SPEED.get(hw, 30))
+    speed, speed_src = (tag_speed, "osm") if tag_speed else (default_speed, "default")
     surface, surface_src, paved = surface_of(tags)
     width = parse_width_m(tags.get("width") or tags.get("est_width"))
     if width:
@@ -176,10 +196,11 @@ def attributes(tags: dict[str, str]) -> Attributes:
         oneway=direction, lanes=lanes, lanes_src=lanes_src, lanes_dir=lanes_dir, speed_kmh=round(speed, 1),
         speed_src=speed_src, surface=surface, surface_src=surface_src, paved=paved, width_m=width,
         width_src=width_src, sidewalk=tags.get("sidewalk", ""), lit=tags.get("lit", ""),
+        sim=not minor, subtype=tags.get("service") or tags.get("tracktype") or "", access=tags.get("access", ""),
         bridge=tags.get("bridge", "no") not in ("no", ""), tunnel=tags.get("tunnel", "no") not in ("no", ""),
         layer=layer, bridge_name=tags.get("bridge:name", ""),
         roundabout=tags.get("junction") in ("roundabout", "circular"),
-        cap_dir=float(osm_import.LANE_CAPACITY.get(hw, osm_import.DEFAULT_LANE_CAPACITY) * lanes_dir),
+        cap_dir=0.0 if minor else float(osm_import.LANE_CAPACITY.get(hw, osm_import.DEFAULT_LANE_CAPACITY) * lanes_dir),
     )
 
 
@@ -195,11 +216,21 @@ class Segment:
     attrs: Attributes
 
 
-def split_ways(ways: Iterable[dict[str, Any]]) -> list[Segment]:
-    """Cut ways at shared nodes (junctions) and at their ends, exactly like osm_import.build_graph."""
-    ways = [w for w in ways if w.get("type") == "way" and w.get("geometry") and w.get("nodes")
+def _usable(ways: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [w for w in ways if w.get("type") == "way" and w.get("geometry") and w.get("nodes")
             and len(w["nodes"]) == len(w["geometry"])]
+
+
+def split_ways(ways: Iterable[dict[str, Any]], also_connect: Iterable[dict[str, Any]] = ()) -> list[Segment]:
+    """Cut ways at shared nodes (junctions) and at their ends, exactly like osm_import.build_graph.
+
+    `also_connect` are other ways whose nodes count as junctions too (minor roads are cut where they meet a
+    simulation road) without being split themselves; simulation roads are always split among themselves only."""
+    ways = _usable(ways)
     usage: dict[int, int] = defaultdict(int)
+    for w in _usable(also_connect):
+        for nid in set(w["nodes"]):
+            usage[nid] += 1
     for w in ways:
         for nid in set(w["nodes"]):
             usage[nid] += 1
@@ -413,6 +444,7 @@ def summarize(segments: list[Segment], brgy: list[str], juncs: list[dict[str, An
         segs = [segments[i] for i in idx]
         by_brgy[b] = {
             "km": round(sum(s.length_m for s in segs) / 1000.0, 2),
+            "km_sim": round(sum(s.length_m for s in segs if s.attrs.sim) / 1000.0, 2),
             "km_by_class": km((s.attrs.hw, s.length_m) for s in segs),
             "km_paved": round(sum(s.length_m for s in segs if s.attrs.paved) / 1000.0, 2),
             "km_unpaved": round(sum(s.length_m for s in segs if s.attrs.paved is False) / 1000.0, 2),
@@ -420,9 +452,13 @@ def summarize(segments: list[Segment], brgy: list[str], juncs: list[dict[str, An
         }
     gaps = {f: round(sum(s.length_m for s in segments if getattr(s.attrs, f + "_src") != "osm") / max(total_m, 1), 3)
             for f in ("lanes", "speed", "surface", "width", "juris")}
+    sim_m = sum(s.length_m for s in segments if s.attrs.sim)
     return {
         "segments": len(segments),
+        "segments_sim": sum(1 for s in segments if s.attrs.sim),
         "km": round(total_m / 1000.0, 2),
+        "km_sim": round(sim_m / 1000.0, 2),
+        "km_by_network": km((("simulation" if s.attrs.sim else s.attrs.hw), s.length_m) for s in segments),
         "km_by_class": km((s.attrs.hw, s.length_m) for s in segments),
         "km_by_surface": km((s.attrs.surface, s.length_m) for s in segments),
         "km_by_paved": km((("paved" if s.attrs.paved else "unpaved" if s.attrs.paved is False else "unknown"), s.length_m)
@@ -459,9 +495,10 @@ def bridges(segments: list[Segment], brgy: list[str]) -> list[dict[str, Any]]:
 
 COLUMNS = ("way", "hw", "name", "ref", "juris", "juris_src", "oneway", "lanes", "lanes_src", "lanes_dir", "speed_kmh",
            "speed_src", "surface", "surface_src", "paved", "width_m", "width_src", "sidewalk", "lit", "bridge", "tunnel",
-           "layer", "bridge_name", "cap_dir", "length_m", "brgy", "conf", "lon", "lat", "x0", "y0", "x1", "y1")
+           "layer", "bridge_name", "cap_dir", "length_m", "brgy", "conf", "sim", "subtype", "access",
+           "lon", "lat", "x0", "y0", "x1", "y1")
 STRING_COLUMNS = {"hw", "name", "ref", "juris", "juris_src", "lanes_src", "speed_src", "surface", "surface_src",
-                  "width_src", "sidewalk", "lit", "bridge_name", "brgy"}
+                  "width_src", "sidewalk", "lit", "bridge_name", "brgy", "subtype", "access"}
 
 
 def segment_row(i: int, s: Segment, brgy: str) -> dict[str, Any]:
@@ -472,7 +509,7 @@ def segment_row(i: int, s: Segment, brgy: str) -> dict[str, Any]:
             "paved": -1 if a.paved is None else int(a.paved), "width_m": a.width_m, "width_src": a.width_src,
             "sidewalk": a.sidewalk, "lit": a.lit, "bridge": int(a.bridge), "tunnel": int(a.tunnel), "layer": a.layer,
             "bridge_name": a.bridge_name, "cap_dir": a.cap_dir, "length_m": s.length_m, "brgy": brgy,
-            "conf": a.confidence, **segment_position(s)}
+            "conf": a.confidence, "sim": int(a.sim), "subtype": a.subtype, "access": a.access, **segment_position(s)}
 
 
 def segment_position(s: Segment) -> dict[str, float]:
@@ -545,31 +582,45 @@ def build(place: Place, osm_dir: Path, state_dir: Path | None) -> dict[str, Any]
         return any(s_ <= p["lat"] <= n and w <= p["lon"] <= e for p in el.get("geometry") or [el])
 
     roads = [el for el in json.loads((osm_dir / "roads.json").read_text(encoding="utf-8"))["elements"] if in_box(el)]
+    minor_path = osm_dir / "minor_roads.json"
+    minor = ([el for el in json.loads(minor_path.read_text(encoding="utf-8"))["elements"] if in_box(el)]
+             if minor_path.exists() else [])
     transport = json.loads((osm_dir / "transport.json").read_text(encoding="utf-8"))
     signals = [el for el in transport.get("signals", []) if in_box(el)]
     osm_meta = json.loads((osm_dir / "meta.json").read_text(encoding="utf-8"))
 
-    segments = clip_to_ring(split_ways(roads), ring)
+    sim_service = [{**w, "tags": {**service_roads.strip_injected(w["tags"]), SIM_TAG: "yes"}}
+                   for w in service_roads.select(minor, service_roads.urban_areas(place.out_dir))]
+    sim_ids = {w["id"] for w in sim_service}
+    sim_ways = roads + sim_service
+    sim_segments = clip_to_ring(split_ways(sim_ways), ring)
+    # Inventory-only roads after the simulated ones.
+    rest = [w for w in minor if w["id"] not in sim_ids]
+    segments = sim_segments + clip_to_ring(split_ways(rest, also_connect=sim_ways), ring)
     lat0 = (s_ + n) / 2
     brgy = assign_barangays(segments, boundaries)
-    juncs = junctions(segments, signals, lat0)
-    rows = [segment_row(i, sg, b) for i, (sg, b) in enumerate(zip(segments, brgy))]
-
+    juncs = junctions(sim_segments, signals, lat0)  # junctions of the simulated network only
     out = place.out_dir
-    write_pmtiles(rows, segments, out / "road_inventory.pmtiles")
-
     link: dict[str, Any] | None = None
     net_path = out / "mobility_network.bin"
     if state_dir and net_path.exists():
         net = read_network_bin(net_path)
         st_osm, st_lon, st_lat = state_osm_nodes(state_dir)
         node_osm = sim_node_by_osm(net, st_osm, st_lon, st_lat)
-        link = link_edges(net, node_osm, segments, lat0)
+        link = link_edges(net, node_osm, sim_segments, lat0)
         sim_node_of = {o: i for i, o in enumerate(node_osm) if o is not None}
         for j in juncs:
             j["sim_node"] = sim_node_of.get(j["osm_node"])
         (out / "mobility_edge_inventory.json").write_text(
             json.dumps({"version": 1, "segments": len(segments), **link}, separators=(",", ":")) + "\n", encoding="utf-8")
+        # A service road the network stage did not keep (not connected both ways) is inventory-only.
+        linked = {sg for sg in link["edge_segment"] if sg >= 0}
+        for i, sg in enumerate(sim_segments):
+            if sg.attrs.hw == "service" and i not in linked:
+                sg.attrs.sim = False
+                sg.attrs.cap_dir = 0.0
+    rows = [segment_row(i, sg, b) for i, (sg, b) in enumerate(zip(segments, brgy))]
+    write_pmtiles(rows, segments, out / "road_inventory.pmtiles")
 
     (out / "road_junctions.geojson").write_text(json.dumps({
         "type": "FeatureCollection",
@@ -583,7 +634,9 @@ def build(place: Place, osm_dir: Path, state_dir: Path | None) -> dict[str, Any]
         "place": place.slug,
         "source": f"OpenStreetMap snapshot {str(osm_meta.get('osm_timestamp', ''))[:10]} (Geofabrik extract)",
         "notes": [
-            "Drivable OSM roads only (motorway to living_street and links); service roads, tracks and paths are not included.",
+            "Simulation roads are OSM motorway to living_street and links, plus public service roads and alleys in "
+            "urban barangays (20 km/h unless tagged). Tracks, driveways, parking aisles, private and rural service "
+            "roads are listed too (sim = 0) but are not simulated; footways and paths are not included.",
             "Values with source 'default' are assumed from the road class; 'derived' are computed from other tags.",
             "Untagged lanes default to 1 per direction, the same rule the simulation uses for capacity.",
             "Bridges are OSM bridge=* ways, so flyovers and viaducts are included.",
@@ -605,7 +658,7 @@ def main() -> int:
     ap.add_argument("--state-dir", type=Path, default=None)
     args = ap.parse_args()
     place = current_place()
-    state_dir = args.state_dir or place.trafficsim_state or REPO_ROOT / "build" / place.slug / "trafficsim_state"
+    state_dir = args.state_dir or ((REPO_ROOT / "build" / place.slug / "trafficsim_state") if ((REPO_ROOT / "build" / place.slug / "trafficsim_state") / "state.json").exists() else place.trafficsim_state or (REPO_ROOT / "build" / place.slug / "trafficsim_state"))
     payload = build(place, args.osm_dir, state_dir if (state_dir / "state.json").exists() else None)
     s = payload["summary"]
     print(f"{place.slug}: {s['segments']} segments, {s['km']} km, {len(payload['bridges'])} bridges, "
