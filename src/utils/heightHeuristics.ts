@@ -91,6 +91,9 @@ export function estimateBuildingHeight(
       ? areaM2
       : 100;
 
+  // Sheds, huts and kitchens (pipeline class "ancillary") are single-storey.
+  if (cls === 'ancillary') return { effectiveHeight: 3.0, heightSource: 'estimated' };
+
   if (RESIDENTIAL_CLASSES.has(cls)) {
     const h = area < 80 ? 4.2 : area < 200 ? 6.0 : 7.8;
     return { effectiveHeight: h, heightSource: 'estimated' };

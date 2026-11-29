@@ -28,3 +28,6 @@ ml = [
     "rasterio>=1.4.0",
     "pyyaml>=6.0.0",
 ]
+train = [
+    "scikit-learn>=1.5",
+]

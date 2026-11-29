@@ -90,6 +90,7 @@ export const CLASS_COLORS: Record<string, string> = {
   church: CAT.green,
   leisure: CAT.green,
   other: NEUTRAL.other,
+  ancillary: NEUTRAL.other,
   unknown: NEUTRAL.other,
 };
 export const classColor = (bclass: string | null | undefined) => CLASS_COLORS[(bclass ?? '').toLowerCase()] ?? NEUTRAL.other;

@@ -685,6 +685,10 @@ class TestNearestBuildingAndClassification(unittest.TestCase):
             "res-anchor",
             "res-infer",
             "tiny-shed",
+            "farm-hut",
+            "rural-home",
+            "rural-outlier",
+            "far-shed",
         ]
         b_geoms_deg = [
             box(122.9503, 10.6703, 122.9506, 10.6705),  # inside university compound
@@ -695,7 +699,11 @@ class TestNearestBuildingAndClassification(unittest.TestCase):
             box(122.9700, 10.6900, 122.9704, 10.6903),  # ~43m x 33m (~1400 m2 rect) -> morph_industrial
             box(122.9400, 10.6600, 122.9401, 10.6601),  # residential anchor
             box(122.9402, 10.6600, 122.9403, 10.6601),  # neighbor house -> morph_residential
-            box(122.9900, 10.6950, 122.99002, 10.69502), # tiny isolated ~5 m2 shed -> stays unknown
+            box(122.9900, 10.6950, 122.99002, 10.69502), # tiny isolated ~5 m2 shed -> morph_ancillary
+            box(122.94012, 10.66003, 122.94014, 10.66005), # ~5 m2 hut beside a house -> morph_ancillary
+            box(122.9960, 10.6980, 122.9961, 10.6981),  # 90 m2 home ~150 m from a known house -> morph_rural
+            box(122.9970, 10.6985, 122.9971, 10.6986),  # known house (village member)
+            box(123.0300, 10.7500, 123.0304, 10.7504),  # 500 m2 building far from any home -> stays unknown
         ]
         b_geoms_m = [geom_to_meters(g) for g in b_geoms_deg]
         b_props = {
@@ -708,6 +716,10 @@ class TestNearestBuildingAndClassification(unittest.TestCase):
             "res-anchor": {"id": "res-anchor", "bclass": "house", "orig_bclass": "house", "height_source": "estimated", "area_m2": 110.0},
             "res-infer": {"id": "res-infer", "bclass": "unknown", "height_source": "estimated", "area_m2": 110.0},
             "tiny-shed": {"id": "tiny-shed", "bclass": "unknown", "height_source": "estimated", "area_m2": 5.0},
+            "farm-hut": {"id": "farm-hut", "bclass": "unknown", "height_source": "estimated", "area_m2": 15.0},
+            "rural-home": {"id": "rural-home", "bclass": "unknown", "height_source": "estimated", "area_m2": 90.0},
+            "rural-outlier": {"id": "rural-outlier", "bclass": "house", "orig_bclass": "house", "height_source": "estimated", "area_m2": 90.0},
+            "far-shed": {"id": "far-shed", "bclass": "unknown", "height_source": "estimated", "area_m2": 500.0},
         }
         arterial = [geom_to_meters(LineString([(122.9545, 10.6720), (122.9565, 10.6720)]))]
 
@@ -740,9 +752,13 @@ class TestNearestBuildingAndClassification(unittest.TestCase):
         self.assertEqual(b_props["res-infer"]["class_source"], "morph_residential")
         self.assertEqual(b_props["res-infer"]["class_confidence"], "inferred")
 
-        self.assertEqual(b_props["tiny-shed"]["bclass"], "unknown")
-        self.assertEqual(b_props["tiny-shed"]["class_confidence"], "unknown")
-        self.assertEqual(summary["class_confidence"]["unknown"], 1)
+        self.assertEqual(b_props["tiny-shed"]["bclass"], "ancillary")
+        self.assertEqual(b_props["tiny-shed"]["class_source"], "morph_ancillary")
+        self.assertEqual(b_props["farm-hut"]["bclass"], "ancillary")
+        self.assertEqual(b_props["rural-home"]["bclass"], "residential")
+        self.assertEqual(b_props["rural-home"]["class_source"], "morph_rural")
+        self.assertEqual(b_props["rural-home"]["class_confidence"], "inferred")
+        self.assertEqual(b_props["far-shed"]["bclass"], "unknown")
 
     def test_trust_gating_for_classification_labels_and_wrong_barangay_drop(self) -> None:
         raw = [
@@ -824,7 +840,9 @@ class TestNearestBuildingAndClassification(unittest.TestCase):
         classify_buildings(b_ids, b_geoms_m, b_props, matches)
 
         # Unverified pin must NOT classify or name its building
-        self.assertEqual(b_props["b-unverified"]["bclass"], "unknown")
+        # The unverified POI must not set the class; the isolated 20-320 m2 building falls to the rural-home rule.
+        self.assertEqual(b_props["b-unverified"]["class_source"], "morph_rural")
+        self.assertEqual(b_props["b-unverified"]["bclass"], "residential")
         self.assertIsNone(b_props["b-unverified"].get("name"))
 
         # Unrated inside pin classifies with 'medium' confidence; verified inside gets 'verified'

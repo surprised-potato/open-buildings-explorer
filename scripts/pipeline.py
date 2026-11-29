@@ -84,6 +84,7 @@ def _psa(p: Place) -> list[Path]:
 
 
 REGION_OSM = REPO_ROOT / "data" / "osm" / "negros-occidental"
+CLASS_MODEL = REPO_ROOT / "overrides" / "building_class_model.json"  # learned building classes (train_building_class_model.py)
 
 
 def _state_dir(p: Place) -> Path:
@@ -130,8 +131,8 @@ STAGES: list[Stage] = [
     Stage("dem", "fetch_dem.py", (), lambda p: [p.out_dir / "dem" / "dem_manifest.json"], network=True, isolated=False,
           description="Copernicus GLO-30 DEM, relief, slope, contours, terrain tiles"),
     Stage("osm", "enrich_osm_buildings.py", ("fetch",), _o("building_pois.json", "building_labels.geojson"),
-          raw_inputs=lambda p: [REGION_OSM / "meta.json"],
-          helpers=("fetch_bacolod.py", "score_poi_votes.py", "osm_snapshot.py"), network=True, isolated=False,
+          raw_inputs=lambda p: [REGION_OSM / "meta.json"] + ([CLASS_MODEL] if CLASS_MODEL.exists() else []),
+          helpers=("fetch_bacolod.py", "score_poi_votes.py", "osm_snapshot.py", "building_class_model.py"), network=True, isolated=False,
           description="OSM snapshot + Overture / Foursquare POIs matched to buildings"),
     Stage("place-meta", "export_place_meta.py", (), _o("place.json"),
           raw_inputs=lambda p: [p.overrides_dir() / "place.json"],

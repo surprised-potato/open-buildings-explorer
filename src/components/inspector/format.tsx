@@ -85,6 +85,15 @@ export function formatClassSourceBadge(source: unknown): {
   if (source === 'morph_residential') {
     return { label: 'Inferred · Residential', className: 'badge badge-inferred' };
   }
+  if (source === 'morph_rural') {
+    return { label: 'Inferred · Rural home', className: 'badge badge-inferred' };
+  }
+  if (source === 'morph_ancillary') {
+    return { label: 'Inferred · Outbuilding', className: 'badge badge-inferred' };
+  }
+  if (source === 'ml_class') {
+    return { label: 'Model estimate', className: 'badge badge-inferred' };
+  }
   if (source === 'overture') {
     return { label: 'Overture', className: 'badge badge-floors' };
   }

@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from scipy.spatial import cKDTree
 from shapely import make_valid
 from shapely import transform as shapely_transform
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, mapping, shape
@@ -48,6 +49,16 @@ except ImportError:
         WEST,
         estimate_building_height,
     )
+
+try:
+    from scripts import building_class_model as bcm
+except ImportError:
+    import building_class_model as bcm  # type: ignore[no-redef]
+
+# Learned pass 3: probability a model call needs before it replaces an unknown / an inferred class.
+ML_MIN_PROB_UNKNOWN = 0.60
+ML_MIN_PROB_SWITCH = 0.95  # leave-places-out precision of non-residential calls at this bar: 0.91-1.00
+DEFAULT_CLASS_FEATURES = OUT_DIR.parents[2] / "build" / PLACE.slug / "class_features.npz"
 
 DEFAULT_BUILDINGS_PMTILES = PLACE.pmtiles("buildings")
 DEFAULT_ROADS_PMTILES = PLACE.pmtiles("roads")
@@ -2085,6 +2096,11 @@ def load_roads_by_tier(roads_pmtiles_path: Path, tmp_dir: Path) -> list[Any]:
     return arterial_geoms_m
 
 
+# Pass-2 thresholds. Buildings under ANCILLARY_MAX_M2 are sheds and huts; 99% of "unknown" buildings
+# in the province are small homes or outbuildings in thinly mapped rural barangays.
+ANCILLARY_MAX_M2 = 20.0
+
+
 def _rectangularity(geom_m: Any) -> float:
     area = float(geom_m.area)
     if area <= 0.0:
@@ -2095,6 +2111,58 @@ def _rectangularity(geom_m: Any) -> float:
     return min(1.0, area / mrr_area)
 
 
+def _learned_pass(
+    building_ids: list[str],
+    geoms_m: list[Any],
+    props_by_id: dict[str, dict[str, Any]],
+    rep_pts_m: list[Any],
+    areas_m2: list[float],
+    landuse_codes: np.ndarray,
+    arterial_tree: Any,
+    arterial_roads_m: list[Any] | None,
+    model: dict[str, Any] | None,
+    features_out: Path | None,
+) -> None:
+    """Build features for every building, dump them for training, and apply the model when there is one."""
+    import shapely
+
+    n = len(building_ids)
+    props = [props_by_id[b] for b in building_ids]
+    xy = np.array([[pt.x, pt.y] for pt in rep_pts_m], dtype=np.float64)
+    areas = np.asarray(areas_m2, dtype=np.float64)
+    if arterial_tree is not None and arterial_roads_m:
+        roads = np.asarray(arterial_roads_m, dtype=object)
+        nearest = arterial_tree.nearest(np.asarray(geoms_m, dtype=object))
+        dist_art = np.asarray(shapely.distance(np.asarray(geoms_m, dtype=object), roads[nearest]), dtype=np.float64)
+    else:
+        dist_art = np.full(n, 5000.0)
+
+    sources = [str(p.get("class_source") or "unknown") for p in props]
+    classes = [str(p.get("bclass") or "unknown") for p in props]
+    evidence = np.full(n, -1, dtype=np.int8)
+    for i in range(n):
+        if sources[i] in bcm.EVIDENCE_SOURCES:
+            g = bcm.group_of_class(classes[i])
+            if g is not None:
+                evidence[i] = bcm.GROUPS.index(g)
+
+    X = bcm.build_features(xy, areas, bcm.shape_features(geoms_m), dist_art, landuse_codes, evidence)
+    if features_out is not None:
+        features_out.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(features_out, X=X.astype(np.float32), y=evidence, features=np.array(bcm.FEATURES))
+    if model is None:
+        return
+
+    idx, groups = bcm.apply_model(
+        model, X, sources, classes, min_prob_unknown=ML_MIN_PROB_UNKNOWN, min_prob_switch=ML_MIN_PROB_SWITCH
+    )
+    for i, g in zip(idx, groups):
+        p = props[int(i)]
+        p["bclass"] = bcm.GROUP_TO_BCLASS[bcm.GROUPS[int(g)]]
+        p["class_source"] = "ml_class"
+        p["class_confidence"] = "inferred"
+
+
 def classify_buildings(
     building_ids: list[str],
     building_geoms_m: list[Any],
@@ -2103,6 +2171,8 @@ def classify_buildings(
     landuse_items: list[tuple[float, str, Any]] | None = None,
     compound_items: list[tuple[float, str, Any]] | None = None,
     arterial_roads_m: list[Any] | None = None,
+    class_model: dict[str, Any] | None = None,
+    features_out: Path | None = None,
 ) -> dict[str, Any]:
     """Reclassify buildings via 6-tier confidence-scored pipeline (POIs, names, compounds, landuse & morphology)."""
     lu_items = sorted(landuse_items or [], key=lambda item: item[0])
@@ -2129,6 +2199,7 @@ def classify_buildings(
     # Pass 1: Direct & contextual evidence (inside POI, Overture class, building name, compound, nearest POI, landuse)
     pass1_classes: list[str] = ["unknown"] * len(building_ids)
     unknown_indices: list[int] = []
+    landuse_codes = np.zeros(len(building_ids), dtype=np.int8)
 
     for idx, (bid, geom_m, rep_pt, area_m2) in enumerate(
         zip(building_ids, building_geoms_m, rep_pts_m, areas_m2)
@@ -2199,6 +2270,9 @@ def classify_buildings(
             if len(lu_cands) > 0:
                 landuse_class = lu_items[int(min(lu_cands))][1]
         in_res_landuse = landuse_class == "residential"
+        landuse_codes[idx] = bcm.LANDUSE_CODES.get(
+            landuse_class if landuse_class in ("residential", "commercial", "industrial") else None, 0
+        )
 
         compound_class: str | None = None
         if comp_tree is not None:
@@ -2263,10 +2337,16 @@ def classify_buildings(
 
     # Pass 2: Morphology + Road-Frontage Spatial Inference for remaining unknowns
     if unknown_indices:
-        centroid_tree = STRtree(rep_pts_m)
+        xy = np.array([[pt.x, pt.y] for pt in rep_pts_m], dtype=np.float64)
+        xy_tree = cKDTree(xy)
+        areas_arr = np.asarray(areas_m2, dtype=np.float64)
         comm_classes = {"commercial", "retail", "office", "hotel", "resort", "mixed_use"}
         ind_classes = {"industrial", "warehouse", "factory", "manufacture"}
         res_classes = set(RESIDENTIAL_OVERRIDABLE) | {"apartments", "dormitory"}
+        p1 = np.asarray(pass1_classes, dtype=object)
+        is_comm = np.isin(p1, list(comm_classes))
+        is_ind = np.isin(p1, list(ind_classes))
+        is_res = np.isin(p1, list(res_classes))
 
         for idx in unknown_indices:
             bid = building_ids[idx]
@@ -2279,38 +2359,20 @@ def classify_buildings(
                 nearest_art_idx = int(arterial_tree.nearest(geom_m))
                 dist_art = float(geom_m.distance(arterial_roads_m[nearest_art_idx]))
 
-            n150 = centroid_tree.query(rep_pt.buffer(150.0), predicate="intersects")
-            comm_80 = 0
-            comm_100 = 0
-            comm_60 = 0
-            ind_150 = 0
-            res_80 = 0
-            small_50 = 0
-            cluster_50 = 0
-
-            for ni_raw in n150:
-                ni = int(ni_raw)
-                if ni == idx:
-                    continue
-                d = float(rep_pt.distance(rep_pts_m[ni]))
-                nc = pass1_classes[ni]
-                na = areas_m2[ni]
-                if d <= 50.0:
-                    if 20.0 <= na <= 160.0:
-                        small_50 += 1
-                    if 20.0 <= na <= 320.0:
-                        cluster_50 += 1
-                if d <= 60.0 and nc in comm_classes:
-                    comm_60 += 1
-                if d <= 80.0:
-                    if nc in comm_classes:
-                        comm_80 += 1
-                    elif nc in res_classes:
-                        res_80 += 1
-                if d <= 100.0 and nc in comm_classes:
-                    comm_100 += 1
-                if d <= 150.0 and nc in ind_classes:
-                    ind_150 += 1
+            near = np.asarray(xy_tree.query_ball_point(xy[idx], 250.0), dtype=np.int64)
+            near = near[near != idx]
+            dd = np.hypot(xy[near, 0] - xy[idx, 0], xy[near, 1] - xy[idx, 1])
+            na = areas_arr[near]
+            n_250 = int(near.size)
+            res_250 = int(is_res[near].sum())
+            in50 = dd <= 50.0
+            small_50 = int((in50 & (na >= 20.0) & (na <= 160.0)).sum())
+            cluster_50 = int((in50 & (na >= 20.0) & (na <= 320.0)).sum())
+            comm_60 = int(((dd <= 60.0) & is_comm[near]).sum())
+            comm_80 = int(((dd <= 80.0) & is_comm[near]).sum())
+            res_80 = int(((dd <= 80.0) & is_res[near] & ~is_comm[near]).sum())
+            comm_100 = int(((dd <= 100.0) & is_comm[near]).sum())
+            ind_150 = int(((dd <= 150.0) & is_ind[near]).sum())
 
             inferred_class = "unknown"
             inferred_source = "unknown"
@@ -2336,12 +2398,40 @@ def classify_buildings(
             ):
                 inferred_class = "residential"
                 inferred_source = "morph_residential"
+            elif area_m2 < ANCILLARY_MAX_M2:
+                # Sheds, kitchens, pens and huts: too small to be a home, usually beside a main building.
+                inferred_class = "ancillary"
+                inferred_source = "morph_ancillary"
+            elif (
+                ANCILLARY_MAX_M2 <= area_m2 <= 320.0
+                and (dist_art > 28.0 or comm_60 == 0)
+            ):
+                # Rural homestead: away from commercial frontage, whether or not a neighbour is close. In this
+                # province nearly every unclassified building this size is a home in a thinly mapped barangay.
+                inferred_class = "residential"
+                inferred_source = "morph_rural"
+            elif (
+                320.0 < area_m2 < 750.0
+                and (dist_art > 28.0 or comm_60 == 0)
+                and (res_80 >= 1 or res_250 >= 3)
+                and _rectangularity(geom_m) >= 0.6
+            ):
+                # Large house or compound house among homes.
+                inferred_class = "residential"
+                inferred_source = "morph_rural"
 
             if inferred_class != "unknown":
                 props = building_props[bid]
                 props["bclass"] = inferred_class
                 props["class_source"] = inferred_source
                 props["class_confidence"] = "inferred"
+
+    # Pass 3: learned class from shape, size and the evidenced neighbourhood.
+    if class_model is not None or features_out is not None:
+        _learned_pass(
+            building_ids, building_geoms_m, building_props, rep_pts_m, areas_m2, landuse_codes,
+            arterial_tree, arterial_roads_m, class_model, features_out,
+        )
 
     # Tally final stats & re-estimate heights if estimated
     for bid in building_ids:
@@ -2916,6 +3006,8 @@ def enrich_buildings_with_osm(
             landuse_items=landuse_items,
             compound_items=compound_items,
             arterial_roads_m=arterial_roads_m,
+            class_model=bcm.load_model(),
+            features_out=DEFAULT_CLASS_FEATURES,
         )
 
         building_pois, labels_fc = build_building_pois_and_labels(

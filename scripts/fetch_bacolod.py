@@ -113,6 +113,9 @@ def estimate_building_height(
     cls = (bclass or "unknown").lower().strip()
     area = float(area_m2) if area_m2 is not None and math.isfinite(area_m2) and area_m2 > 0 else 100.0
 
+    if cls == "ancillary":
+        return 3.0, "estimated"
+
     if cls in RESIDENTIAL_CLASSES:
         h = 4.2 if area < 80 else (6.0 if area < 200 else 7.8)
         return h, "estimated"

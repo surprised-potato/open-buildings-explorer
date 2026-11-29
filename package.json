@@ -15,6 +15,7 @@
     "data:network": "uv run python scripts/build_road_network.py",
     "data:fetch": "uv run scripts/fetch_bacolod.py",
     "data:osm": "uv run scripts/enrich_osm_buildings.py",
+    "data:class-model": "uv run --extra train python -I scripts/train_building_class_model.py",
     "data:overrides": "uv run python -I scripts/apply_boundary_overrides.py",
     "data:analytics": "uv run scripts/compute_barangay_analytics.py",
     "data:dem": "uv run scripts/fetch_dem.py",
