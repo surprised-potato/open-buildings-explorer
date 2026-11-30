@@ -1,6 +1,6 @@
 import { MapPin } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { getActiveSimulation, getPreferredMovementModel, setPreferredMovementModel } from '../utils/mobilitySim';
+import { getActiveSimulation, getAutoAgentCount, getPreferredMovementModel, setAutoAgentCount, setPreferredMovementModel } from '../utils/mobilitySim';
 import { useTwinStore } from '../layers/registry';
 import {
   MOBILITY_MODE_HEX,
@@ -159,6 +159,7 @@ export function MobilityTabPanel({
     setMobilityShowSignals,
     mobilityStats,
   } = useTwinStore();
+  const [autoAgents, setAutoAgents] = useState(() => getAutoAgentCount());
 
   const totalTravellers = mobilityStats.totalTravellers || mobilityStats.activeAgents;
   const totalModeTravellers = MODE_CHIP_ITEMS.reduce(
@@ -599,22 +600,40 @@ export function MobilityTabPanel({
         <div className="control-row">
           <span style={{ fontWeight: 600 }}>Agent Swarm Scale</span>
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>
-            {mobilityAgentCount.toLocaleString()}
+            {autoAgents ? mobilityStats.targetAgents.toLocaleString() : mobilityAgentCount.toLocaleString()}
           </span>
         </div>
-        <MobilityRangeSlider
-          value={mobilityAgentCount}
-          min={2000}
-          max={25000}
-          step={1000}
-          ariaLabel="Agent swarm scale"
-          onChange={setMobilityAgentCount}
-        />
+        <div className="layer-row">
+          <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Automatic (from the travel model)</span>
+          <input
+            type="checkbox"
+            switch=""
+            checked={autoAgents}
+            aria-label="Size the agent swarm from the travel model"
+            onChange={(e) => {
+              setAutoAgents(e.target.checked);
+              setAutoAgentCount(e.target.checked);
+            }}
+          />
+        </div>
+        {!autoAgents && (
+          <MobilityRangeSlider
+            value={mobilityAgentCount}
+            min={2000}
+            max={60000}
+            step={1000}
+            ariaLabel="Agent swarm scale"
+            onChange={setMobilityAgentCount}
+          />
+        )}
 
         <p style={{ fontSize: 10.5, color: 'var(--text-muted)', margin: '6px 0 0' }}>
           Trips come from the province travel model (four-step: trip generation by age, gravity distribution,
           nested-logit mode choice, hourly profiles), including commuters entering and leaving at the town&apos;s
-          boundary roads. The agent count sets the sample size at the morning peak; other hours follow the model.
+          boundary roads.{' '}
+          {autoAgents
+            ? 'Automatic: about one agent per real vehicle or walker on the road (trips per hour times trip time), so a city gets many more agents than a small town and the count follows the hour. Capped at 60,000; above that each agent stands for more vehicles.'
+            : 'The agent count sets the sample size at the morning peak; other hours follow the model.'}
         </p>
 
         <div className="metrics-grid" style={{ marginTop: 8 }}>

@@ -39,7 +39,12 @@ import {
   type SelectedAgentInfo,
 } from './mobilityTypes';
 
-export const MAX_AGENTS = 25000;
+/** Agent slots (buffer size). The automatic count follows the travel model up to this cap. */
+export const MAX_AGENTS = 60000;
+/** Floor for the automatic agent count (small towns at night still show some traffic). */
+const AUTO_MIN_AGENTS = 150;
+/** Trip time over free-flow time assumed when sizing the swarm (moderate peak delay). */
+const AUTO_DELAY_ALLOWANCE = 1.2;
 const INVALID_EDGE = 0xffff;
 const ROLE_INDEX: Record<MobilityRole, number> = { home: 0, work: 1, school: 2, other: 3 };
 const ROLES: readonly MobilityRole[] = ['home', 'work', 'school', 'other'] as const;
@@ -258,6 +263,14 @@ export interface TripTally {
 export type MovementModel = 'lane' | 'queue';
 const LANE_MAX_DT_SEC = 4;
 let preferredMovementModel: MovementModel = 'lane';
+let autoAgentCount = true;
+/** Whether the agent count follows the travel model (true) or the slider (false). */
+export function getAutoAgentCount(): boolean {
+  return autoAgentCount;
+}
+export function setAutoAgentCount(on: boolean): void {
+  autoAgentCount = on;
+}
 export function getPreferredMovementModel(): MovementModel {
   return preferredMovementModel;
 }
@@ -270,10 +283,11 @@ export function setPreferredMovementModel(m: MovementModel): void {
 /** The running simulation, for read-only consumers outside the map (reports). */
 let activeSimulation: MobilitySimulation | null = null;
 export function setActiveSimulation(sim: MobilitySimulation | null): void {
-  // The live map's simulation runs its lane engine in a Web Worker; report and scenario runs stay in-thread.
-  if (activeSimulation && activeSimulation !== sim) activeSimulation.useLaneWorker(false);
+  // The live map's simulation runs its lane engine in a Web Worker and sizes its swarm from the travel model;
+  // report and scenario runs stay in-thread with the agent count they are given.
+  if (activeSimulation && activeSimulation !== sim) activeSimulation.setLive(false);
   activeSimulation = sim;
-  sim?.useLaneWorker(true);
+  sim?.setLive(true);
 }
 export function getActiveSimulation(): MobilitySimulation | null {
   return activeSimulation;
@@ -386,6 +400,10 @@ export class MobilitySimulation {
   private readonly laneElapsed0 = new Float32Array(MAX_AGENTS);
   private laneSig: SignalView | null = null;
   private laneCompletionsPerHour = 0;
+  /** Mean free-flow duration of trips as they start (s), and actual / free-flow time of completed trips. */
+  private spawnFreeDurEmaSec = 0;
+
+  private lastAutoTarget = 0;
 
   // Trips come from the province travel model (src/demand/odSampler.ts)
   private odSampler: OdSampler | null = null;
@@ -597,6 +615,14 @@ export class MobilitySimulation {
     return this.laneRan ? this.lane : null;
   }
 
+  private live = false;
+
+  /** The live map's simulation: lane engine in a Web Worker, agent count from the travel model when auto. */
+  setLive(on: boolean): void {
+    this.live = on;
+    this.useLaneWorker(on);
+  }
+
   /** Whether the lane engine runs in a Web Worker (the live map) or in this thread (reports, tests). */
   useLaneWorker(on: boolean): void {
     if (on === this.laneWorkerWanted) return;
@@ -688,6 +714,28 @@ export class MobilitySimulation {
       return Math.max(0, Math.min(1, this.lane.v[slot] / Math.max(0.5, v0)));
     }
     return 1.0 / Math.max(1.0, this.getEffectiveEdgeMult(modeIdx, edgeId, congestionEnabled));
+  }
+
+  /**
+   * Agents the travel model implies right now: trips starting per hour (every mode, as vehicles; walkers as
+   * people) times the mean trip time (free-flow route time of the trips as drawn, times a fixed delay
+   * allowance), so each agent is about one real vehicle or walker (Little's law). Bounded by MAX_AGENTS (then
+   * each agent stands for more). Congestion beyond the allowance shows up as each agent standing for more
+   * vehicles (the lane engine's flow-based scale), not as more agents.
+   */
+  private autoTargetAgents(timeHours: number): number {
+    const sampler = this.getOdSampler();
+    if (!sampler) return 0;
+    const free = this.spawnFreeDurEmaSec > 0 ? this.spawnFreeDurEmaSec : 15 * 60;
+    // A fixed peak delay allowance, not the live slowdown: sizing the swarm from the simulation's own jams
+    // would feed back (slower -> more agents -> slower) until the city locks up.
+    const slow = AUTO_DELAY_ALLOWANCE;
+    const target = sampler.hourTotals(timeHours).vehicles * ((free * slow) / 3600);
+    // move at most 2% per step toward the new target so the count does not jump
+    const prev = this.lastAutoTarget > 0 ? this.lastAutoTarget : target;
+    const next = prev + Math.max(-0.02 * prev - 20, Math.min(0.02 * prev + 20, target - prev));
+    this.lastAutoTarget = next;
+    return Math.max(AUTO_MIN_AGENTS, Math.min(MAX_AGENTS, Math.round(next)));
   }
 
   getActiveDrawCount(): number {
@@ -1334,6 +1382,8 @@ export class MobilitySimulation {
       this.agentOrigBldg[slot] = origBldg;
       this.agentDestBldg[slot] = destBldg;
       if (!randomizeProgress) this.tallyTrip(origBldg, destBldg); // initial seeding is not a real arrival
+      // every trip as drawn, before any length bias of the ones on the road
+      this.spawnFreeDurEmaSec = this.spawnFreeDurEmaSec > 0 ? this.spawnFreeDurEmaSec + 0.002 * (freeDurSec - this.spawnFreeDurEmaSec) : freeDurSec;
       this.tripSerialCounter += 1;
       this.spawnCounter += 1;
       this.agentTripSerial[slot] = this.tripSerialCounter;
@@ -1800,11 +1850,13 @@ export class MobilitySimulation {
     this.simHours = timeHours;
     const congestionEnabled = params.congestionEnabled ?? true;
 
-    const targetAgents = Math.max(0, Math.min(MAX_AGENTS, Math.round(params.targetAgents)));
-    const desiredActive = Math.max(
-      0,
-      Math.min(MAX_AGENTS, Math.round(targetAgents * diurnal.intensity))
-    );
+    const auto = this.live && autoAgentCount && this.getOdSampler() !== null;
+    const targetAgents = auto
+      ? this.autoTargetAgents(timeHours)
+      : Math.max(0, Math.min(MAX_AGENTS, Math.round(params.targetAgents)));
+    const desiredActive = auto
+      ? targetAgents
+      : Math.max(0, Math.min(MAX_AGENTS, Math.round(targetAgents * diurnal.intensity)));
 
     if (desiredActive > this.activeDrawCount) {
       for (let i = this.activeDrawCount; i < desiredActive; i += 1) {

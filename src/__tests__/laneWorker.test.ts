@@ -102,7 +102,8 @@ describe('lane engine in a Web Worker', () => {
     );
     const fs = await import('node:fs');
     const { parseMobilityBuildings, parseMobilityDataset } = await import('../utils/mobilityLoader');
-    const { MobilitySimulation, setActiveSimulation } = await import('../utils/mobilitySim');
+    const { MobilitySimulation, setActiveSimulation, setAutoAgentCount } = await import('../utils/mobilitySim');
+    setAutoAgentCount(false);
     const { demandFromDisk } = await import('./helpers/demand');
     const ab = (b: Buffer) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
     const dir = 'public/data/bacolod/';
@@ -143,6 +144,7 @@ describe('lane engine in a Web Worker', () => {
     expect(spawned).toBeGreaterThan(50);
     // a new active simulation shuts the old one's worker down
     setActiveSimulation(null);
+    setAutoAgentCount(true);
     expect(created[0].terminated).toBe(true);
   }, 120000);
 });
