@@ -29,6 +29,7 @@ import type {
   RoadInventoryColorBy,
   TwinLayerDefinition,
 } from '../layers/types';
+import { SATELLITE_SOURCES, setSatelliteSource, useSatelliteSource } from '../utils/satelliteSource';
 
 declare module 'react' {
   interface InputHTMLAttributes<T> {
@@ -240,6 +241,7 @@ export function LayerDock({
   const [collapsed, setCollapsed] = useState(false);
   const [expandedStyleIds, setExpandedStyleIds] = useState<Record<string, boolean>>({});
   const [keyDraft, setKeyDraft] = useState(googleMapsApiKey);
+  const satelliteSource = useSatelliteSource();
   const [layerQuery, setLayerQuery] = useState('');
   const [activeOnly, setActiveOnly] = useState(false);
   const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>({});
@@ -537,14 +539,35 @@ export function LayerDock({
               }}
             >
               <div className="control-row">
-                <Tooltip content="Optional Google Map Tiles API key (100k free tiles a month). Stored only in this browser. Without it the satellite basemap uses Esri imagery up to zoom 18.">
+                <Tooltip content="Imagery for the Satellite basemap. Google loads Google's satellite tiles directly (no key needed); with a Google Map Tiles API key below, Google uses the official API instead.">
                   <span style={{ cursor: 'help' }}>Satellite Imagery</span>
                 </Tooltip>
                 <span className="pill">
-                  {googleMapsApiKey.trim()
-                    ? 'Google 2D Tiles'
-                    : 'Esri (z18 max)'}
+                  {satelliteSource === 'esri'
+                    ? 'Esri (z18 max)'
+                    : satelliteSource === 'google-hybrid'
+                      ? 'Google Hybrid'
+                      : googleMapsApiKey.trim()
+                        ? 'Google 2D Tiles API'
+                        : 'Google (z20 max)'}
                 </span>
+              </div>
+              <div className="segmented-control" role="group" aria-label="Satellite imagery source">
+                {SATELLITE_SOURCES.map((o) => (
+                  <button
+                    key={o.value}
+                    type="button"
+                    className={`segmented-btn ${satelliteSource === o.value ? 'active' : ''}`}
+                    aria-pressed={satelliteSource === o.value}
+                    title={o.hint}
+                    onClick={() => {
+                      setSatelliteSource(o.value);
+                      if (theme !== 'satellite') setTheme('satellite');
+                    }}
+                  >
+                    {o.label}
+                  </button>
+                ))}
               </div>
               <div style={{ display: 'flex', gap: 4 }}>
                 <input

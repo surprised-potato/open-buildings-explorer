@@ -48,6 +48,7 @@ import {
   buildGoogleSatelliteTileUrl,
   createGoogleSatelliteSession,
 } from '../utils/googleTiles';
+import { buildGoogleKeylessStyle, useSatelliteSource } from '../utils/satelliteSource';
 import { loadMobilityDataset } from '../utils/mobilityLoader';
 import { MobilitySimulation, setActiveSimulation } from '../utils/mobilitySim';
 import type {
@@ -562,6 +563,7 @@ export function TwinViewport({
     followAgent,
     setFollowAgent,
   } = useTwinStore();
+  const satelliteSource = useSatelliteSource();
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -2271,9 +2273,13 @@ export function TwinViewport({
     if (!map) return;
 
     const trimmedKey = googleMapsApiKey.trim();
+    // Google satellite uses the official Map Tiles API when a key is set, otherwise Google's tile servers directly.
+    const useGoogleApi = theme === 'satellite' && satelliteSource === 'google' && !!trimmedKey;
     const styleKey =
-      theme === 'satellite' && trimmedKey
-        ? `satellite:google:${trimmedKey}`
+      theme === 'satellite'
+        ? useGoogleApi
+          ? `satellite:google-api:${trimmedKey}`
+          : `satellite:${satelliteSource}`
         : `${theme}:default`;
 
     if (prevStyleKeyRef.current === styleKey) return;
@@ -2298,7 +2304,7 @@ export function TwinViewport({
         applied = true;
       };
 
-      if (theme === 'satellite' && trimmedKey) {
+      if (useGoogleApi) {
         try {
           const sessionData = await createGoogleSatelliteSession(trimmedKey);
           if (cancelled) return;
@@ -2307,8 +2313,16 @@ export function TwinViewport({
         } catch (err) {
           if (cancelled) return;
           const msg = err instanceof Error ? err.message : 'Session error';
-          onNotify(`Google Satellite unavailable (${msg}); using Esri imagery`);
+          onNotify(`Google Map Tiles API unavailable (${msg}); using Google tiles without a key`);
+          swapStyle(buildGoogleKeylessStyle('s'));
+          return;
         }
+      }
+
+      if (theme === 'satellite' && satelliteSource !== 'esri') {
+        if (cancelled) return;
+        swapStyle(buildGoogleKeylessStyle(satelliteSource === 'google-hybrid' ? 'y' : 's'));
+        return;
       }
 
       if (theme === 'night') {
@@ -2329,7 +2343,7 @@ export function TwinViewport({
       // Cancelled before the (async) swap: forget the key so the next run applies it (StrictMode re-runs effects).
       if (!applied) prevStyleKeyRef.current = prevKey;
     };
-  }, [theme, googleMapsApiKey, onNotify]);
+  }, [theme, googleMapsApiKey, satelliteSource, onNotify]);
 
   // Re-apply MapLibre layer visibility, styles, terrain, sun light, and selection
   useEffect(() => {

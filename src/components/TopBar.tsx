@@ -53,7 +53,7 @@ interface SearchOption {
 const THEMES: Array<{ value: BasemapTheme; label: string; hint: string; Icon: LucideIcon }> = [
   { value: 'dark', label: 'Dark', hint: 'Dark street map (CARTO)', Icon: Moon },
   { value: 'light', label: 'Light', hint: 'Light street map (CARTO)', Icon: Sun },
-  { value: 'satellite', label: 'Satellite', hint: 'Satellite imagery (Esri, or Google with your key)', Icon: Satellite },
+  { value: 'satellite', label: 'Satellite', hint: 'Satellite imagery (Google, Google Hybrid or Esri; pick in the layer panel)', Icon: Satellite },
 ];
 
 export function TopBar({
