@@ -9,7 +9,7 @@ import type { BuildingPoiItem } from '../../layers/types';
 import { buildGersIndex, gersKey } from '../../reports/tripGeneration';
 import { barangayView, buildingVsBarangay, loadBarangayBundle, type BarangayBundle } from '../../utils/barangayData';
 import { loadBuildingElectrification, lookupBuildingElectrification, type BuildingElectrification } from '../../utils/buildingElectrification';
-import { loadBuildingSocio, lookupBuildingSocio, type BuildingSocio } from '../../utils/buildingSocio';
+import { loadBuildingSocio, lookupBuildingSocio, type BuildingSocio, type BuildingSocioMeta } from '../../utils/buildingSocio';
 import {
   SCHOOL_LEVEL_LABELS,
   loadFacilityCapacity,
@@ -52,12 +52,25 @@ import {
 } from './charts';
 import { PoiCard, fmtResidents, formatClassLabel, formatPhp, formatPhpFull, formatPropValue } from './format';
 import { BuildingCrudForm } from './BuildingCrudForm';
+import { MODE_COLORS, NEUTRAL } from '../../theme/palette';
 import { useRecordsState } from '../../records/store';
 
 const BASE = import.meta.env?.BASE_URL ?? '/';
 const gersIndexCache = new WeakMap<MobilityBuildings, Map<string, number>>();
 
 type Tone = TileProps['tone'];
+const VEHICLE_SERIES = ['No vehicle', 'Motorcycle only', 'Car'];
+const POVERTY_TONE = (p: number): Tone => (p < 0.1 ? 'good' : p < 0.2 ? 'warning' : p < 0.3 ? 'serious' : 'critical');
+const pct0 = (v: number) => `${Math.round(v * 100)}%`;
+const LEVEL_SHORT: Record<string, string> = { kinder: 'Kinder', elementary: 'Elementary', jhs: 'Junior high', shs: 'Senior high' };
+/** "Elementary + junior high", from a school's enrolment levels. */
+function levelText(enrolment: Record<string, number | undefined>): string {
+  const lv = Object.keys(enrolment).filter((k) => (enrolment[k] ?? 0) > 0 && k !== 'kinder');
+  const words = lv.map((k) => LEVEL_SHORT[k] ?? k);
+  if (!words.length) return 'Kindergarten';
+  return words.length > 1 ? `${words.slice(0, -1).join(', ')} + ${words[words.length - 1].toLowerCase()}` : words[0];
+}
+
 const ELECTRICITY_TONE: Record<number, Tone> = { 2: 'good', 3: 'warning', 4: 'serious', 5: 'critical', 6: 'critical' };
 const SURGE_TONE: Tone[] = [undefined, 'warning', 'serious', 'critical', 'critical'];
 
@@ -88,6 +101,7 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
   const [firstSeen, setFirstSeen] = useState<BuildingFirstSeen | null>(null);
   const [electricity, setElectricity] = useState<BuildingElectrification | null>(null);
   const [socio, setSocio] = useState<BuildingSocio | null>(null);
+  const [socioMeta, setSocioMeta] = useState<BuildingSocioMeta | null>(null);
   const [facility, setFacility] = useState<{ school: SchoolCapacity | null; hospital: HospitalCapacity | null } | null>(null);
   const [tripStat, setTripStat] = useState<{ out: number; in: number; hours: number } | null>(null);
   const [bundle, setBundle] = useState<BarangayBundle | null>(null);
@@ -112,7 +126,11 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
     void loadBuildingPopulation(BASE, 'worldpop', place).then((t) => live && t && setPopulationWp(lookupBuildingPopulation(t, gersId)));
     void loadBuildingElectrification(BASE, place).then((t) => live && t && setElectricity(lookupBuildingElectrification(t, gersId)));
     void loadBuildingFirstSeen(BASE, place).then((t) => live && t && setFirstSeen(lookupBuildingFirstSeen(t, gersId)));
-    void loadBuildingSocio(BASE, place).then((t) => live && t && setSocio(lookupBuildingSocio(t, gersId)));
+    void loadBuildingSocio(BASE, place).then((t) => {
+      if (!live || !t) return;
+      setSocio(lookupBuildingSocio(t, gersId));
+      setSocioMeta(t.meta);
+    });
     void loadFacilityCapacity(BASE, place).then((t) => live && t && setFacility(lookupFacility(t, gersId)));
     void loadBuildingHazard(BASE, place).then((t) => live && t && setHazard(lookupBuildingHazard(t, gersId)));
     return () => {
@@ -269,12 +287,28 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
             sub={zonal ? `₱${zonal.value.toLocaleString('en-PH')}/m² land` : 'No zonal value here'}
             title="Land (lot area × BIR zonal value) plus structure (floor area × build cost). A rough estimate, not a market price."
           />
-          <StatTile
-            label="Year built"
-            value={firstSeen ? (firstSeen.code === 0 ? 'No signal' : firstSeen.label) : '–'}
-            sub={firstSeen ? 'First seen in satellite imagery' : 'No satellite record'}
-            title="Google Open Buildings 2.5D Temporal (Sentinel-2, 2016-2023): first year the footprint is built up and stays so."
-          />
+          {facility?.school ? (
+            <StatTile
+              label="Pupils (est.)"
+              value={`≈ ${facility.school.total.toLocaleString()}`}
+              sub={levelText(facility.school.enrolment)}
+              title="The LGU's DepEd enrolment (NOSEPT 2022) split over its schools by level and building size; the school's own roll may differ."
+            />
+          ) : facility?.hospital ? (
+            <StatTile
+              label="Hospital beds"
+              value={String(facility.hospital.beds)}
+              sub={[facility.hospital.level, facility.hospital.ownership].filter(Boolean).join(' · ') || 'Hospital'}
+              title={`Beds: ${facility.hospital.beds_source}.`}
+            />
+          ) : (
+            <StatTile
+              label="Year built"
+              value={firstSeen ? (firstSeen.code === 0 ? 'No signal' : firstSeen.label) : '–'}
+              sub={firstSeen ? 'First seen in satellite imagery' : 'No satellite record'}
+              title="Google Open Buildings 2.5D Temporal (Sentinel-2, 2016-2023): first year the footprint is built up and stays so."
+            />
+          )}
         </div>
 
         <div className="insp-chips">
@@ -302,7 +336,56 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
               Height {heightSource === 'floors' ? 'from floors' : heightSource}
             </span>
           )}
+          {(facility?.school || facility?.hospital) && firstSeen && firstSeen.code > 0 && (
+            <span className="insp-chip" title="First year seen in satellite imagery (Open Buildings 2.5D Temporal)">
+              Built {firstSeen.label}
+            </span>
+          )}
+          {socio && socio.households > 0 && (
+            <>
+              <span className="insp-chip" title="Residents divided by the LGU's average household size (NOSEPT 2022). An estimate.">
+                ≈ {socio.households < 10 ? socio.households.toFixed(1) : Math.round(socio.households)} households
+              </span>
+              <span
+                className={`insp-chip tone-${socio.carShare >= 0.2 ? 'good' : socio.carShare >= 0.05 ? 'warning' : 'none'}`}
+                title="Estimated share of households here with a car (LTO 2021 registrations spread by poverty and zonal value)"
+              >
+                <span className="insp-chip-dot" aria-hidden="true" />
+                {pct0(socio.carShare)} own a car
+              </span>
+              <span className={`insp-chip tone-${POVERTY_TONE(socio.poverty) ?? 'none'}`} title="Likelihood a household here is below the poverty line (PSA 2018 small-area estimate for the LGU, tilted by zonal value)">
+                <span className="insp-chip-dot" aria-hidden="true" />
+                Poverty likelihood {pct0(socio.poverty)}
+              </span>
+              <span className={`insp-chip tone-${socio.pipedWater >= 0.5 ? 'good' : 'warning'}`} title="Likelihood of a level-3 piped connection to the house (PHO 2021 LGU share, tilted by density)">
+                <span className="insp-chip-dot" aria-hidden="true" />
+                Piped water {socio.pipedWater >= 0.5 ? 'likely' : 'unlikely'}
+              </span>
+            </>
+          )}
         </div>
+
+        {socio && socio.households > 0 && (() => {
+          const brgyName = population?.barangay ?? (typeof props.barangay === 'string' ? props.barangay : null);
+          const bi = brgyName && socioMeta ? socioMeta.barangays.indexOf(brgyName) : -1;
+          const brgy = bi >= 0 ? socioMeta?.perBarangay[bi] ?? null : null;
+          return (
+            <ChartCard
+              title={brgy ? 'Households here vs the barangay' : 'Households here by vehicle'}
+              note="Estimate from NOSEPT 2022 province and LGU tables (LTO 2021 registrations, PSA 2018 poverty), not a survey of this building."
+            >
+              <StackBar
+                ariaLabel="Share of households by vehicle ownership"
+                series={VEHICLE_SERIES}
+                colors={[NEUTRAL.other, MODE_COLORS.motorcycle, MODE_COLORS.car]}
+                rows={[
+                  { label: 'This building', values: [socio.noVehicleShare, socio.motoOnlyShare, socio.carShare] },
+                  ...(brgy ? [{ label: brgyName ?? 'Barangay', values: [brgy.noVehicleShare, brgy.motoShare, brgy.carShare] }] : []),
+                ]}
+              />
+            </ChartCard>
+          );
+        })()}
 
         {mainPop && mainPop.residents >= 0.5 && (
           <ChartCard title="Residents by age" note="The barangay's age mix applied to this building.">

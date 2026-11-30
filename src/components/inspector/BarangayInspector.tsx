@@ -12,6 +12,8 @@ import { requestReport } from '../../reports/request';
 import { barangayView, loadBarangayBundle, type BarangayBundle, type Rank } from '../../utils/barangayData';
 import { PLACE_SLUG } from '../../utils/place';
 import { loadBuildingSocio, type BarangaySocio, type LguSocio } from '../../utils/buildingSocio';
+import { facilitiesInBarangay, loadFacilityCapacity, type BarangayFacilities } from '../../utils/facilityCapacity';
+import { MODE_COLORS, NEUTRAL } from '../../theme/palette';
 import { BarList, ChartCard, Columns, DetailSection, KvTable, ShareLines, StackBar, StatTile, compact } from './charts';
 import { SURGE_COLORS, electricityColors } from '../../theme/palette';
 import { formatPhp } from './format';
@@ -37,16 +39,23 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
   const { populationSource, setActiveView, buildingPois } = useTwinStore();
   const [bundle, setBundle] = useState<BarangayBundle | null>(null);
   const [copied, setCopied] = useState(false);
-  const [socio, setSocio] = useState<{ brgy: BarangaySocio | null; lgu: LguSocio } | null>(null);
+  const [socio, setSocio] = useState<{ brgy: BarangaySocio | null; lgu: LguSocio; povertyRank: Rank | undefined } | null>(null);
+  const [facilities, setFacilities] = useState<BarangayFacilities | null>(null);
 
   useEffect(() => {
     setSocio(null);
+    setFacilities(null);
     let live = true;
     void loadBuildingSocio(BASE, place).then((t) => {
       if (!live || !t) return;
       const i = t.meta.barangays.indexOf(name);
-      setSocio({ brgy: i >= 0 ? t.meta.perBarangay[i] ?? null : null, lgu: t.meta.lgu });
+      const brgy = i >= 0 ? t.meta.perBarangay[i] ?? null : null;
+      // Rank 1 = highest poverty in the LGU.
+      const all = t.meta.perBarangay.filter((b): b is BarangaySocio => !!b);
+      const povertyRank = brgy ? { rank: 1 + all.filter((b) => b.poverty > brgy.poverty).length, of: all.length } : undefined;
+      setSocio({ brgy, lgu: t.meta.lgu, povertyRank });
     });
+    void loadFacilityCapacity(BASE, place).then((fc) => live && fc && setFacilities(facilitiesInBarangay(fc, name)));
     return () => {
       live = false;
     };
@@ -142,7 +151,96 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
             title="Residents of buildings classed as likely unelectrified, unelectrified and remote, or remote without a settlement score (HREA 2020). A place to check, not a fact."
           />
         </div>
+        {(socio?.brgy || (facilities && (facilities.pupils > 0 || facilities.beds > 0))) && (
+          <div className="insp-tiles">
+            {socio?.brgy && (
+              <StatTile
+                label="Households (est.)"
+                value={n0(socio.brgy.households)}
+                sub={`${Math.round(socio.brgy.carShare * 100)}% with a car · LGU ${Math.round(socio.lgu.households_car_share * 100)}%`}
+                title="Residents divided by the LGU's average household size; car ownership from LTO 2021 registrations spread by poverty and zonal value (NOSEPT 2022). Estimates."
+              />
+            )}
+            {socio?.brgy && (
+              <StatTile
+                label="Below the poverty line"
+                value={`${Math.round(socio.brgy.poverty * 100)}%`}
+                badge={rankText(socio.povertyRank)}
+                tone={socio.brgy.poverty < 0.1 ? 'good' : socio.brgy.poverty < 0.2 ? 'warning' : socio.brgy.poverty < 0.3 ? 'serious' : 'critical'}
+                sub={`LGU ${Math.round(socio.lgu.poverty_share * 100)}% (PSA 2018)`}
+                title="The LGU's PSA 2018 small-area poverty incidence, spread over its barangays by BIR zonal value. Rank 1 = highest in the LGU. An estimate."
+              />
+            )}
+            {facilities && (
+              <StatTile
+                label="School pupils (est.)"
+                value={n0(facilities.pupils)}
+                sub={`${facilities.schools.length} school${facilities.schools.length === 1 ? '' : 's'}`}
+                title="DepEd enrolment by LGU (NOSEPT 2022) split over its schools by level and building size."
+              />
+            )}
+            {facilities && (
+              <StatTile
+                label="Hospital beds"
+                value={n0(facilities.beds)}
+                sub={`${facilities.hospitals.length} hospital${facilities.hospitals.length === 1 ? '' : 's'}`}
+                title="Provincial hospitals' beds from NOSEPT 2022 Table 8.10A; others typical for their level (assumed)."
+              />
+            )}
+          </div>
+        )}
         {actions}
+
+        {socio?.brgy && (
+          <ChartCard title="Households by vehicle" note="Estimate: LTO 2021 registrations spread over households by PSA 2018 poverty and BIR zonal values.">
+            <StackBar
+              ariaLabel={`Households in ${name} and the LGU by vehicle ownership`}
+              series={['No vehicle', 'Motorcycle only', 'Car']}
+              colors={[NEUTRAL.other, MODE_COLORS.motorcycle, MODE_COLORS.car]}
+              rows={[
+                { label: name, values: [socio.brgy.noVehicleShare, socio.brgy.motoShare, socio.brgy.carShare] },
+                {
+                  label: 'LGU',
+                  values: [socio.lgu.households_no_vehicle_share, socio.lgu.households_motorcycle_only_share, socio.lgu.households_car_share],
+                },
+              ]}
+            />
+          </ChartCard>
+        )}
+
+        {socio?.brgy && (
+          <ChartCard title="Water and sanitation" note="Likely shares of households (PHO 2021 LGU figures, tilted by barangay density). Estimates.">
+            <BarList
+              ariaLabel={`Water and sanitation in ${name} and the LGU`}
+              items={[
+                { label: `Piped water · ${name}`, value: socio.brgy.pipedWater, display: `${Math.round(socio.brgy.pipedWater * 100)}%` },
+                { label: 'Piped water · LGU', value: socio.lgu.piped_water_share, display: `${Math.round(socio.lgu.piped_water_share * 100)}%`, color: NEUTRAL.other },
+                { label: `Basic sanitation · ${name}`, value: socio.brgy.sanitation, display: `${Math.round(socio.brgy.sanitation * 100)}%` },
+                { label: 'Basic sanitation · LGU', value: socio.lgu.sanitation_share, display: `${Math.round(socio.lgu.sanitation_share * 100)}%`, color: NEUTRAL.other },
+              ]}
+            />
+          </ChartCard>
+        )}
+
+        {facilities && (facilities.schools.length > 0 || facilities.hospitals.length > 0) && (
+          <ChartCard
+            title="Schools and hospitals"
+            note="Pupils: the LGU's DepEd enrolment split over its schools (estimate). Beds: NOSEPT 2022 or typical for the hospital's level."
+          >
+            {facilities.schools.length > 0 && (
+              <BarList
+                ariaLabel={`Schools in ${name} by estimated pupils`}
+                items={facilities.schools.slice(0, 6).map((s) => ({ label: s.name, value: s.total, display: `≈ ${n0(s.total)} pupils` }))}
+              />
+            )}
+            {facilities.hospitals.length > 0 && (
+              <BarList
+                ariaLabel={`Hospitals in ${name} by beds`}
+                items={facilities.hospitals.map((h) => ({ label: h.name, value: h.beds, display: `${h.beds} beds${h.level ? ` · ${h.level}` : ''}` }))}
+              />
+            )}
+          </ChartCard>
+        )}
 
         {view.classMix && (
           <ChartCard title="Buildings by class">

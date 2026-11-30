@@ -66,3 +66,26 @@ export function lookupFacility(
   const main = fc.schoolOf.get(gersId);
   return { school: main ? fc.schools[main] ?? null : null, hospital: fc.hospitals[gersId] ?? null };
 }
+
+export interface BarangayFacilities {
+  schools: SchoolCapacity[];
+  hospitals: HospitalCapacity[];
+  pupils: number;
+  beds: number;
+}
+
+/** A barangay's schools (largest first) and hospitals (most beds first), with totals. */
+export function facilitiesInBarangay(fc: Pick<FacilityCapacity, 'schools' | 'hospitals'>, barangay: string): BarangayFacilities {
+  const schools = Object.values(fc.schools)
+    .filter((s) => s.barangay === barangay)
+    .sort((a, b) => b.total - a.total);
+  const hospitals = Object.values(fc.hospitals)
+    .filter((h) => h.barangay === barangay)
+    .sort((a, b) => b.beds - a.beds);
+  return {
+    schools,
+    hospitals,
+    pupils: schools.reduce((s, x) => s + x.total, 0),
+    beds: hospitals.reduce((s, x) => s + x.beds, 0),
+  };
+}
