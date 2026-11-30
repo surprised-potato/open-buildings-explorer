@@ -22,11 +22,27 @@ import {
   N_MODES,
   SIGNAL_DELAY_SEC,
   SIGNAL_SNAP_M,
+  STOP_DELAY_SEC,
+  YIELD_DELAY_SEC,
   pkjiCapacity,
   modeT0Sec,
 } from './modeSpeeds';
 import { rebuildRouting } from './routing';
-import type { AddRoadEdit, ModifyEdit, Scenario, ScenarioEdit, SnapTarget } from './types';
+import {
+  CONTROL_ALLWAY_STOP,
+  CONTROL_NONE,
+  CONTROL_PRIORITY,
+  CONTROL_SIGNAL,
+  CONTROL_YIELD,
+  RULE_MAJOR,
+  RULE_MINOR,
+  classifyTurn,
+  TURN_LEFT,
+  TURN_RIGHT,
+  TURN_STRAIGHT,
+  TURN_U,
+} from '../sim/lanes/network';
+import type { AddRoadEdit, JunctionControl, JunctionEdit, ModifyEdit, Scenario, ScenarioEdit, SnapTarget, TurnKind } from './types';
 
 export const MAX_U16 = 0xffff;
 
@@ -43,6 +59,9 @@ export interface ScenarioDiagnostics {
   addedEdges: number;
   signalsAdded: number;
   signalsRemoved: number;
+  /** Junctions whose control type an edit set, and turns it banned. */
+  controlsSet: number;
+  turnsBanned: number;
   /** Zone pairs (by index) reachable by car before but not after. */
   unreachablePairs: Array<[number, number]>;
   movedHubs: Array<{ zone: number; from: number; to: number }>;
@@ -122,6 +141,12 @@ class NetworkBuilder {
   exclusions: Set<number>;
   readonly baseEdges: number;
   appendedFrom: number[] = [];
+  /** Scenario junction controls (node -> CONTROL_*), approach rules (edge -> RULE_*) and banned turns. */
+  nodeControl = new Map<number, number>();
+  edgeRule = new Map<number, number>();
+  bans = new Map<number, number>();
+  /** Delay (s) a control edit added per edge, so a later edit at the same node replaces it. */
+  private ctrlDelay = new Map<number, number>();
   /** BMOB v3 lane block, carried through edits (null for older networks). */
   lane: { lanes: number[]; width: number[]; friction: number[]; sat: number[] } | null;
 
@@ -274,6 +299,75 @@ class NetworkBuilder {
     return true;
   }
 
+  /** Heading (radians, east = 0) at the start or end of an edge, as LaneNetworkInput.headStart / headEnd. */
+  heading(e: number, atEnd: boolean): number {
+    const g = this.geom[e];
+    const kx = Math.cos((this.nodeLat[this.src[e]] * Math.PI) / 180);
+    const [p, q] = g.length >= 2 ? (atEnd ? [g[g.length - 2], g[g.length - 1]] : [g[0], g[1]]) : [[this.nodeLon[this.src[e]], this.nodeLat[this.src[e]]], [this.nodeLon[this.dst[e]], this.nodeLat[this.dst[e]]]];
+    return Math.atan2(q[1] - p[1], (q[0] - p[0]) * kx);
+  }
+
+  turnOf(a: number, c: number): number {
+    return classifyTurn(this.heading(a, true), this.heading(c, false), this.dst[c] === this.src[a] && this.src[c] === this.dst[a]);
+  }
+
+  /** Edges that end at `node`. */
+  approachesOf(node: number): number[] {
+    const out: number[] = [];
+    for (let e = 0; e < this.dst.length; e += 1) if (this.dst[e] === node && !this.isClosedAll(e)) out.push(e);
+    return out;
+  }
+
+  isClosedAll(e: number): boolean {
+    return this.closed.every((c) => c[e]);
+  }
+
+  /** Automatic major approaches at a node: capacity within 85% of the largest (the lane engine's rule). */
+  autoMajor(node: number): Set<number> {
+    const ap = this.approachesOf(node);
+    const max = Math.max(0, ...ap.map((e) => this.cap[e]));
+    return new Set(ap.filter((e) => this.cap[e] >= 0.85 * max));
+  }
+
+  /** Set a junction's control type, adjusting signals and the routing delay of its approaches. */
+  setControl(node: number, control: JunctionControl): void {
+    const code =
+      control === 'signal' ? CONTROL_SIGNAL : control === 'priority' ? CONTROL_PRIORITY : control === 'allway-stop' ? CONTROL_ALLWAY_STOP : control === 'yield' ? CONTROL_YIELD : CONTROL_NONE;
+    this.setSignal(node, control === 'signal');
+    // undo what an earlier control edit here added, then add this control's delay
+    for (const [e, sec] of [...this.ctrlDelay]) {
+      if (this.dst[e] !== node) continue;
+      for (let m = 1; m < N_MODES; m += 1) if (this.t0[m][e] < BANNED_EDGE_SEC) this.t0[m][e] -= sec;
+      this.ctrlDelay.delete(e);
+    }
+    const major = this.autoMajor(node);
+    for (const e of this.approachesOf(node)) {
+      const sec = control === 'allway-stop' ? STOP_DELAY_SEC : (control === 'yield' || control === 'priority') && !major.has(e) ? YIELD_DELAY_SEC : 0;
+      if (!sec) continue;
+      for (let m = 1; m < N_MODES; m += 1) if (this.t0[m][e] < BANNED_EDGE_SEC) this.t0[m][e] += sec;
+      this.ctrlDelay.set(e, sec);
+    }
+    this.nodeControl.set(node, code);
+  }
+
+  /** Ban turns of `kinds` from approach edge `from` into every edge leaving its end node; returns how many. */
+  banTurns(from: number, kinds: TurnKind[]): number {
+    const want = new Set<number>(kinds.map((k) => (k === 'left' ? TURN_LEFT : k === 'right' ? TURN_RIGHT : k === 'u' ? TURN_U : TURN_STRAIGHT)));
+    let n = 0;
+    for (let c = 0; c < this.src.length; c += 1) {
+      if (this.src[c] !== this.dst[from] || this.isClosedAll(c)) continue;
+      if (want.has(this.turnOf(from, c))) {
+        this.bans.set(from * 65536 + c, from);
+        n += 1;
+      }
+    }
+    return n;
+  }
+
+  allowTurns(from: number): void {
+    for (const key of [...this.bans.keys()]) if (this.bans.get(key) === from) this.bans.delete(key);
+  }
+
   build(): Omit<MobilityDataset, 'meta' | 'fromHubPrevEdge' | 'buildings'> {
     const nE = this.src.length;
     const t0 = new Float32Array(N_MODES * nE);
@@ -311,6 +405,15 @@ class NetworkBuilder {
       ptCumFrac: computePolylineCumFractions(nE, geomOffs, geomCoords),
       osmSignals: this.osmSignals,
       signalExclusions: [...this.exclusions],
+      ...(this.nodeControl.size
+        ? { nodeControl: Uint8Array.from({ length: this.nodeLon.length }, (_, n) => this.nodeControl.get(n) ?? this.ds.nodeControl?.[n] ?? 0) }
+        : this.ds.nodeControl ? { nodeControl: this.ds.nodeControl } : {}),
+      ...(this.edgeRule.size
+        ? { edgeRule: Uint8Array.from({ length: nE }, (_, e) => this.edgeRule.get(e) ?? this.ds.edgeRule?.[e] ?? 0) }
+        : {}),
+      ...(this.bans.size
+        ? { turnBans: Uint16Array.from([...this.bans.keys()].flatMap((k) => [Math.floor(k / 65536), k % 65536])) }
+        : this.ds.turnBans ? { turnBans: this.ds.turnBans } : {}),
       ...(this.lane
         ? {
             edgeLanes: Uint8Array.from(this.lane.lanes),
@@ -343,6 +446,27 @@ function inventoryLanesDir(inv: RoadInventoryFile | null | undefined, seg: numbe
   return Array.isArray(col) && seg >= 0 && seg < col.length ? col[seg] : null;
 }
 
+/**
+ * Make roads one-way along ('ab') or against ('ba') the OSM drawing direction, or two-way ('both', adding
+ * missing reverse edges). Without the inventory link only 'both' is possible. Returns false if it was skipped.
+ */
+function applyFlow(b: NetworkBuilder, edges: number[], flow: 'ab' | 'ba' | 'both', link: EdgeInventoryLink | null | undefined, touched: Set<number>): boolean {
+  if (!link && flow !== 'both') return false;
+  for (const e of edges) {
+    if (e < 0 || e >= b.nEdges) continue;
+    const dir = link && e < link.edgeDir.length ? link.edgeDir[e] : 0;
+    if (flow === 'ab' && dir === -1) b.closeEdge(e);
+    if (flow === 'ba' && dir === 1) b.closeEdge(e);
+    if (flow === 'both' && b.twin(e) < 0) {
+      const rev = [...b.geom[e]].reverse();
+      const t = b.scaledT0(e, 1, b.signalNodes.has(b.src[e]));
+      touched.add(b.addEdge(b.dst[e], b.src[e], rev, b.cap[e], t, e));
+    }
+    if (flow !== 'both') touched.add(e);
+  }
+  return true;
+}
+
 function applyModify(b: NetworkBuilder, edit: ModifyEdit, ctx: ScenarioContext, d: ScenarioDiagnostics): number[] {
   const edges = targetEdges(edit, ctx.link, d.warnings, edit.id);
   const touched = new Set<number>();
@@ -361,20 +485,9 @@ function applyModify(b: NetworkBuilder, edit: ModifyEdit, ctx: ScenarioContext, 
     }
     touched.add(e);
   }
-  if (edit.oneway && ctx.link) {
-    for (const e of edges) {
-      if (e >= ctx.link.edgeDir.length) continue;
-      const dir = ctx.link.edgeDir[e];
-      if (edit.oneway === 'forward' && dir === -1) b.closeEdge(e);
-      if (edit.oneway === 'backward' && dir === 1) b.closeEdge(e);
-      if (edit.oneway === 'both' && b.twin(e) < 0) {
-        const rev = [...b.geom[e]].reverse();
-        const t = b.scaledT0(e, 1, b.signalNodes.has(b.src[e]));
-        touched.add(b.addEdge(b.dst[e], b.src[e], rev, b.cap[e], t, e));
-      }
-    }
-  } else if (edit.oneway) {
-    d.warnings.push(`${edit.id}: one-way changes need road segments; skipped`);
+  if (edit.oneway) {
+    const flow = edit.oneway === 'forward' ? 'ab' : edit.oneway === 'backward' ? 'ba' : 'both';
+    if (!applyFlow(b, edges, flow, ctx.link, touched)) d.warnings.push(`${edit.id}: one-way changes need road segments; skipped`);
   }
   d.modifiedEdges += touched.size;
   return [...touched];
@@ -477,9 +590,46 @@ function applyEdit(b: NetworkBuilder, edit: ScenarioEdit, ctx: ScenarioContext, 
       }
       return [];
     }
+    case 'direction': {
+      const edges = targetEdges(edit, ctx.link, d.warnings, edit.id).filter((e) => e >= 0 && e < b.nEdges);
+      const touched = new Set<number>();
+      if (!applyFlow(b, edges, edit.flow, ctx.link, touched)) d.warnings.push(`${edit.id}: a one-way direction needs road segments; skipped`);
+      d.modifiedEdges += touched.size;
+      return [...touched];
+    }
+    case 'junction':
+      return applyJunction(b, edit, d, timings);
     default:
       return [];
   }
+}
+
+function applyJunction(b: NetworkBuilder, edit: JunctionEdit, d: ScenarioDiagnostics, timings: SignalTiming[]): number[] {
+  if (edit.node < 0 || edit.node >= b.nNodes) {
+    d.warnings.push(`${edit.id}: node ${edit.node} is not in the network`);
+    return [];
+  }
+  if (edit.control) {
+    const hadSignal = b.signalNodes.has(edit.node);
+    b.setControl(edit.node, edit.control);
+    d.controlsSet += 1;
+    if (edit.control === 'signal' && !hadSignal) d.signalsAdded += 1;
+    if (edit.control !== 'signal' && hadSignal) d.signalsRemoved += 1;
+  }
+  if (edit.cycleSec || edit.greenSplitsSec) timings.push({ node: edit.node, cycleSec: edit.cycleSec, greenSplitsSec: edit.greenSplitsSec });
+  const touched: number[] = [];
+  for (const a of edit.approaches ?? []) {
+    if (a.edge < 0 || a.edge >= b.nEdges || b.dst[a.edge] !== edit.node) {
+      d.warnings.push(`${edit.id}: edge ${a.edge} does not end at junction ${edit.node}; approach skipped`);
+      continue;
+    }
+    b.allowTurns(a.edge);
+    if (a.banTurns?.length) d.turnsBanned += b.banTurns(a.edge, a.banTurns);
+    if (a.priority) b.edgeRule.set(a.edge, a.priority === 'major' ? RULE_MAJOR : RULE_MINOR);
+    else b.edgeRule.delete(a.edge);
+    touched.push(a.edge);
+  }
+  return touched;
 }
 
 export function applyScenario(base: MobilityDataset, scenario: Scenario, ctx: ScenarioContext = {}): ScenarioResult {
@@ -491,6 +641,8 @@ export function applyScenario(base: MobilityDataset, scenario: Scenario, ctx: Sc
     addedEdges: 0,
     signalsAdded: 0,
     signalsRemoved: 0,
+    controlsSet: 0,
+    turnsBanned: 0,
     unreachablePairs: [],
     movedHubs: [],
     appendedFrom: [],

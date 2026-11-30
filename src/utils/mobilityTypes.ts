@@ -237,6 +237,12 @@ export interface MobilityDataset {
   demand?: import('../demand/odSampler').DemandMatrix;
   /** Nodes that must not be signalised (a scenario removed their signal); applies to OSM and inferred. */
   signalExclusions?: number[];
+  /** Scenario junction control per node (CONTROL_* in sim/lanes/network.ts); absent = automatic everywhere. */
+  nodeControl?: Uint8Array;
+  /** Scenario approach rule per edge (RULE_*): 1 forced major, 2 forced minor. */
+  edgeRule?: Uint8Array;
+  /** Banned turns as flat [fromEdge, toEdge, ...] pairs. Routes are repaired around them. */
+  turnBans?: Uint16Array;
 }
 
 export interface MobilitySimParams {

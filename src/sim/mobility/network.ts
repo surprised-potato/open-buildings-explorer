@@ -4,6 +4,7 @@
  * shared state is `protected` so every layer sees it while outside code only sees the public API.
  */
 import { TreeSolver, buildOutAdjacency } from '../../utils/routeTrees';
+import { TurnRepairer } from './turnRepair';
 import {
   BAKED_OSM_SIGNAL_DELAY_SEC,
 } from '../../utils/junctionSignals';
@@ -149,7 +150,23 @@ export abstract class MobilitySimNetwork extends MobilitySimState {
     for (let i = 0; i < len; i += 1) {
       out[i] = sEdges[i];
     }
-    return out;
+    return this.avoidBannedTurns(out, profileIdx);
+  }
+
+  private turnRepairer: TurnRepairer | null | undefined;
+
+  /** A route with scenario-banned turns re-planned around (walkers ignore turn bans); empty when impossible. */
+  private avoidBannedTurns(route: Uint16Array, profileIdx: number): Uint16Array {
+    const ds = this.dataset;
+    if (!ds.turnBans?.length || profileIdx >= 2) return route;
+    if (this.turnRepairer === undefined) {
+      this.turnRepairer = new TurnRepairer(ds.nEdges, ds.edgeSrc, ds.edgeDst, ds.nNodes, ds.turnBans);
+    }
+    const rep = this.turnRepairer;
+    if (!rep || !rep.active) return route;
+    const block = profileIdx === 0 ? 3 : 2; // car, tricycle (routing profiles)
+    const times = ds.edgeT0Sec.subarray(block * ds.nEdges, (block + 1) * ds.nEdges);
+    return rep.repair(route, times) ?? new Uint16Array(0);
   }
 
   /**

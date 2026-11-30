@@ -64,7 +64,75 @@ export interface SignalEdit extends EditBase {
   greenSplitsSec?: number[];
 }
 
-export type ScenarioEdit = CloseEdit | ModifyEdit | AddRoadEdit | SignalEdit;
+/** How a junction is controlled. 'signal' uses the signal controller; the others are sign or priority rules. */
+export type JunctionControl = 'signal' | 'priority' | 'allway-stop' | 'yield' | 'uncontrolled';
+
+export const JUNCTION_CONTROLS: JunctionControl[] = ['signal', 'priority', 'allway-stop', 'yield', 'uncontrolled'];
+
+/** Turns by angle, as LaneNetwork.turn classifies them. */
+export type TurnKind = 'left' | 'straight' | 'right' | 'u';
+
+export const TURN_KINDS: TurnKind[] = ['left', 'straight', 'right', 'u'];
+
+/** Approach-level override at a junction: the leg is the edge that ends at the junction. */
+export interface ApproachRule {
+  /** Simulation edge that ends at the junction node. */
+  edge: number;
+  /** Turns that are not allowed from this approach. */
+  banTurns?: TurnKind[];
+  /** Force this approach to be a major (priority) or minor (give-way) one; omit for the automatic rule. */
+  priority?: 'major' | 'minor';
+}
+
+/**
+ * Set how a junction is controlled, which turns are allowed from each approach, which approaches have
+ * priority and (for signals) the timing. Replaces and extends the older `signal` edit.
+ */
+export interface JunctionEdit extends EditBase {
+  kind: 'junction';
+  node: number;
+  control?: JunctionControl;
+  approaches?: ApproachRule[];
+  cycleSec?: number;
+  greenSplitsSec?: number[];
+}
+
+/** Make roads one-way in a stated direction (or two-way), given as the node the traffic flows towards. */
+export interface DirectionEdit extends EditBase {
+  kind: 'direction';
+  segments?: number[];
+  edges?: number[];
+  /** 'ab' = along the OSM drawing direction, 'ba' = against it, 'both' = two-way (adds missing reverse lanes). */
+  flow: 'ab' | 'ba' | 'both';
+}
+
+export type ScenarioEdit = CloseEdit | ModifyEdit | AddRoadEdit | SignalEdit | JunctionEdit | DirectionEdit;
+
+/**
+ * The scoring function for comparing a scenario with today's network: U = -sum(weight x relative change),
+ * so a higher score is better. Weights are non-negative; a term's change is relative to the baseline value.
+ */
+export interface UtilityWeights {
+  tripTime: number;
+  signalDelay: number;
+  congestedLinks: number;
+  speed: number;
+  tripLength: number;
+  unreachable: number;
+}
+
+export const DEFAULT_UTILITY: UtilityWeights = {
+  tripTime: 5,
+  signalDelay: 3,
+  congestedLinks: 4,
+  speed: 2,
+  tripLength: 1,
+  unreachable: 8,
+};
+
+export interface UtilitySpec {
+  weights: UtilityWeights;
+}
 
 export interface Scenario {
   version: number;
@@ -73,6 +141,8 @@ export interface Scenario {
   /** Place slug the scenario was drawn on. */
   place: string;
   notes?: string;
+  /** How this scenario is scored against today's network (see scenario/utility.ts). */
+  utility?: UtilitySpec;
   createdAt: string;
   updatedAt?: string;
   /** The network it was drawn on; edits reference its node, edge and segment indices. */
@@ -121,6 +191,18 @@ export function validateScenario(raw: unknown): string[] {
         break;
       case 'signal':
         if (typeof e.node !== 'number') errs.push(`${where}: missing node`);
+        break;
+      case 'junction':
+        if (typeof e.node !== 'number') errs.push(`${where}: missing node`);
+        if (e.control !== undefined && !JUNCTION_CONTROLS.includes(e.control)) errs.push(`${where}: unknown control ${String(e.control)}`);
+        for (const a of e.approaches ?? []) {
+          if (typeof a.edge !== 'number') errs.push(`${where}: an approach has no edge`);
+          for (const t of a.banTurns ?? []) if (!TURN_KINDS.includes(t)) errs.push(`${where}: unknown turn ${String(t)}`);
+        }
+        break;
+      case 'direction':
+        if (!(e.segments?.length || e.edges?.length)) errs.push(`${where}: no segments or edges`);
+        if (e.flow !== 'ab' && e.flow !== 'ba' && e.flow !== 'both') errs.push(`${where}: flow must be ab, ba or both`);
         break;
       default:
         errs.push(`${where}: unknown kind ${String((e as { kind?: unknown }).kind)}`);

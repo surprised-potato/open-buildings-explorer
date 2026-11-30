@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SIGNAL_GREEN, SIGNAL_RED } from '../utils/junctionSignals';
 import { LaneEngine, LANE_MODE_PARAMS, MODE_PUV } from '../sim/lanes/engine';
-import { LaneNetwork } from '../sim/lanes/network';
+import { CONTROL_ALLWAY_STOP, LaneNetwork } from '../sim/lanes/network';
 
 const CAR = 3;
 const MOTO = 1;
@@ -86,6 +86,39 @@ class Feeder {
 }
 
 describe('lane engine (IDM / MOBIL / sublane)', () => {
+  it('a stop-controlled approach brings a car to a halt at the line, then lets it go', () => {
+    const run = (control: number | undefined) => {
+      const net = new LaneNetwork({
+        nNodes: 3,
+        edgeSrc: [0, 1],
+        edgeDst: [1, 2],
+        lenM: [300, 300],
+        lanes: [1, 1],
+        laneWidthM: [3.2, 3.2],
+        capPerLane: [1900, 1900],
+        headStart: [0, 0],
+        headEnd: [0, 0],
+        nodeControl: control === undefined ? undefined : [0, control, 0],
+      });
+      const eng = makeEngine(net);
+      eng.place(0, CAR, [0, 1], 0, 150, 13);
+      let minV = Infinity;
+      let exitT = -1;
+      for (let t = 0; t < 60; t += 0.1) {
+        eng.step(0.1, 1, null);
+        if (eng.active[0] && eng.edgeOf(0) === 0 && 300 - eng.s[0] < 6) minV = Math.min(minV, eng.v[0]);
+        if (exitT < 0 && eng.edgeExits[0] > 0) exitT = t;
+      }
+      return { minV, exitT };
+    };
+    const free = run(undefined);
+    const stop = run(CONTROL_ALLWAY_STOP);
+    expect(free.minV).toBeGreaterThan(5);
+    expect(stop.minV).toBeLessThan(0.5);
+    expect(stop.exitT).toBeGreaterThan(0); // and it does leave
+    expect(stop.exitT).toBeGreaterThan(free.exitT + 4);
+  });
+
   it('discharges a signal queue at a saturation headway of 1.8-2.1 s per lane', () => {
     const net = makeNet(3, [
       { src: 0, dst: 1, len: 300, lanes: 1, head: 0 },

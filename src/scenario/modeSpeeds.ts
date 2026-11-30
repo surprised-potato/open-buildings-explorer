@@ -18,6 +18,9 @@ export const CLOSED_T0_SEC = 1e7;
 export const BANNED_EDGE_SEC = 1e6;
 export const SIGNAL_DELAY_SEC = 20;
 export const SIGNAL_SNAP_M = 25;
+/** Average extra delay (s) a motorised vehicle loses at a sign-controlled approach, for routing and the legacy sim. */
+export const STOP_DELAY_SEC = 6;
+export const YIELD_DELAY_SEC = 2;
 
 interface ModeRule {
   fixedKmh?: number;

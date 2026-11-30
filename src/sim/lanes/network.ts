@@ -16,6 +16,33 @@ export const TURN_RIGHT = 1;
 export const TURN_LEFT = 2;
 export const TURN_U = 3;
 
+/**
+ * Turn from an edge ending with heading `headEnd` into one starting with `headStart` (right-hand traffic: a
+ * right turn is clockwise). `reverse` is true when the second edge goes straight back to where the first began.
+ */
+export function classifyTurn(headEnd: number, headStart: number, reverse: boolean): number {
+  let d = headStart - headEnd;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  if (reverse || Math.abs(d) > 2.6) return TURN_U;
+  if (d < -0.55) return TURN_RIGHT;
+  if (d > 0.55) return TURN_LEFT;
+  return TURN_STRAIGHT;
+}
+
+/** Per-node control codes (MobilityDataset.nodeControl). 0 = the automatic rule (signals from OSM, priority by capacity). */
+export const CONTROL_AUTO = 0;
+export const CONTROL_SIGNAL = 1;
+export const CONTROL_PRIORITY = 2;
+export const CONTROL_ALLWAY_STOP = 3;
+export const CONTROL_YIELD = 4;
+export const CONTROL_NONE = 5;
+
+/** Per-edge approach rules (MobilityDataset.edgeRule). */
+export const RULE_AUTO = 0;
+export const RULE_MAJOR = 1;
+export const RULE_MINOR = 2;
+
 export interface LaneNetworkInput {
   nNodes: number;
   edgeSrc: ArrayLike<number>;
@@ -28,6 +55,12 @@ export interface LaneNetworkInput {
   /** Heading (radians, east = 0, counter-clockwise) at the start and end of each edge. */
   headStart: ArrayLike<number>;
   headEnd: ArrayLike<number>;
+  /** Junction control code per node (CONTROL_*); omitted = all automatic. */
+  nodeControl?: ArrayLike<number>;
+  /** Approach rule per edge (RULE_*); omitted = all automatic. */
+  edgeRule?: ArrayLike<number>;
+  /** Banned turns as flat [fromEdge, toEdge, ...] pairs. */
+  turnBans?: ArrayLike<number>;
 }
 
 export class LaneNetwork {
@@ -52,6 +85,9 @@ export class LaneNetwork {
   readonly isMajor: Uint8Array;
   /** 1 when every approach to the edge's end node is major (no give-way priority: first come first served). */
   readonly allMajorAtEnd: Uint8Array;
+  /** 1 for an approach that must come to a full stop at its line before going (stop-controlled junctions). */
+  readonly stopAtEnd: Uint8Array;
+  private readonly banned = new Set<number>();
 
   constructor(inp: LaneNetworkInput) {
     const nE = inp.edgeSrc.length;
@@ -99,17 +135,56 @@ export class LaneNetwork {
       this.isMajor[e] = capOf(e) >= 0.85 * nodeMaxCap[d] ? 1 : 0;
       this.allMajorAtEnd[e] = nodeMinCap[d] >= 0.85 * nodeMaxCap[d] ? 1 : 0;
     }
+
+    // Scenario overrides: explicit control at a node, then explicit approach priority.
+    this.stopAtEnd = new Uint8Array(nE);
+    if (inp.nodeControl) {
+      for (let e = 0; e < nE; e += 1) {
+        const c = inp.nodeControl[this.dst[e]] ?? CONTROL_AUTO;
+        if (c === CONTROL_ALLWAY_STOP) {
+          this.stopAtEnd[e] = 1;
+          this.isMajor[e] = 1;
+          this.allMajorAtEnd[e] = 1; // after the stop, first come first served
+        } else if (c === CONTROL_NONE) {
+          this.isMajor[e] = 1;
+          this.allMajorAtEnd[e] = 1;
+        } else if (c === CONTROL_YIELD) {
+          // every approach gives way to the busiest one, which keeps going
+          this.allMajorAtEnd[e] = 0;
+        }
+      }
+    }
+    if (inp.edgeRule) {
+      const touched = new Set<number>();
+      for (let e = 0; e < nE; e += 1) {
+        const r = inp.edgeRule[e] ?? RULE_AUTO;
+        if (r === RULE_AUTO) continue;
+        this.isMajor[e] = r === RULE_MAJOR ? 1 : 0;
+        touched.add(this.dst[e]);
+      }
+      // a node whose approaches were all set major (or all minor) has no give-way ordering any more
+      for (const d of touched) {
+        let anyMajor = false;
+        let anyMinor = false;
+        for (let e = 0; e < nE; e += 1) {
+          if (this.dst[e] !== d) continue;
+          if (this.isMajor[e]) anyMajor = true;
+          else anyMinor = true;
+        }
+        for (let e = 0; e < nE; e += 1) if (this.dst[e] === d) this.allMajorAtEnd[e] = anyMajor && anyMinor ? 0 : 1;
+      }
+    }
+    if (inp.turnBans) for (let i = 0; i + 1 < inp.turnBans.length; i += 2) this.banned.add(inp.turnBans[i] * 65536 * 4 + inp.turnBans[i + 1]);
+  }
+
+  /** Whether a scenario bans the turn from edge a into edge b. */
+  isTurnBanned(a: number, b: number): boolean {
+    return this.banned.size > 0 && this.banned.has(a * 65536 * 4 + b);
   }
 
   /** Turn from edge a into edge b (right-hand traffic: a right turn is clockwise). */
   turn(a: number, b: number): number {
-    let d = this.headStart[b] - this.headEnd[a];
-    while (d > Math.PI) d -= 2 * Math.PI;
-    while (d < -Math.PI) d += 2 * Math.PI;
-    if (this.dst[b] === this.src[a] || Math.abs(d) > 2.6) return TURN_U;
-    if (d < -0.55) return TURN_RIGHT;
-    if (d > 0.55) return TURN_LEFT;
-    return TURN_STRAIGHT;
+    return classifyTurn(this.headEnd[a], this.headStart[b], this.dst[b] === this.src[a]);
   }
 
   /** Whether lane `lane` of edge e may make turn `t` at its end. */
@@ -175,6 +250,9 @@ export class LaneNetwork {
       }
     }
     return {
+      nodeControl: ds.nodeControl,
+      edgeRule: ds.edgeRule,
+      turnBans: ds.turnBans,
       nNodes: ds.nNodes,
       edgeSrc: ds.edgeSrc.slice(),
       edgeDst: ds.edgeDst.slice(),

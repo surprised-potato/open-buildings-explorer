@@ -69,6 +69,8 @@ const PUV_STOP_MIN_M = 100;
 const PUV_DWELL_MIN_S = 5;
 const PUV_DWELL_MAX_S = 25;
 const GIVE_WAY_ZONE_M = 40;
+const STOP_SIGN_HOLD_S = 2;
+const LANE_STOP_LINE_ZONE_M = 5;
 const MERGE_ZONE_M = 60;
 const MERGE_RELAX = 0.5;
 const PASS_OVER_CENTRE_M = 1.2;
@@ -401,6 +403,11 @@ export class LaneEngine {
       return false;
     }
     const node = net.dst[e];
+    if (first && net.stopAtEnd[e] && !this.committed[i] && dist < GIVE_WAY_ZONE_M) {
+      // stop sign: hold at the line for a moment, then go (first come, first served)
+      if (toLine < LANE_STOP_LINE_ZONE_M && this.wait[i] >= STOP_SIGN_HOLD_S) this.committed[i] = 1;
+      else return true;
+    }
     if (dist < GIVE_WAY_ZONE_M && net.nodeInDegree[node] >= 2 && !net.isMajor[e] && !net.allMajorAtEnd[e]) {
       const P = LANE_MODE_PARAMS[this.mode[i]];
       if (!(first && this.committed[i])) {
