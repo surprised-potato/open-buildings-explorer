@@ -1,0 +1,18 @@
+{
+  "_comment": "Facilities that draw trips beyond what their barangay's jobs and shops imply. Daily access trips = annual passengers / 365 x meeter_greeter_factor; added as home-based-other attractions at the zone nearest the facility (scripts/model/household.py). Passenger counts from NOSEPT 2022 (Tables 12.9 and 12.16A); coordinates from the building POIs.",
+  "meeter_greeter_factor": { "value": 1.3, "assumed": true, "note": "people dropping off or meeting passengers" },
+  "facilities": [
+    { "id": "bcd-silay-airport", "name": "Bacolod-Silay Airport", "lgu": "silay", "lon": 123.0148, "lat": 10.7767,
+      "annual_passengers": 1661624, "year": 2019, "source": "NOSEPT 2022 Table 12.16A (sum of airline columns)" },
+    { "id": "bredco-port", "name": "BREDCO Port, Bacolod", "lgu": "bacolod", "lon": 122.9406, "lat": 10.6764,
+      "annual_passengers": 3911989, "year": 2018, "source": "NOSEPT 2022 Table 12.9, 'Private Ports' (assumed to be BREDCO)" },
+    { "id": "banago-port", "name": "Banago Port, Bacolod", "lgu": "bacolod", "lon": 122.9406, "lat": 10.7026,
+      "annual_passengers": 215902, "year": 2018, "source": "NOSEPT 2022 Table 12.9, BP Banago" },
+    { "id": "san-carlos-port", "name": "San Carlos Port", "lgu": "san-carlos", "lon": 123.4224, "lat": 10.4780,
+      "annual_passengers": 1137397, "year": 2018, "source": "NOSEPT 2022 Table 12.9, TMO San Carlos" },
+    { "id": "pulupandan-port", "name": "Pulupandan Port", "lgu": "pulupandan", "lon": 122.8067, "lat": 10.5113,
+      "annual_passengers": 17342, "year": 2018, "source": "NOSEPT 2022 Table 12.9, TMO Pulupandan" },
+    { "id": "danao-port", "name": "Danao Port, Escalante", "lgu": "escalante", "lon": 123.5514, "lat": 10.8169,
+      "annual_passengers": 12607, "year": 2018, "source": "NOSEPT 2022 Table 12.9, TMO Danao" }
+  ]
+}

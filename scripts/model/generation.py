@@ -26,6 +26,7 @@ from typing import Any
 
 import numpy as np
 
+from . import household as H
 from .network import ProvinceNetwork, REPO_ROOT
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -47,6 +48,7 @@ ASSUMPTIONS = [
     "Home-based purpose split by age assumed (build_barangay_demand.py), scaled to Cebu's 47/35/18 work/school/other",
     "Tertiary participation 35% of ages 18-24; ages 15-17 counted as basic education",
     "HBO attraction = 60% commerce index, 25% regional services (hospitals, government, malls, hotels), 15% population",
+    *H.ASSUMPTIONS[1:],
 ]
 
 
@@ -56,6 +58,7 @@ class Generation:
     A: dict[str, np.ndarray]
     trips_per_person: float
     totals: dict[str, float] = field(default_factory=dict)
+    report: dict[str, Any] = field(default_factory=dict)
 
 
 def _zone_pois(net: ProvinceNetwork) -> tuple[np.ndarray, np.ndarray]:
@@ -147,19 +150,43 @@ def build(net: ProvinceNetwork) -> Generation:
     P = {p: raw[p] * scale[p] / 2.0 for p in HOME_BASED}  # trips -> PA pairs
     nhb_trips = float(total_trips.sum()) * NHB_SHARE
 
+    # School trips follow DepEd enrolment (NOSEPT 2022): productions shared across LGUs by enrolment, province
+    # total unchanged; attractions at the schools.
+    report: dict[str, Any] = {}
+    stu_zone, stu_lgu = H.zone_students(net)
+    lgu_of = np.array([z.lgu for z in net.zones])
+    if stu_lgu:
+        tot_p = float(P["hbe_basic"].sum())
+        tot_e = sum(stu_lgu.values())
+        for slug, e in stu_lgu.items():
+            m = lgu_of == slug
+            cur = float(P["hbe_basic"][m].sum())
+            if cur > 0:
+                P["hbe_basic"][m] *= (tot_p * e / tot_e) / cur
+        P["hbe_basic"] *= tot_p / float(P["hbe_basic"].sum())
+        report["hbe_basic_lgu_enrolment"] = {k: round(v) for k, v in stu_lgu.items()}
+
     jobs = np.array([z.jobs for z in net.zones])
-    students = np.array([z.students for z in net.zones])
+    students = stu_zone if stu_zone.sum() > 0 else np.array([z.students for z in net.zones])
     commerce = np.array([z.commerce for z in net.zones])
     pop = np.array([z.pop for z in net.zones])
     tert, reg = _zone_pois(net)
     att = {
         "hbw": _norm(jobs),
-        "hbe_basic": _norm(np.maximum(students * (1 - 0.15), 0)),
+        "hbe_basic": _norm(np.maximum(students, 0)),
         "hbe_tertiary": _norm(tert) if tert.sum() > 0 else _norm(students),
         "hbo": 0.6 * _norm(commerce) + 0.25 * _norm(reg) + 0.15 * _norm(pop),
         "nhb": 0.5 * _norm(jobs) + 0.5 * _norm(commerce),
     }
     P["nhb"] = att["nhb"] * nhb_trips
     A = {p: att[p] * float(P[p].sum()) for p in PURPOSES}
+    # Airport and passenger ports: extra home-based-other attractions (pairs = daily trips / 2); productions grow
+    # in proportion everywhere so P = A.
+    special, special_rep = H.special_attractions(net)
+    if special.sum() > 0:
+        pairs = special / 2.0
+        A["hbo"] = A["hbo"] + pairs
+        P["hbo"] = P["hbo"] * (float(A["hbo"].sum()) / float(P["hbo"].sum()))
+        report["special_generators"] = special_rep
     return Generation(P=P, A=A, trips_per_person=float(total_trips.sum() / max(pop.sum(), 1.0)),
-                      totals={p: round(float(P[p].sum())) for p in PURPOSES})
+                      totals={p: round(float(P[p].sum())) for p in PURPOSES}, report=report)

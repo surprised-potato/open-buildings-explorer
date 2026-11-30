@@ -90,6 +90,16 @@ const COLOR_MODES: Array<{ value: BuildingColorMode; label: string; hint: string
     label: 'Electricity',
     hint: 'Likely electricity access from night-time satellite light (HREA, 2020). Red = dark and over 1 km from any lit area; a place to check, not a fact.',
   },
+  {
+    value: 'vehicles',
+    label: 'Vehicles',
+    hint: 'Estimated share of households with a car: LTO 2021 registrations spread by LGU poverty rates and BIR zonal values (NOSEPT 2022). An estimate, not a count.',
+  },
+  {
+    value: 'poverty',
+    label: 'Poverty',
+    hint: 'Estimated likelihood a household is below the poverty line: PSA 2018 small-area poverty by LGU, tilted by BIR zonal value inside the LGU. An estimate, not a count.',
+  },
 ];
 
 const POPULATION_SOURCES: Array<{ value: PopulationSource; label: string; hint: string }> = [

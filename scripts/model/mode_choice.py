@@ -8,7 +8,10 @@ Nests (scale mu = 0.6, assumed in the usual 0.5-0.8 range):
   walk     walk
 Availability: walk up to 5 km, tricycle up to 9 km and only where a tricycle path exists (the same caps the
 browser simulation uses); everything else wherever a path exists. With no vehicle-ownership data the model
-uses one average household (car and motorcycle available to all, their ASCs absorb ownership).
+splits each home zone's trips over three household segments (no vehicle, motorcycle only, car; household.py):
+a segment without the vehicle can still ride in one (lifts, taxis, habal-habal), so it gets a fixed utility
+penalty for that mode (SEG_DELTA, assumed) instead of losing it. Probabilities and logsums are the segment mix
+of the production (home) zone; one set of ASCs is calibrated to the province targets.
 
 The composite cost for distribution is the logsum in minutes: c = -logsum / |b_time|.
 ASCs are calibrated so the province's trip shares match the targets (Bacolod's calibrated target shares,
@@ -60,6 +63,32 @@ def probabilities(V: dict[str, np.ndarray]) -> tuple[dict[str, np.ndarray], np.n
     return P, logsum
 
 
+SEGMENTS = ("none", "moto", "car")
+SEG_DELTA = {
+    "none": {"car": -3.0, "motorcycle": -1.5},
+    "moto": {"car": -2.5},
+    "car": {},
+}
+
+
+def choice(sk: Skims, asc: dict[str, float], b_cost: float, b_time: float,
+           seg: np.ndarray | None = None) -> tuple[dict[str, np.ndarray], np.ndarray]:
+    """Mode probabilities and logsum per zone pair; with `seg` (zones x 3 household shares of the origin zone)
+    the mix of the three ownership segments."""
+    if seg is None:
+        return probabilities(utilities(sk, asc, b_cost, b_time))
+    P: dict[str, np.ndarray] = {m: 0.0 for m in MODES}  # type: ignore[misc]
+    ls = 0.0
+    for k, s in enumerate(SEGMENTS):
+        a = {m: asc.get(m, 0.0) + SEG_DELTA[s].get(m, 0.0) for m in MODES}
+        Ps, lss = probabilities(utilities(sk, a, b_cost, b_time))
+        w = seg[:, k][:, None]
+        for m in MODES:
+            P[m] = P[m] + w * Ps[m]
+        ls = ls + w * lss
+    return P, ls  # type: ignore[return-value]
+
+
 def composite_minutes(logsum: np.ndarray, b_time: float) -> np.ndarray:
     return np.maximum(-logsum / abs(b_time), 0.5)
 
@@ -70,12 +99,13 @@ def shares(P: dict[str, np.ndarray], od: np.ndarray) -> dict[str, float]:
 
 
 def calibrate_asc(sk: Skims, od: np.ndarray, asc: dict[str, float], targets: dict[str, float], b_cost: float,
-                  b_time: float, rounds: int = 30, tol: float = 0.003) -> tuple[dict[str, float], dict[str, Any]]:
+                  b_time: float, rounds: int = 30, tol: float = 0.003,
+                  seg: np.ndarray | None = None) -> tuple[dict[str, float], dict[str, Any]]:
     """Shift ASCs until each mode's share of the (fixed) person-trip OD matches its target. Walk is the reference."""
     asc = dict(asc)
     hist = []
     for r in range(rounds):
-        P, _ = probabilities(utilities(sk, asc, b_cost, b_time))
+        P, _ = choice(sk, asc, b_cost, b_time, seg)
         s = shares(P, od)
         err = max(abs(s[m] - targets[m]) for m in MODES)
         hist.append(round(err, 4))

@@ -896,6 +896,47 @@ export class MobilitySimulation {
 
 
 
+  /** Home-end weights for car and motorcycle trips (dataset building order), from building_socio.bin. */
+  private homeVehicleWeights: { car: Float32Array; moto: Float32Array } | null = null;
+  private homeVehicleCdfs: Array<Float64Array | null> | null = null;
+
+  /**
+   * Place the home end of car and motorcycle trips on buildings in proportion to their estimated vehicles
+   * (building_socio.bin) instead of residents only, so car trips start from car-owning areas. Arrays are in
+   * dataset building order; null clears it.
+   */
+  setHomeVehicleWeights(w: { car: Float32Array; moto: Float32Array } | null): void {
+    const n = this.dataset.buildings?.count ?? 0;
+    this.homeVehicleWeights = w && w.car.length === n && w.moto.length === n ? w : null;
+    this.homeVehicleCdfs = null;
+  }
+
+  private sampleHomeBuilding(zoneIdx: number, mode: number): number {
+    const b = this.dataset.buildings;
+    const id = MOBILITY_MODES_ORDER[mode];
+    const w = this.homeVehicleWeights;
+    if (!b || !w || (id !== 'car' && id !== 'motorcycle')) return this.sampleBuilding(zoneIdx, 'home');
+    const k = id === 'car' ? 0 : 1;
+    if (!this.homeVehicleCdfs) this.homeVehicleCdfs = new Array(this.dataset.nZones * 2).fill(null);
+    let cdf = this.homeVehicleCdfs[zoneIdx * 2 + k];
+    if (!cdf) {
+      const arr = k === 0 ? w.car : w.moto;
+      const home = b.weights[ROLE_INDEX.home];
+      const start = b.zoneOffs[zoneIdx];
+      const end = b.zoneOffs[zoneIdx + 1];
+      cdf = new Float64Array(end - start);
+      let acc = 0;
+      for (let i = start; i < end; i += 1) {
+        acc += home[i] > 0 ? arr[i] : 0;
+        cdf[i - start] = acc;
+      }
+      this.homeVehicleCdfs[zoneIdx * 2 + k] = cdf;
+    }
+    if (cdf.length === 0 || cdf[cdf.length - 1] <= 0) return this.sampleBuilding(zoneIdx, 'home');
+    const idx = binarySearchCdf(cdf, this.rng() * cdf[cdf.length - 1]);
+    return b.zoneOffs[zoneIdx] + Math.min(cdf.length - 1, Math.max(0, idx));
+  }
+
   /** Cumulative role-weight table for one zone (index = zone*4 + role). */
   private getBuildingCdf(zoneIdx: number, roleIdx: number): Float64Array | null {
     const b = this.dataset.buildings;
@@ -1329,10 +1370,12 @@ export class MobilitySimulation {
       const destZoneIdx = destIsZone ? trip.to : this.gatewayZone[trip.to - nZ];
       const bt = ds.buildings;
 
-      const origBldg = origIsZone ? this.sampleBuilding(trip.from, origRole) : -1;
+      const pick = (zone: number, role: MobilityRole) =>
+        role === 'home' ? this.sampleHomeBuilding(zone, trip.mode) : this.sampleBuilding(zone, role);
+      const origBldg = origIsZone ? pick(trip.from, origRole) : -1;
       let destBldg = -1;
       if (destIsZone) {
-        destBldg = origIsZone && trip.to === trip.from ? this.nearbyBuilding(trip.to, destRole, origBldg) : this.sampleBuilding(trip.to, destRole);
+        destBldg = origIsZone && trip.to === trip.from ? this.nearbyBuilding(trip.to, destRole, origBldg) : pick(trip.to, destRole);
       }
       const origNode = origIsZone
         ? bt && origBldg >= 0

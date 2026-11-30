@@ -34,6 +34,7 @@ if str(SCRIPTS) not in sys.path:
 from model import assign as AS  # noqa: E402
 from model import distribution as D  # noqa: E402
 from model import generation as G  # noqa: E402
+from model import household as H  # noqa: E402
 from model import mode_choice as MC  # noqa: E402
 from model import network as N  # noqa: E402
 from model import skims as S  # noqa: E402
@@ -75,6 +76,33 @@ def vehicles_for_hours(daily: dict[str, dict[str, np.ndarray]], hours: list[int]
     return out
 
 
+def distance_check(net, sk) -> dict:
+    """Road km from Bacolod to each LGU's busiest zone on the model network vs DPWH (NOSEPT Table 12.6)."""
+    p = REPO_ROOT / "config" / "demographics" / "nosept_2022.json"
+    if not p.exists():
+        return {}
+    ref = json.loads(p.read_text(encoding="utf-8"))["lgus"]
+    best: dict[str, int] = {}
+    for z in net.zones:
+        if z.lgu not in best or z.commerce > net.zones[best[z.lgu]].commerce:
+            best[z.lgu] = z.idx
+    if "bacolod" not in best:
+        return {}
+    o = best["bacolod"]
+    rows, off = [], []
+    for slug, zi in best.items():
+        km_ref = ref.get(slug, {}).get("road_km_from_bacolod")
+        if not km_ref or slug == "bacolod":
+            continue
+        km = float(sk.dist["car"][o, zi])
+        ratio = km / km_ref
+        rows.append({"lgu": slug, "model_km": round(km, 1), "dpwh_km": km_ref, "ratio": round(ratio, 2)})
+        if abs(ratio - 1) > 0.15:
+            off.append(slug)
+    return {"from": f"bacolod:{net.zones[o].name}", "rows": rows, "off_by_more_than_15pct": off,
+            "note": "Model car path from Bacolod's busiest zone to each LGU's busiest zone; DPWH measures town centre to town centre"}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--loops", type=int, default=6)
@@ -90,6 +118,12 @@ def main() -> int:
     iz = S.intrazonal_km(net)
     gen = G.build(net)
     log(f"generation: {gen.trips_per_person:.2f} trips/person, {gen.totals}")
+    seg, seg_cov = H.segment_shares(net)
+    cal_rows = np.array([1.0 if z.lgu == "bacolod" else 0.0 for z in net.zones])
+    if cal_rows.sum() == 0:
+        cal_rows[:] = 1.0
+    log(f"ownership segments: {seg_cov['zones_matched']}/{seg_cov['zones']} zones from building_socio.json; "
+        f"province households none/moto/car {np.round(seg.mean(0), 3).tolist()}")
     cfg = {c["id"]: c for c in net.mode_cfg}
     asc = {m: float(cfg[m].get("asc", 0.0)) for m in MODES}
     targets = {m: float(cfg[m]["target"]) for m in MODES}
@@ -107,15 +141,16 @@ def main() -> int:
     for k in range(1, args.loops + 1):
         t0 = time.time()
         sk = S.build(net, weights, iz, workers=args.workers)
-        V = MC.utilities(sk, asc, net.b_cost, net.b_dur)
-        P, ls = MC.probabilities(V)
+        P, ls = MC.choice(sk, asc, net.b_cost, net.b_dur, seg)
         cost = MC.composite_minutes(ls, net.b_dur)
         exp_time = sum(P[m] * sk.time[m] for m in MODES)
         dist = D.run(gen.P, gen.A, cost, lgu_idx, slugs, params=params, calibrate=True, time=exp_time)
         params = dist.params
         od = person_od(dist.T)
-        asc, asc_rep = MC.calibrate_asc(sk, od, asc, targets, net.b_cost, net.b_dur)
-        P, ls = MC.probabilities(MC.utilities(sk, asc, net.b_cost, net.b_dur))
+        # The target shares are Bacolod's (its calibrated state), so they are matched on trips from Bacolod homes;
+        # other LGUs follow from their own household ownership and skims.
+        asc, asc_rep = MC.calibrate_asc(sk, od * cal_rows[:, None], asc, targets, net.b_cost, net.b_dur, seg=seg)
+        P, ls = MC.choice(sk, asc, net.b_cost, net.b_dur, seg)
         daily = by_mode_daily(dist.T, P)
         veh = vehicles_for_hours(daily, [ph], f, cfg)
         a = AS.assign(net, veh, pcu, iters=args.fw_iters, workers=args.workers, sig=sig)
@@ -133,7 +168,7 @@ def main() -> int:
     # Final skims and choices on the equilibrium times
     sk = S.build(net, weights, iz, workers=args.workers)
     S.save(sk, BUILD_OUT / "skims.npz")
-    P, ls = MC.probabilities(MC.utilities(sk, asc, net.b_cost, net.b_dur))
+    P, ls = MC.choice(sk, asc, net.b_cost, net.b_dur, seg)
     daily = by_mode_daily(dist.T, P)
     od = person_od(dist.T)
 
@@ -167,6 +202,8 @@ def main() -> int:
             "self_containment_hbw": dist.report["hbw_self_containment"].get(s),
             "intrazonal_share": round(float(np.trace(od[np.ix_(r, r)]) / tot), 3) if tot else None,
             "mode_shares": {m: round(float((P[m] * od)[r].sum() / tot), 3) for m in MODES} if tot else {},
+            "household_segments": {sname: round(float(np.average(seg[r, k], weights=np.maximum([z.pop for z in net.zones if z.lgu == s], 1e-9))), 3)
+                                   for k, sname in enumerate(MC.SEGMENTS)},
             "mean_trip_min": round(float((sum(P[m] * sk.time[m] for m in MODES) * od)[r].sum() / tot), 1) if tot else None,
             "subarea": sub.get(s),
         })
@@ -183,7 +220,9 @@ def main() -> int:
                             "mean_min": round(float((Tp * tt).sum() / Tp.sum()), 1),
                             "mean_km": round(float((Tp * km).sum() / Tp.sum()), 2),
                             "target_mean_min": D.TARGET_MEAN_MIN[p], "params": {k: round(v, 4) for k, v in dist.params[p].items()}}
-    mode_stats = {m: {"share": round(shares_all[m], 4), "target": targets[m], "asc": round(asc[m], 4),
+    shares_bacolod = MC.shares(P, od * cal_rows[:, None])
+    mode_stats = {m: {"share": round(shares_all[m], 4), "bacolod_share": round(shares_bacolod[m], 4),
+                      "target": targets[m], "target_applies_to": "trips produced in Bacolod", "asc": round(asc[m], 4),
                       "mean_km": round(float((P[m] * od * sk.dist[m]).sum() / max((P[m] * od).sum(), 1e-9)), 2),
                       "mean_min": round(float((P[m] * od * sk.time[m]).sum() / max((P[m] * od).sum(), 1e-9)), 1)} for m in MODES}
     metro = np.isin(lgu_idx, [slugs.index(s) for s in METRO_BACOLOD if s in slugs])
@@ -201,7 +240,8 @@ def main() -> int:
         "network": {"nodes": net.n_nodes, "edges": net.n_edges, "zones": len(net.zones), "lgus": len(slugs),
                     "signalised_approaches": int(sig.sum())},
         "generation": {"trips_per_person": round(gen.trips_per_person, 3), "daily_person_trips": round(float(od.sum())),
-                       "pa_totals": gen.totals},
+                       "pa_totals": gen.totals, **gen.report},
+        "network_check": distance_check(net, sk),
         "distribution": {"purposes": purpose_stats, "k_between_lgus": round(dist.params["hbw"]["k3"], 4),
                          "k_metro_bacolod": round(dist.params["hbw"]["km"], 4),
                          "hbw_calibration": dist.report["hbw_calibration"][-1],
@@ -217,15 +257,17 @@ def main() -> int:
                        "metro_bacolod_vehicle_trips_jica_2003": JICA_2003},
         "assumptions": {"skims": S.ASSUMPTIONS, "generation": G.ASSUMPTIONS, "distribution": D.ASSUMPTIONS,
                         "time_of_day": TD.ASSUMPTIONS, "assignment": AS.ASSUMPTIONS,
-                        "mode_choice": ["One average household (no vehicle-ownership or income segments: no data); ASCs absorb ownership",
+                        "mode_choice": [H.ASSUMPTIONS[0],
+                                        f"Ownership segment penalties (utility units, assumed): {MC.SEG_DELTA}",
                                         "Nest scale 0.6 assumed; b_cost -0.04 /peso, b_time -0.05 /min from the calibrated Bacolod state",
-                                        "Target shares: the calibrated Bacolod state's (from Metro Cebu HIS 2014)"],
-                        "scope": ["Closed province: no trips to Negros Oriental, the ports or the airport yet",
-                                  "Trucks and intercity buses are not modelled"]},
+                                        "Target shares: the calibrated Bacolod state's (from Metro Cebu HIS 2014), matched on trips produced in Bacolod; other LGUs' shares follow from their ownership segments"],
+                        "scope": ["Closed province: no trips to Negros Oriental; the airport and passenger ports draw access trips only (special generators)",
+                                  "Trucks (21,472 registered in 2021, NOSEPT Table 12.2) and intercity buses are not modelled: no freight O-D data"]},
         "data_sources": ["PSA 2020 CPH age bands per barangay", "JICA Metro Cebu HIS 2014 (Supporting Report 1)",
                          "JICA-DPWH Regional Growth Centers study 2003-04 (Metro Bacolod, validation only)",
                          "MMUTIS 1996 / MUCEP manual (trip-time ceiling)", "OpenStreetMap snapshot 2026-11-26",
-                         "MKJI 1997 / PKJI 2014 capacity method"],
+                         "MKJI 1997 / PKJI 2014 capacity method",
+                         "NOSEPT 2022 (Negros Occidental PPDO): LTO 2021 registrations, PSA 2018 poverty, DepEd enrolment, PPA port and airport passengers, DPWH distances"],
         "seconds": round(time.time() - t_start, 1),
     }
     REGION_OUT.mkdir(parents=True, exist_ok=True)

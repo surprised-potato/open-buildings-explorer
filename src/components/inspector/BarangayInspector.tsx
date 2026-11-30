@@ -11,6 +11,7 @@ import { reportToCsv } from '../../reports/export';
 import { requestReport } from '../../reports/request';
 import { barangayView, loadBarangayBundle, type BarangayBundle, type Rank } from '../../utils/barangayData';
 import { PLACE_SLUG } from '../../utils/place';
+import { loadBuildingSocio, type BarangaySocio, type LguSocio } from '../../utils/buildingSocio';
 import { BarList, ChartCard, Columns, DetailSection, KvTable, ShareLines, StackBar, StatTile, compact } from './charts';
 import { SURGE_COLORS, electricityColors } from '../../theme/palette';
 import { formatPhp } from './format';
@@ -36,6 +37,20 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
   const { populationSource, setActiveView, buildingPois } = useTwinStore();
   const [bundle, setBundle] = useState<BarangayBundle | null>(null);
   const [copied, setCopied] = useState(false);
+  const [socio, setSocio] = useState<{ brgy: BarangaySocio | null; lgu: LguSocio } | null>(null);
+
+  useEffect(() => {
+    setSocio(null);
+    let live = true;
+    void loadBuildingSocio(BASE, place).then((t) => {
+      if (!live || !t) return;
+      const i = t.meta.barangays.indexOf(name);
+      setSocio({ brgy: i >= 0 ? t.meta.perBarangay[i] ?? null : null, lgu: t.meta.lgu });
+    });
+    return () => {
+      live = false;
+    };
+  }, [place, name]);
 
   useEffect(() => {
     setBundle(null);
@@ -269,6 +284,29 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
             rows={el.classes.map((c) => [c.label, n0(c.buildings), n0(c.people)])}
           />
           <KvTable columns={['Year', 'Lit share', 'LGU']} rows={el.litShare.map((p, i) => [String(p.year), p.share === null ? '–' : `${Math.round(p.share * 100)}%`, el.lguLitShare[i]?.share == null ? '–' : `${Math.round((el.lguLitShare[i].share ?? 0) * 100)}%`])} />
+        </DetailSection>
+      )}
+
+      {socio?.brgy && (
+        <DetailSection title="Households (estimate, NOSEPT 2022)">
+          <KvTable
+            columns={['', name, 'LGU']}
+            rows={[
+              ['Households', n0(socio.brgy.households), n0(socio.lgu.households)],
+              ['Cars', n0(socio.brgy.cars), n0(socio.lgu.cars)],
+              ['Motorcycles', n0(socio.brgy.motorcycles), n0(socio.lgu.motorcycles)],
+              ['Households with a car', `${Math.round(socio.brgy.carShare * 100)}%`, `${Math.round(socio.lgu.households_car_share * 100)}%`],
+              ['Motorcycle only', `${Math.round(socio.brgy.motoShare * 100)}%`, `${Math.round(socio.lgu.households_motorcycle_only_share * 100)}%`],
+              ['No vehicle', `${Math.round(socio.brgy.noVehicleShare * 100)}%`, `${Math.round(socio.lgu.households_no_vehicle_share * 100)}%`],
+              ['Below the poverty line', `${Math.round(socio.brgy.poverty * 100)}%`, `${Math.round(socio.lgu.poverty_share * 100)}%`],
+              ['Piped water (level 3)', `${Math.round(socio.brgy.pipedWater * 100)}%`, `${Math.round(socio.lgu.piped_water_share * 100)}%`],
+              ['Basic sanitation', `${Math.round(socio.brgy.sanitation * 100)}%`, `${Math.round(socio.lgu.sanitation_share * 100)}%`],
+            ]}
+          />
+          <p className="insp-chart-note">
+            Modelled from LGU tables (LTO 2021 registrations, PSA 2018 poverty, PHO 2021 water and sanitation); the LGU column
+            matches them, the barangay split is an estimate.
+          </p>
         </DetailSection>
       )}
 

@@ -11,6 +11,8 @@ export type BuildingColorMode =
   | 'population'
   | 'yearBuilt'
   | 'electricity'
+  | 'vehicles'
+  | 'poverty'
   | 'landValue'
   | 'hazard'
   | 'services';

@@ -9,6 +9,14 @@ import type { BuildingPoiItem } from '../../layers/types';
 import { buildGersIndex, gersKey } from '../../reports/tripGeneration';
 import { barangayView, buildingVsBarangay, loadBarangayBundle, type BarangayBundle } from '../../utils/barangayData';
 import { loadBuildingElectrification, lookupBuildingElectrification, type BuildingElectrification } from '../../utils/buildingElectrification';
+import { loadBuildingSocio, lookupBuildingSocio, type BuildingSocio } from '../../utils/buildingSocio';
+import {
+  SCHOOL_LEVEL_LABELS,
+  loadFacilityCapacity,
+  lookupFacility,
+  type HospitalCapacity,
+  type SchoolCapacity,
+} from '../../utils/facilityCapacity';
 import { loadBuildingFirstSeen, lookupBuildingFirstSeen, type BuildingFirstSeen } from '../../utils/buildingFirstSeen';
 import { loadBuildingHazard, lookupBuildingHazard, type BuildingHazard } from '../../utils/buildingHazard';
 import {
@@ -79,6 +87,8 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
   const [populationWp, setPopulationWp] = useState<BuildingPopulation | null>(null);
   const [firstSeen, setFirstSeen] = useState<BuildingFirstSeen | null>(null);
   const [electricity, setElectricity] = useState<BuildingElectrification | null>(null);
+  const [socio, setSocio] = useState<BuildingSocio | null>(null);
+  const [facility, setFacility] = useState<{ school: SchoolCapacity | null; hospital: HospitalCapacity | null } | null>(null);
   const [tripStat, setTripStat] = useState<{ out: number; in: number; hours: number } | null>(null);
   const [bundle, setBundle] = useState<BarangayBundle | null>(null);
   const [poisExpanded, setPoisExpanded] = useState(false);
@@ -91,6 +101,8 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
     setPopulationWp(null);
     setFirstSeen(null);
     setElectricity(null);
+    setSocio(null);
+    setFacility(null);
     setPoisExpanded(false);
     setCopiedId(false);
     if (!gersId) return;
@@ -100,6 +112,8 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
     void loadBuildingPopulation(BASE, 'worldpop', place).then((t) => live && t && setPopulationWp(lookupBuildingPopulation(t, gersId)));
     void loadBuildingElectrification(BASE, place).then((t) => live && t && setElectricity(lookupBuildingElectrification(t, gersId)));
     void loadBuildingFirstSeen(BASE, place).then((t) => live && t && setFirstSeen(lookupBuildingFirstSeen(t, gersId)));
+    void loadBuildingSocio(BASE, place).then((t) => live && t && setSocio(lookupBuildingSocio(t, gersId)));
+    void loadFacilityCapacity(BASE, place).then((t) => live && t && setFacility(lookupFacility(t, gersId)));
     void loadBuildingHazard(BASE, place).then((t) => live && t && setHazard(lookupBuildingHazard(t, gersId)));
     return () => {
       live = false;
@@ -480,6 +494,61 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
             ]}
           />
           <p className="insp-chart-note">VIIRS pixels are about 500 m and HREA ends in 2020; homes with a few bulbs or solar can look dark.</p>
+        </DetailSection>
+      )}
+
+      {facility?.school && (
+        <DetailSection title={`School: ${facility.school.name} (estimate)`}>
+          <KvTable
+            rows={[
+              ...Object.entries(facility.school.enrolment).map(([lv, n]) => [
+                SCHOOL_LEVEL_LABELS[lv] ?? lv,
+                `${(n ?? 0).toLocaleString()} pupils`,
+              ]),
+              ['Total', `${facility.school.total.toLocaleString()} pupils`],
+              ['Buildings on the campus', String(facility.school.buildings.length)],
+            ]}
+          />
+          <p className="insp-chart-note">
+            The LGU&apos;s DepEd enrolment (NOSEPT 2022) split over its schools by level and building size; the school&apos;s own
+            roll may differ. Sources: {Array.from(new Set(Object.values(facility.school.source))).join('; ')}.
+          </p>
+        </DetailSection>
+      )}
+
+      {facility?.hospital && (
+        <DetailSection title={`Hospital: ${facility.hospital.name}`}>
+          <KvTable
+            rows={[
+              ['Level', facility.hospital.level ?? '–'],
+              ['Ownership', facility.hospital.ownership ?? '–'],
+              ['Beds', String(facility.hospital.beds)],
+            ]}
+          />
+          <p className="insp-chart-note">Beds: {facility.hospital.beds_source}.</p>
+        </DetailSection>
+      )}
+
+      {socio && socio.households > 0 && (
+        <DetailSection title="Households (estimate, NOSEPT 2022)">
+          <KvTable
+            rows={[
+              ['Households', socio.households < 10 ? socio.households.toFixed(1) : String(Math.round(socio.households))],
+              ['Cars', socio.cars.toFixed(socio.cars < 1 ? 2 : 1)],
+              ['Motorcycles', socio.motorcycles.toFixed(socio.motorcycles < 1 ? 2 : 1)],
+              [
+                'Households by vehicle',
+                `${Math.round(socio.carShare * 100)}% car · ${Math.round(socio.motoOnlyShare * 100)}% motorcycle only · ${Math.round(socio.noVehicleShare * 100)}% none`,
+              ],
+              ['Likely below the poverty line', `${Math.round(socio.poverty * 100)}%`],
+              ['Piped water to the house (level 3)', `${Math.round(socio.pipedWater * 100)}%`],
+              ['Basic sanitation', `${Math.round(socio.sanitation * 100)}%`],
+            ]}
+          />
+          <p className="insp-chart-note">
+            Modelled, not surveyed: LGU totals from the province&apos;s 2022 socio-economic profile (LTO 2021 registrations, PSA 2018
+            poverty, PHO 2021 water and sanitation) spread over homes by residents, BIR zonal value and barangay density.
+          </p>
         </DetailSection>
       )}
 

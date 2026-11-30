@@ -1,0 +1,14 @@
+{
+  "_comment": "Values NOSEPT 2022 does not have or garbles. Bacolod City is a highly urbanised city reported separately from the province, so it is missing from Tables 1.6A, 2.3C, 13.6 and 8.13A. Every entry gives a source or is flagged assumed; replace assumed values when an official figure is available (PSA 2020 CPH city tables, PSA small-area poverty estimates, Bacolod City Water District).",
+  "lgus": {
+    "bacolod": {
+      "hh_size_2015": { "value": 4.3, "assumed": true, "note": "set equal to the nearby cities in Table 1.6A (Bago 4.3, Silay and Talisay 4.4)" },
+      "hh_size_2020": { "value": 4.0, "assumed": true, "note": "set to the province 2020 average in Table 1.6A" },
+      "poverty_pct_2018": { "value": 5.0, "assumed": true, "note": "between Talisay (3.5) and the lowest-poverty municipalities (7.7-10.4) in Table 2.3C" },
+      "water_level1_share": { "value": 0.08, "assumed": true, "note": "city mostly on piped supply" },
+      "water_level2_share": { "value": 0.07, "assumed": true },
+      "water_level3_share": { "value": 0.85, "assumed": true, "note": "Bacolod City Water District service area" },
+      "basic_sanitation_share_2021": { "value": 0.9, "assumed": true, "note": "above the province average of 0.75 (Table 8.13A)" }
+    }
+  }
+}

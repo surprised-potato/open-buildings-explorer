@@ -73,6 +73,7 @@ import type { MeasureMode } from './MeasureControl';
 import { PLACE_SLUG, getPlaceMeta, setActivePlace } from '../utils/place';
 import { idAt, loadBuildingPopulation, residentsAt } from '../utils/buildingPopulation';
 import { electrificationIdAt, loadBuildingElectrification } from '../utils/buildingElectrification';
+import { loadBuildingSocio, socioIdAt, socioPercents, vehicleHomeWeights } from '../utils/buildingSocio';
 import { loadBuildingZonal, zonalIdAt, zonalValueAt } from '../utils/buildingZonal';
 import { hazardCodeAt, hazardIdAt, loadBuildingHazard } from '../utils/buildingHazard';
 import {
@@ -231,6 +232,15 @@ function buildGoogleSatelliteStyle(
       },
     ],
   };
+}
+
+/** Car and motorcycle trips start from vehicle-owning homes (building_socio.bin); skipped when it is absent. */
+function attachHomeVehicles(sim: MobilitySimulation, ds: MobilityDataset): void {
+  const b = ds.buildings;
+  if (!b?.gersIds) return;
+  void loadBuildingSocio(import.meta.env?.BASE_URL ?? '/').then((t) => {
+    if (t && b.gersIds) sim.setHomeVehicleWeights(vehicleHomeWeights(t, b.gersIds, b.count));
+  });
 }
 
 let pmtilesProtocolRegistered = false;
@@ -697,6 +707,37 @@ export function TwinViewport({
             { source: BUILDINGS_SOURCE_ID, sourceLayer: 'buildings', id: electrificationIdAt(table, i) },
             { el: table.cls[i] }
           );
+        }
+        if (i < table.n) requestAnimationFrame(step);
+      };
+      step();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [buildingColorMode, theme]);
+
+  // "Vehicles" / "Poverty" colour modes: whole-percent car-household share 'cs' and poverty likelihood 'pv'
+  // per building (building_socio.bin) as feature state, in chunks like the Electricity mode above.
+  useEffect(() => {
+    if (buildingColorMode !== 'vehicles' && buildingColorMode !== 'poverty') return;
+    // Region tiles carry these values as attributes.
+    if (regionFile('buildings')) return;
+    let cancelled = false;
+    void loadBuildingSocio(import.meta.env?.BASE_URL ?? '/').then((table) => {
+      if (!table || cancelled) return;
+      let i = 0;
+      const step = () => {
+        const map = mapRef.current;
+        if (cancelled) return;
+        if (!map || !map.getSource(BUILDINGS_SOURCE_ID)) {
+          window.setTimeout(step, 300);
+          return;
+        }
+        const end = Math.min(table.n, i + 6000);
+        for (; i < end; i += 1) {
+          const v = socioPercents(table, i);
+          if (v) map.setFeatureState({ source: BUILDINGS_SOURCE_ID, sourceLayer: 'buildings', id: socioIdAt(table, i) }, v);
         }
         if (i < table.n) requestAnimationFrame(step);
       };
@@ -2495,6 +2536,7 @@ export function TwinViewport({
         mobilityDatasetRef.current = simDataset;
         const sim = new MobilitySimulation(simDataset);
         if (live?.signalTimings.length) applySignalTimings(sim, live.signalTimings);
+        attachHomeVehicles(sim, simDataset);
         mobilitySimLiveVersionRef.current = getPlanState().liveVersion;
         mobilitySimRef.current = sim;
         setActiveSimulation(sim);
@@ -2813,6 +2855,7 @@ export function TwinViewport({
       mobilityDatasetRef.current = ds;
       const sim = new MobilitySimulation(ds);
       if (live?.signalTimings.length) applySignalTimings(sim, live.signalTimings);
+      attachHomeVehicles(sim, ds);
       mobilitySimRef.current = sim;
       setActiveSimulation(sim);
       overlayRef.current?.setProps({ layers: buildAllDeckLayers() });

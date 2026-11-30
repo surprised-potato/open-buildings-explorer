@@ -8,7 +8,7 @@ overlap), with its data as plain tile attributes the map can style directly.
 
 Inputs : public/data/<place>/<prefix>_{buildings,roads,base}.pmtiles, building_labels.geojson,
          building_population{,_worldpop}.bin + building_population.json, building_first_seen.bin,
-         building_electrification.bin, building_zonal.bin, building_hazard.bin, boundaries.geojson,
+         building_electrification.bin, building_zonal.bin, building_hazard.bin, building_socio.bin, boundaries.geojson,
          new_building_sites.geojson, hazards.geojson, transit_routes.geojson
 Outputs: public/data/_region/
          buildings_<k>.pmtiles  latitude bands of equal building count (GitHub Pages takes files under 100 MB),
@@ -52,7 +52,8 @@ LAYER_ZOOMS = {
     "roads": (12, 16), "roads_major": (8, 11), "base": (10, 15),
     "new_sites": (10, 16), "hazards": (10, 16), "transit": (10, 16),
 }
-MAGICS = {"BPOP": 0x504F5042, "BFSN": 0x4E534642, "BELE": 0x454C4542, "BZVL": 0x4C565A42, "BZHD": 0x44485A42}
+MAGICS = {"BPOP": 0x504F5042, "BFSN": 0x4E534642, "BELE": 0x454C4542, "BZVL": 0x4C565A42, "BZHD": 0x44485A42,
+          "BSOC": 0x434F5342}
 ZONAL_VALUE_UNIT = 5
 # Not used by the app; dropped to keep the buildings file under GitHub's 100 MB per-file limit.
 DROP_PROPS = {"mvt_id", "roof_shape", "roof_color", "facade_color", "orig_name", "orig_bclass", "subtype",
@@ -83,6 +84,12 @@ def table_columns(path: Path, kind: str) -> tuple[np.ndarray, dict[str, np.ndarr
         return ids, {"el": np.frombuffer(buf, "u1", n, o)}
     if kind == "BZHD":
         return ids, {"hz": np.frombuffer(buf, "u1", n, o)}
+    if kind == "BSOC":
+        # households x10 (u16), then after cars and motorcycles (u16 each) u8 x250: poverty, none, moto, car, ...
+        hh = np.frombuffer(buf, "<u2", n, o)
+        pov = np.frombuffer(buf, "u1", n, o + 6 * n)
+        car = np.frombuffer(buf, "u1", n, o + 9 * n)
+        return ids, {"hh": hh, "pv": np.round(pov / 2.5).astype(int), "cs": np.round(car / 2.5).astype(int)}
     if kind == "BZVL":
         values = np.frombuffer(buf, "<u2", n, o).astype(np.int64) * ZONAL_VALUE_UNIT
         o += 2 * n
@@ -126,6 +133,7 @@ class PlaceData:
             "el": table_columns(d / "building_electrification.bin", "BELE"),
             "zv": table_columns(d / "building_zonal.bin", "BZVL"),
             "hz": table_columns(d / "building_hazard.bin", "BZHD"),
+            "soc": table_columns(d / "building_socio.bin", "BSOC"),
         }
 
     def owned_ids(self) -> np.ndarray:
@@ -149,6 +157,10 @@ class PlaceData:
                         out[i]["brgy"] = self.barangays[b]
                 elif name == "wp":
                     out[i]["res_wp"] = round(float(cols["res"][r]), 1)
+                elif name == "soc":
+                    if int(cols["hh"][r]) > 0:  # only where people live
+                        out[i]["cs"] = int(cols["cs"][r])
+                        out[i]["pv"] = int(cols["pv"][r])
                 elif name == "zv":
                     if int(cols["zv"][r]) > 0:
                         out[i]["zv"] = int(cols["zv"][r])
@@ -189,7 +201,7 @@ class MassGrid:
         c = self.cells.get(key)
         if c is None:
             c = self.cells[key] = {"n": 0, "area": 0.0, "hsum": 0.0, "hn": 0, "res": 0.0, "res_wp": 0.0,
-                                   "lit": 0, "scored": 0, "cls": Counter(), "lgu": Counter()}
+                                   "lit": 0, "scored": 0, "socw": 0.0, "csw": 0.0, "pvw": 0.0, "cls": Counter(), "lgu": Counter()}
         c["n"] += 1
         c["area"] += area_m2
         if height:
@@ -197,6 +209,11 @@ class MassGrid:
             c["hn"] += area_m2
         c["res"] += attrs.get("res", 0.0)
         c["res_wp"] += attrs.get("res_wp", 0.0)
+        if "cs" in attrs and attrs.get("res", 0.0) > 0:
+            w = attrs["res"]
+            c["socw"] += w
+            c["csw"] += w * attrs["cs"]
+            c["pvw"] += w * attrs["pv"]
         el = attrs.get("el")
         if el in (2, 3, 4, 5):
             c["scored"] += 1
@@ -213,8 +230,8 @@ class MassGrid:
             t = g.cells.get(key)
             if t is None:
                 t = g.cells[key] = {"n": 0, "area": 0.0, "hsum": 0.0, "hn": 0, "res": 0.0, "res_wp": 0.0,
-                                    "lit": 0, "scored": 0, "cls": Counter(), "lgu": Counter()}
-            for k in ("n", "area", "hsum", "hn", "res", "res_wp", "lit", "scored"):
+                                    "lit": 0, "scored": 0, "socw": 0.0, "csw": 0.0, "pvw": 0.0, "cls": Counter(), "lgu": Counter()}
+            for k in ("n", "area", "hsum", "hn", "res", "res_wp", "lit", "scored", "socw", "csw", "pvw"):
                 t[k] += c[k]
             t["cls"].update(c["cls"])
             t["lgu"].update(c["lgu"])
@@ -235,6 +252,9 @@ class MassGrid:
             }
             if c["scored"]:
                 props["lit"] = round(c["lit"] / c["scored"], 2)
+            if c["socw"] > 0:
+                props["cs"] = round(c["csw"] / c["socw"])
+                props["pv"] = round(c["pvw"] / c["socw"])
             yield {"type": "Feature", "geometry": cell_polygon(cx, cy, self.size), "properties": props}
 
 
@@ -558,6 +578,7 @@ def main() -> int:
             "lgu": "owner LGU slug", "brgy": "barangay name", "res": "residents, census-matched",
             "res_wp": "residents, WorldPop", "fy": "first-seen code (0 none, 1 by 2016, 2..8 = 2017..2023)",
             "el": "electricity class (0 no data, 1 after 2020, 2 lit, 3 uncertain, 4 dark, 5 dark remote, 6 remote unscored)",
+            "cs": "estimated % of households with a car (building_socio.bin)", "pv": "estimated % poverty likelihood",
             "zv": "BIR zonal value PHP/m2", "zt": "zonal match tier", "hz": "bits 0-2 surge advisory, bit 3 low-lying",
         },
         "stats": stats,
