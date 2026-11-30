@@ -1,16 +1,17 @@
 /** Plan view: build a traffic scenario on the map and compare it with today's network. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   Ban,
   Download,
   FilePlus2,
   Gauge,
+  MousePointer2,
   Pencil,
   Play,
   Route,
   Square,
   TrafficCone,
-  Trash2,
   Undo2,
   Upload,
   X,
@@ -22,9 +23,9 @@ import {
   cancelCompare,
   clearPicked,
   ensurePlanData,
+  getPlanState,
   loadScenario,
   newScenario,
-  removeEdit,
   renameScenario,
   runCompare,
   scenarioJson,
@@ -32,13 +33,16 @@ import {
   setShowVolumeDelta,
   setTool,
   undoDraftPoint,
-  undoLastEdit,
   usePlanState,
   type PlanState,
   type PlanTool,
 } from '../scenario/store';
+import { DirectionInspector } from './plan/DirectionInspector';
+import { EditList } from './plan/EditList';
+import { JunctionInspector } from './plan/JunctionInspector';
+import { ScoreCard } from './plan/ScoreCard';
+import { segmentName } from './plan/describeEdit';
 import { DEFAULT_SPEED } from '../scenario/modeSpeeds';
-import type { ScenarioEdit } from '../scenario/types';
 import { SCENARIO_COLORS } from '../layers/builtins/scenarioLayer';
 import type { MobilityModeId } from '../utils/mobilityTypes';
 import { decodeSegment, roadClassLabel } from '../utils/roadInventory';
@@ -49,11 +53,13 @@ import { APP_BASE } from '../utils/appBase';
 /** Example scenarios shipped in scenarios/<place>/*.json. */
 const EXAMPLES = import.meta.glob('../../scenarios/*/*.json', { eager: true, import: 'default' }) as Record<string, unknown>;
 
-const TOOLS: Array<{ id: PlanTool; label: string; icon: typeof Ban; help: string }> = [
-  { id: 'close', label: 'Close', icon: Ban, help: 'Click roads on the map to pick them, then close them to all traffic or some modes.' },
-  { id: 'modify', label: 'Change', icon: Pencil, help: 'Click roads to pick them, then change lanes, speed limit or direction.' },
-  { id: 'road', label: 'New road', icon: Route, help: 'Click on an existing road to start, add bend points, and finish on another road. Ends snap to the network.' },
-  { id: 'signal', label: 'Signal', icon: TrafficCone, help: 'Click a junction to add, remove or retime its traffic signal.' },
+const TOOLS: Array<{ id: PlanTool; label: string; icon: typeof Ban; key: string; help: string }> = [
+  { id: 'select', label: 'Select', icon: MousePointer2, key: 'V', help: 'Click a junction or road to look at it. Nothing changes until you apply an edit.' },
+  { id: 'close', label: 'Close', icon: Ban, key: 'C', help: 'Click roads on the map to pick them, then close them to all traffic or some modes.' },
+  { id: 'direction', label: 'Direction', icon: ArrowLeftRight, key: 'D', help: 'Click roads to pick them, then make them one-way (either way) or two-way.' },
+  { id: 'junction', label: 'Junction', icon: TrafficCone, key: 'J', help: 'Click a junction to set how it is controlled, which turns are allowed, who has priority and its signal timing.' },
+  { id: 'road', label: 'New road', icon: Route, key: 'R', help: 'Click on an existing road to start, add bend points, and finish on another road. Ends snap to the network.' },
+  { id: 'modify', label: 'Lanes', icon: Pencil, key: 'L', help: 'Click roads to pick them, then change lanes, speed limit or capacity.' },
 ];
 
 const ROAD_CLASSES = ['trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential'];
@@ -61,40 +67,7 @@ const ROAD_CLASSES = ['trunk', 'primary', 'secondary', 'tertiary', 'unclassified
 function segLabel(st: PlanState, seg: number): string {
   const s = st.inventory ? decodeSegment(st.inventory, seg) : null;
   if (!s) return `Segment ${seg}`;
-  return `${s.name || `Unnamed ${roadClassLabel(s.hw).toLowerCase()}`}${s.bridge ? ' (bridge)' : ''} · ${Math.round(s.length_m)} m`;
-}
-
-function describeEdit(st: PlanState, e: ScenarioEdit): string {
-  const roads = (segs?: number[], edges?: number[]) => {
-    const names = new Set((segs ?? []).map((s) => (st.inventory ? decodeSegment(st.inventory, s)?.name : '') || 'unnamed road'));
-    const list = [...names].slice(0, 3).join(', ');
-    const more = names.size > 3 ? ` +${names.size - 3}` : '';
-    const n = (segs?.length ?? 0) + (edges?.length ?? 0);
-    return `${list}${more} (${n} piece${n === 1 ? '' : 's'})`;
-  };
-  switch (e.kind) {
-    case 'close':
-      return `Close ${roads(e.segments, e.edges)}${e.modes?.length ? ` to ${e.modes.join(', ')}` : ''}`;
-    case 'modify': {
-      const parts = [
-        e.lanesPerDir ? `${e.lanesPerDir} lane${e.lanesPerDir > 1 ? 's' : ''}/dir` : '',
-        e.speedKmh ? `${e.speedKmh} km/h` : '',
-        e.oneway ? (e.oneway === 'both' ? 'two-way' : `one-way ${e.oneway}`) : '',
-        e.capacityFactor && e.capacityFactor !== 1 ? `${Math.round(e.capacityFactor * 100)}% capacity` : '',
-      ].filter(Boolean);
-      return `Change ${roads(e.segments, e.edges)}: ${parts.join(', ')}`;
-    }
-    case 'addRoad':
-      return `New ${e.structure === 'bridge' ? 'bridge' : e.structure === 'tunnel' ? 'tunnel' : 'road'}${e.name ? ` “${e.name}”` : ''}: ${roadClassLabel(e.roadClass).toLowerCase()}, ${e.lanesPerDir} lane${e.lanesPerDir > 1 ? 's' : ''}/dir, ${e.speedKmh} km/h${e.twoWay ? '' : ', one-way'}`;
-    case 'signal':
-      return e.action === 'add'
-        ? `Add signal at junction ${e.node}${e.cycleSec ? ` (${e.cycleSec} s cycle)` : ''}`
-        : e.action === 'remove'
-          ? `Remove signal at junction ${e.node}`
-          : `Retime signal at junction ${e.node} to ${e.cycleSec ?? '?'} s`;
-    default:
-      return 'Edit';
-  }
+  return `${segmentName(st, seg)}${s.bridge ? ' (bridge)' : ''} · ${Math.round(s.length_m)} m`;
 }
 
 const fmt = (v: number, unit: string) =>
@@ -109,14 +82,25 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
     void ensurePlanData(APP_BASE);
   }, [st.place]);
 
+  // tool shortcuts (V C D J R L), Esc to leave the tool; ignored while typing
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      const el = ev.target as HTMLElement | null;
+      if (ev.metaKey || ev.ctrlKey || ev.altKey || el?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (ev.key === 'Escape') return setTool('none');
+      const t = TOOLS.find((x) => x.key.toLowerCase() === ev.key.toLowerCase());
+      if (t) setTool(getPlanState().tool === t.id ? 'none' : t.id);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // tool forms
   const [closeModes, setCloseModes] = useState<MobilityModeId[]>([]);
   const [lanes, setLanes] = useState('');
   const [speed, setSpeed] = useState('');
-  const [oneway, setOneway] = useState<'' | 'forward' | 'backward' | 'both'>('');
   const [capPct, setCapPct] = useState('');
   const [road, setRoad] = useState({ name: '', roadClass: 'secondary', lanes: 1, speed: 50, twoWay: true, structure: 'road' as 'road' | 'bridge' | 'tunnel' });
-  const [cycle, setCycle] = useState('90');
 
   const examples = useMemo(
     () =>
@@ -236,13 +220,15 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
             Add an edit
           </h3>
           <div className="segmented-control" role="tablist" aria-label="Map tool">
-            {TOOLS.map(({ id, label, icon: Icon }) => (
+            {TOOLS.map(({ id, label, icon: Icon, key }) => (
               <button
                 key={id}
                 type="button"
                 role="tab"
                 aria-selected={st.tool === id}
                 className={`segmented-btn ${st.tool === id ? 'active' : ''}`}
+                title={`${label} (${key})`}
+                aria-keyshortcuts={key}
                 onClick={() => setTool(st.tool === id ? 'none' : id)}
               >
                 <Icon size={12} /> {label}
@@ -298,15 +284,6 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
                       <input className="text-input" type="number" min={5} max={120} value={speed} placeholder="unchanged" onChange={(e) => setSpeed(e.target.value)} />
                     </label>
                     <label>
-                      Direction
-                      <select className="select-input" value={oneway} onChange={(e) => setOneway(e.target.value as typeof oneway)}>
-                        <option value="">unchanged</option>
-                        <option value="forward">One-way, as drawn in OSM</option>
-                        <option value="backward">One-way, against OSM drawing</option>
-                        <option value="both">Two-way</option>
-                      </select>
-                    </label>
-                    <label>
                       Capacity (%)
                       <input className="text-input" type="number" min={5} max={300} value={capPct} placeholder="100" onChange={(e) => setCapPct(e.target.value)} />
                     </label>
@@ -314,14 +291,13 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
                   <button
                     type="button"
                     className="btn btn-primary"
-                    disabled={st.picked.length === 0 || (!lanes && !speed && !oneway && !capPct)}
+                    disabled={st.picked.length === 0 || (!lanes && !speed && !capPct)}
                     onClick={() => {
                       addEdit({
                         kind: 'modify',
                         segments: st.picked,
                         ...(lanes ? { lanesPerDir: Number(lanes) } : {}),
                         ...(speed ? { speedKmh: Number(speed) } : {}),
-                        ...(oneway ? { oneway } : {}),
                         ...(capPct ? { capacityFactor: Number(capPct) / 100 } : {}),
                       });
                     }}
@@ -413,67 +389,27 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
             </div>
           )}
 
-          {st.tool === 'signal' && (
-            <div style={{ display: 'grid', gap: 6, fontSize: 11 }}>
-              {st.pickedNode === null ? (
-                <div style={{ color: 'var(--text-muted)' }}>No junction picked.</div>
-              ) : (
-                <>
-                  <div>Junction {st.pickedNode}</div>
-                  <label>
-                    Cycle length (s)
-                    <input className="text-input" type="number" min={30} max={240} value={cycle} onChange={(e) => setCycle(e.target.value)} />
-                  </label>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <button type="button" className="btn btn-primary" onClick={() => addEdit({ kind: 'signal', node: st.pickedNode!, action: 'add', cycleSec: Number(cycle) || undefined })}>
-                      Add signal
-                    </button>
-                    <button type="button" className="btn" onClick={() => addEdit({ kind: 'signal', node: st.pickedNode!, action: 'retime', cycleSec: Number(cycle) || 90 })}>
-                      Retime
-                    </button>
-                    <button type="button" className="btn" onClick={() => addEdit({ kind: 'signal', node: st.pickedNode!, action: 'remove' })}>
-                      Remove signal
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
+          {(st.tool === 'junction' || (st.tool === 'select' && st.pickedNode !== null)) && <JunctionInspector key={st.pickedNode ?? -1} st={st} />}
+          {st.tool === 'select' && st.pickedNode === null && st.picked.length > 0 && (
+            <ul style={{ margin: 0, paddingLeft: 16, fontSize: 11.5 }}>
+              {st.picked.map((sg) => (
+                <li key={sg}>{segLabel(st, sg)}</li>
+              ))}
+            </ul>
           )}
+          {st.tool === 'direction' && <DirectionInspector st={st} />}
         </section>
 
         <section className="layer-card">
-          <div className="control-row">
-            <h3 className="section-label" style={{ margin: 0 }}>
-              Edits ({scenario.edits.length})
-            </h3>
-            {scenario.edits.length > 0 && (
-              <button type="button" className="btn btn-ghost" onClick={undoLastEdit} title="Undo the last edit">
-                <Undo2 size={13} /> Undo
-              </button>
-            )}
-          </div>
-          {scenario.edits.length === 0 ? (
-            <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '4px 0 0' }}>No edits yet: this scenario is today’s network.</p>
-          ) : (
-            <ol style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 11.5, display: 'grid', gap: 4 }}>
-              {scenario.edits.map((e) => (
-                <li key={e.id}>
-                  <span style={{ display: 'flex', gap: 6, alignItems: 'flex-start', justifyContent: 'space-between' }}>
-                    <span>{e.label ?? describeEdit(st, e)}</span>
-                    <button type="button" className="btn btn-icon btn-ghost" style={{ width: 22, height: 22 }} aria-label="Delete edit" title="Delete" onClick={() => removeEdit(e.id)}>
-                      <Trash2 size={12} />
-                    </button>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
+          <EditList st={st} />
           {diag && scenario.edits.length > 0 && (
             <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 6, display: 'grid', gap: 3 }}>
               <div>
                 Network: {diag.closedEdges} closed, {diag.modifiedEdges} changed, {diag.addedEdges} new links
                 {diag.signalsAdded ? `, ${diag.signalsAdded} signal${diag.signalsAdded > 1 ? 's' : ''} added` : ''}
-                {diag.signalsRemoved ? `, ${diag.signalsRemoved} removed` : ''} · re-routed in {diag.ms} ms
+                {diag.signalsRemoved ? `, ${diag.signalsRemoved} removed` : ''}
+                {diag.controlsSet ? `, ${diag.controlsSet} junction${diag.controlsSet > 1 ? 's' : ''} re-controlled` : ''}
+                {diag.turnsBanned ? `, ${diag.turnsBanned} turn${diag.turnsBanned > 1 ? 's' : ''} banned` : ''} · re-routed in {diag.ms} ms
               </div>
               {diag.unreachablePairs.length > 0 && (
                 <div style={{ color: STATUS.critical }}>
@@ -490,6 +426,8 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
             </div>
           )}
         </section>
+
+        <ScoreCard st={st} />
 
         <section className="layer-card">
           <h3 className="section-label" style={{ marginTop: 0 }}>

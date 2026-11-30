@@ -455,14 +455,14 @@ function applyFlow(b: NetworkBuilder, edges: number[], flow: 'ab' | 'ba' | 'both
   for (const e of edges) {
     if (e < 0 || e >= b.nEdges) continue;
     const dir = link && e < link.edgeDir.length ? link.edgeDir[e] : 0;
-    if (flow === 'ab' && dir === -1) b.closeEdge(e);
-    if (flow === 'ba' && dir === 1) b.closeEdge(e);
+    const shut = (flow === 'ab' && dir === -1) || (flow === 'ba' && dir === 1);
+    if (shut) b.closeEdge(e);
     if (flow === 'both' && b.twin(e) < 0) {
       const rev = [...b.geom[e]].reverse();
       const t = b.scaledT0(e, 1, b.signalNodes.has(b.src[e]));
       touched.add(b.addEdge(b.dst[e], b.src[e], rev, b.cap[e], t, e));
     }
-    if (flow !== 'both') touched.add(e);
+    if (flow !== 'both' && !shut) touched.add(e); // the edges traffic keeps using
   }
   return true;
 }
@@ -657,7 +657,7 @@ export function applyScenario(base: MobilityDataset, scenario: Scenario, ctx: Sc
   }
   const b = new NetworkBuilder(base);
   const timings: SignalTiming[] = [];
-  for (const edit of scenario.edits) d.editEdges[edit.id] = applyEdit(b, edit, ctx, d, timings);
+  for (const edit of scenario.edits) d.editEdges[edit.id] = edit.enabled === false ? [] : applyEdit(b, edit, ctx, d, timings);
   if (b.nNodes >= MAX_U16 || b.nEdges >= MAX_U16) {
     throw new Error(`Scenario network has ${b.nNodes} nodes / ${b.nEdges} edges; the format allows ${MAX_U16 - 1}`);
   }

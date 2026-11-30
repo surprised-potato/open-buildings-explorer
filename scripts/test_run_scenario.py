@@ -23,6 +23,7 @@ from run_scenario import (  # noqa: E402
     kpis,
     prepare,
     split_polyline,
+    utility,
 )
 from engine import assign as fast_assign  # noqa: E402
 from engine.network import FastNetwork  # noqa: E402
@@ -157,6 +158,32 @@ class Edits(unittest.TestCase):
         self.assertAlmostEqual(P.net.t0["walk"][16], P.net.length[16] / walk_kmh * 60, places=4)
         car = min(20 * 0.95, 80)
         self.assertAlmostEqual(P.net.t0["car"][16], P.net.length[16] / car * 60 + 20 / 60, places=4)
+
+
+class ControlsAndUtility(unittest.TestCase):
+    def test_junction_control_and_direction_edits(self):
+        P, b = project()
+        app = apply_edits(P, scenario([
+            {"id": "j1", "kind": "junction", "node": 4, "control": "signal"},
+            {"id": "j2", "kind": "junction", "node": 4, "control": "allway-stop",
+             "approaches": [{"edge": 16, "banTurns": ["left", "u"]}]},
+            {"id": "j3", "kind": "junction", "node": 5, "control": "signal", "enabled": False},
+        ]), Resolver(P, b, None, None), set())
+        self.assertNotIn(4, app["signals"])  # the later all-way stop replaced the signal
+        self.assertNotIn(5, app["signals"])  # switched off
+        st = app["stats"]
+        self.assertEqual((st["signals_added"], st["signals_removed"], st["controls_set"]), (1, 1, 2))
+        self.assertEqual((st["controls_ignored"], st["turn_bans_ignored"], st["edits_off"]), (1, 2, 1))
+
+    def test_utility_scores_a_better_network_higher(self):
+        base = {"pcu_hours": 1000.0, "avg_speed_kmh": 20.0, "links_vc_085": 100, "unreachable_trips": 0.0, "person_trips": 1e5}
+        better = {**base, "pcu_hours": 900.0, "avg_speed_kmh": 22.0, "links_vc_085": 90}
+        worse = {**base, "unreachable_trips": 5000.0}
+        self.assertAlmostEqual(utility(base, base)["score"], 0.0)
+        self.assertAlmostEqual(utility(base, better)["terms"]["tripTime"], 50.0)  # 10% fewer hours x 5
+        self.assertGreater(utility(base, better)["score"], 0)
+        self.assertAlmostEqual(utility(base, worse)["terms"]["unreachable"], -40.0)  # 5% x 8
+        self.assertEqual(utility(base, better, {"tripTime": 0})["terms"]["tripTime"], 0.0)
 
 
 class ScenarioFiles(unittest.TestCase):

@@ -9,7 +9,12 @@ const DASH_ID = 'scenario-lines-dashed';
 const VOL_ID = 'scenario-volume';
 const CASING_ID = 'scenario-bridge-casing';
 const POINT_ID = 'scenario-points';
-const LAYER_IDS = [VOL_ID, CASING_ID, LINE_ID, DASH_ID, POINT_ID];
+const CHEVRON_ID = 'scenario-oneway-chevrons';
+const LEG_ID = 'scenario-junction-legs';
+const BAN_ID = 'scenario-turn-bans';
+const CTL_ID = 'scenario-control-points';
+const CTL_LABEL_ID = 'scenario-control-labels';
+const LAYER_IDS = [VOL_ID, CASING_ID, LINE_ID, DASH_ID, LEG_ID, BAN_ID, CHEVRON_ID, POINT_ID, CTL_ID, CTL_LABEL_ID];
 
 export const SCENARIO_COLORS = {
   closed: STATUS.critical,
@@ -20,6 +25,9 @@ export const SCENARIO_COLORS = {
   less: CAT.blue,
   picked: HIGHLIGHT.selected,
   draft: HIGHLIGHT.hover,
+  turnBan: STATUS.critical,
+  oneWay: CAT.violet,
+  controlChanged: CAT.violet,
 } as const;
 
 export const SCENARIO_LEGEND: LegendItem[] = [
@@ -27,6 +35,9 @@ export const SCENARIO_LEGEND: LegendItem[] = [
   { label: 'Closed to some modes', color: SCENARIO_COLORS.restricted, shape: 'line' },
   { label: 'Changed road', color: SCENARIO_COLORS.modified, shape: 'line' },
   { label: 'New road / bridge', color: SCENARIO_COLORS.newRoad, shape: 'line' },
+  { label: 'One-way direction (arrows)', color: SCENARIO_COLORS.oneWay, shape: 'line' },
+  { label: 'Banned turn', color: SCENARIO_COLORS.turnBan, shape: 'line' },
+  { label: 'Changed junction control', color: SCENARIO_COLORS.controlChanged, shape: 'circle' },
   { label: 'More traffic than today', color: SCENARIO_COLORS.more, shape: 'line' },
   { label: 'Less traffic than today', color: SCENARIO_COLORS.less, shape: 'line' },
 ];
@@ -113,10 +124,48 @@ export const scenarioLayer: TwinLayerDefinition = {
         },
       });
       map.addLayer({
+        id: LEG_ID,
+        type: 'line',
+        source: SCENARIO_SOURCE_ID,
+        filter: ['in', kind, ['literal', ['leg-major', 'leg-minor']]],
+        layout: { 'line-cap': 'round' },
+        paint: {
+          'line-color': SCENARIO_COLORS.picked,
+          'line-width': ['match', kind, 'leg-major', 7, 3],
+          'line-opacity': 0.9,
+        },
+      });
+      map.addLayer({
+        id: BAN_ID,
+        type: 'line',
+        source: SCENARIO_SOURCE_ID,
+        filter: ['==', kind, 'turn-ban'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        minzoom: 15,
+        paint: { 'line-color': SCENARIO_COLORS.turnBan, 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 2, 18, 5], 'line-dasharray': [0.6, 1.2] },
+      });
+      map.addLayer({
+        id: CHEVRON_ID,
+        type: 'symbol',
+        source: SCENARIO_SOURCE_ID,
+        filter: ['==', kind, 'oneway'],
+        layout: {
+          'symbol-placement': 'line',
+          'symbol-spacing': 45,
+          'text-field': '>',
+          'text-size': ['interpolate', ['linear'], ['zoom'], 13, 12, 18, 22],
+          'text-keep-upright': false,
+          'text-allow-overlap': true,
+          'text-ignore-placement': true,
+          'text-rotation-alignment': 'map',
+        },
+        paint: { 'text-color': SCENARIO_COLORS.oneWay, 'text-halo-color': casing, 'text-halo-width': 1.5 },
+      });
+      map.addLayer({
         id: POINT_ID,
         type: 'circle',
         source: SCENARIO_SOURCE_ID,
-        filter: ['==', ['geometry-type'], 'Point'],
+        filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['in', ['slice', kind, 0, 4], ['literal', ['ctl-', 'turn']]]]],
         paint: {
           'circle-radius': ['match', kind, 'draft-point', 4, 'draft-snap', 6, 8],
           'circle-color': [
@@ -137,6 +186,27 @@ export const scenarioLayer: TwinLayerDefinition = {
           'circle-stroke-color': casing,
           'circle-stroke-width': 2,
         },
+      });
+      map.addLayer({
+        id: CTL_ID,
+        type: 'circle',
+        source: SCENARIO_SOURCE_ID,
+        filter: ['in', ['slice', kind, 0, 4], ['literal', ['ctl-']]],
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 5, 17, 11],
+          'circle-color': ['match', kind, 'ctl-signal', STATUS.critical, 'ctl-allway-stop', STATUS.serious, 'ctl-yield', STATUS.warning, 'ctl-priority', CAT.blue, 'ctl-uncontrolled', NEUTRAL.other, SCENARIO_COLORS.controlChanged],
+          'circle-stroke-color': SCENARIO_COLORS.controlChanged,
+          'circle-stroke-width': 3,
+        },
+      });
+      map.addLayer({
+        id: CTL_LABEL_ID,
+        type: 'symbol',
+        source: SCENARIO_SOURCE_ID,
+        filter: ['any', ['in', ['slice', kind, 0, 4], ['literal', ['ctl-']]], ['==', kind, 'turn-ban-x']],
+        minzoom: 14.5,
+        layout: { 'text-field': ['get', 'label'], 'text-size': 11, 'text-offset': [0, 1.5], 'text-anchor': 'top', 'text-allow-overlap': true },
+        paint: { 'text-color': theme === 'light' ? '#0f172a' : '#f8fafc', 'text-halo-color': theme === 'light' ? 'rgba(255,255,255,0.9)' : 'rgba(11,18,32,0.9)', 'text-halo-width': 1.5 },
       });
     } else {
       updateScenarioOverlay(map);

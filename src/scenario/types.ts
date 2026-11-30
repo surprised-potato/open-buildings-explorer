@@ -17,6 +17,8 @@ interface EditBase {
   /** Unique within the scenario. */
   id: string;
   label?: string;
+  /** false = kept in the scenario but not applied (an edit can be switched off to test without it). */
+  enabled?: boolean;
 }
 
 /** Close roads to all modes, or only to the listed ones. */

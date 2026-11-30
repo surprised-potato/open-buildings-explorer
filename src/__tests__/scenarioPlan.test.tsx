@@ -77,7 +77,7 @@ describe.skipIf(!have)('Plan view store and panel (Bacolod)', () => {
     expect(plan.planOverlay().features.some((f) => f.properties.kind === 'new-bridge')).toBe(true);
 
     // signal at a junction
-    plan.setTool('signal');
+    plan.setTool('junction');
     plan.handlePlanClick({ lngLat: [ds.nodeLon[a], ds.nodeLat[a]], segment: null, junctionNode: 200 });
     expect(plan.getPlanState().pickedNode).toBe(200);
     plan.addEdit({ kind: 'signal', node: 200, action: 'add', cycleSec: 80 });
@@ -109,6 +109,50 @@ describe.skipIf(!have)('Plan view store and panel (Bacolod)', () => {
     // switching tools updates the help text
     fireEvent.click(screen.getByRole('tab', { name: /Close/ }));
     expect(screen.getByText(/Click roads on the map to pick them/)).toBeTruthy();
+  }, 120000);
+
+  it('sets junction control, priority and a banned turn from the inspector, and draws them', async () => {
+    const { junctionInfo } = await import('../scenario/junctionInfo');
+    const base = plan.getPlanState().base!;
+    let node = -1;
+    for (let n = 0; n < base.nNodes && node < 0; n += 1) {
+      const info = junctionInfo(base, n);
+      if (info && info.legs.length >= 3 && info.legs.some((l) => l.turns.includes('left')) && info.todayControl !== 'signal') node = n;
+    }
+    expect(node).toBeGreaterThanOrEqual(0);
+    const before = plan.getPlanState().scenario!.edits.length;
+    plan.setTool('junction');
+    plan.handlePlanClick({ lngLat: [base.nodeLon[node], base.nodeLat[node]], segment: null, junctionNode: node });
+    render(<ScenarioPanel onClose={() => {}} onGoSimulate={() => {}} />);
+    fireEvent.click(await screen.findByRole('radio', { name: /All-way stop/ }));
+    const left = screen.getAllByRole('button', { name: /left: allowed/ })[0];
+    fireEvent.click(left);
+    expect(left.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: /Apply to scenario/ }));
+    let st = plan.getPlanState();
+    const edit = st.scenario!.edits.find((e) => e.kind === 'junction' && e.node === node);
+    expect(edit && edit.kind === 'junction' && edit.control).toBe('allway-stop');
+    expect(edit && edit.kind === 'junction' && edit.approaches?.[0].banTurns).toEqual(['left']);
+    expect(st.applied!.diagnostics.turnsBanned).toBeGreaterThan(0);
+    const kinds = plan.planOverlay().features.map((f) => f.properties.kind);
+    expect(kinds).toContain('ctl-allway-stop');
+    expect(kinds).toContain('turn-ban');
+    expect(kinds).toContain('leg-major');
+
+    // applying again replaces the node's edit rather than stacking another
+    fireEvent.click(screen.getByRole('button', { name: /Apply to scenario/ }));
+    expect(plan.getPlanState().scenario!.edits.length).toBe(before + 1);
+
+    // switching the edit off removes its effect without deleting it
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Apply: .*all-way stop/i }));
+    st = plan.getPlanState();
+    expect(st.scenario!.edits.find((e) => e.kind === 'junction')!.enabled).toBe(false);
+    expect(st.applied!.dataset.turnBans).toBeUndefined();
+
+    // back to today removes the edit
+    fireEvent.click(screen.getByRole('button', { name: /Back to today/ }));
+    expect(plan.getPlanState().scenario!.edits.length).toBe(before);
+    act(() => plan.setTool('none'));
   }, 120000);
 
   it('compares the scenario with today', async () => {

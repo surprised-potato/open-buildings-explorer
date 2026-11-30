@@ -257,7 +257,8 @@ def apply_edits(P: Project, scenario: dict[str, Any], res: Resolver, base_signal
     signals = set(base_signals)
     warn: list[str] = []
     stats = {"closed": 0, "modified": 0, "added_edges": 0, "added_nodes": 0, "signals_added": 0, "signals_removed": 0,
-             "retimed_ignored": 0}
+             "retimed_ignored": 0, "controls_set": 0, "controls_ignored": 0, "turn_bans_ignored": 0,
+             "edits_off": 0}
     n_state_edges = len(ed.src)
 
     def snap(target: dict[str, Any]) -> int:
@@ -279,6 +280,9 @@ def apply_edits(P: Project, scenario: dict[str, Any], res: Resolver, base_signal
 
     for edit in scenario["edits"]:
         kind = edit["kind"]
+        if edit.get("enabled") is False:
+            stats["edits_off"] += 1
+            continue
         if kind == "close":
             bins = res.bin_edges(edit, warn)
             ids = [e for e in (res.state_edge(b) for b in bins) if e >= 0]
@@ -311,6 +315,42 @@ def apply_edits(P: Project, scenario: dict[str, Any], res: Resolver, base_signal
                     ed.add_edge(ed.dst[e], ed.src[e], ed.pts(e)[::-1], ed.cap[e], ed.t0ref[e], e)
                     stats["added_edges"] += 1
                 stats["modified"] += 1
+        elif kind == "direction":
+            flow = edit.get("flow")
+            for b in res.bin_edges(edit, warn):
+                e = res.state_edge(b)
+                if e < 0:
+                    continue
+                d = res.edge_dir(b)
+                if flow == "ab" and d == -1 or flow == "ba" and d == 1:
+                    ed.closed.add(e)
+                if flow == "both" and ed.twin(e) < 0:
+                    ed.add_edge(ed.dst[e], ed.src[e], ed.pts(e)[::-1], ed.cap[e], ed.t0ref[e], e)
+                    stats["added_edges"] += 1
+                stats["modified"] += 1
+        elif kind == "junction":
+            n = res.state_node(int(edit["node"]))
+            if n < 0:
+                warn.append(f"{edit['id']}: node {edit['node']} is not in the network")
+                continue
+            control = edit.get("control")
+            if control == "signal":
+                if n not in signals:
+                    stats["signals_added"] += 1
+                signals.add(n)
+                stats["controls_set"] += 1
+            elif control:
+                # signs, priority and no control have no delay model in a static assignment; the signal is dropped
+                if n in signals:
+                    stats["signals_removed"] += 1
+                signals.discard(n)
+                stats["controls_set"] += 1
+                if control != "uncontrolled":
+                    stats["controls_ignored"] += 1
+            if edit.get("cycleSec") or edit.get("greenSplitsSec"):
+                stats["retimed_ignored"] += 1
+            for a in edit.get("approaches", []):
+                stats["turn_bans_ignored"] += len(a.get("banTurns", []))
         elif kind == "addRoad":
             u = snap(edit["start"])
             v = snap(edit["end"])
@@ -401,6 +441,37 @@ def kpis(P: Project, r: fast_assign.AssignResult) -> dict[str, Any]:
         "gap": round(r.gap, 5) if math.isfinite(r.gap) else None,
         "converged": r.converged,
     }
+
+
+DEFAULT_UTILITY = {"tripTime": 5, "signalDelay": 3, "congestedLinks": 4, "speed": 2, "tripLength": 1, "unreachable": 8}
+
+
+def utility(base: dict[str, Any], scen: dict[str, Any], weights: dict[str, float] | None = None) -> dict[str, Any]:
+    """The browser's scoring function (src/scenario/utility.ts) on what a static assignment can measure.
+
+    tripTime <- PCU-hours, speed <- average speed, congestedLinks <- links at V/C >= 0.85,
+    unreachable <- unreachable trips as a % of person trips. signalDelay and tripLength are not measured here
+    and score 0. U = -sum(weight x change), changes in percent; a higher score is better.
+    """
+    w = {**DEFAULT_UTILITY, **(weights or {})}
+
+    def pct(k: str, floor: float = 1e-6, sign: int = 1) -> float:
+        a, b = base.get(k), scen.get(k)
+        if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+            return 0.0
+        return sign * 100.0 * (b - a) / max(abs(a), floor)
+
+    trips = scen.get("person_trips") or 1.0
+    changes = {
+        "tripTime": pct("pcu_hours"),
+        "speed": pct("avg_speed_kmh", sign=-1),
+        "congestedLinks": pct("links_vc_085", floor=5),
+        "unreachable": 100.0 * (scen.get("unreachable_trips", 0) - base.get("unreachable_trips", 0)) / trips,
+        "signalDelay": 0.0,
+        "tripLength": 0.0,
+    }
+    terms = {k: round(-max(0.0, float(w[k])) * c, 3) for k, c in changes.items()}
+    return {"score": round(sum(terms.values()), 3), "terms": terms, "weights": w}
 
 
 def delta(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
@@ -496,6 +567,7 @@ def run(place: Place, scenario_path: Path, state_dir: Path, iterations: int, per
             "base": kb,
             "scenario": ks,
             "change": delta(kb, ks),
+            "utility": utility(kb, ks, (scenario.get("utility") or {}).get("weights")),
             "mode_trips_change": {m: round(ks["mode_trips"].get(m, 0) - kb["mode_trips"].get(m, 0), 1) for m in kb["mode_trips"]},
             "links": changed_links(rb.total_flow, rs.total_flow, applied["n_state_edges"], applied["appended_from"],
                                    names, state_to_bin),

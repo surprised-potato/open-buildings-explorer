@@ -18,9 +18,10 @@ import {
 import { applyScenario, baselineDataset, type ScenarioResult } from './applyScenario';
 import { AM_PEAK, compareKpis, edgeVolumeDelta, runHeadless, type KpiDelta, type RunResult } from './compare';
 import { CLOSED_T0_SEC } from './modeSpeeds';
-import { emptyScenario, validateScenario, type Scenario, type ScenarioEdit, type SnapTarget } from './types';
+import { junctionInfo, scenarioRulesAt } from './junctionInfo';
+import { emptyScenario, validateScenario, type JunctionEdit, type Scenario, type ScenarioEdit, type SnapTarget, type UtilitySpec } from './types';
 
-export type PlanTool = 'none' | 'close' | 'modify' | 'road' | 'signal';
+export type PlanTool = 'none' | 'select' | 'close' | 'modify' | 'direction' | 'junction' | 'road';
 
 export interface DraftRoad {
   points: Array<[number, number]>;
@@ -218,6 +219,32 @@ export function addEdit(edit: NewEdit): void {
   set({ picked: [], pickedNode: null, draft: { points: [], start: null, end: null } }, true);
 }
 
+/** Switch an edit off or on without deleting it. */
+export function toggleEdit(id: string): void {
+  const s = state.scenario;
+  if (!s) return;
+  updateScenario({ ...s, edits: s.edits.map((e) => (e.id === id ? { ...e, enabled: e.enabled === false } : e)) });
+}
+
+/** Replace the edits that already set a junction's control or turns with one new edit for that node. */
+export function setJunctionEdit(edit: Omit<JunctionEdit, 'id' | 'kind'>): void {
+  const s = state.scenario;
+  if (!s) return;
+  const kept = s.edits.filter((e) => !((e.kind === 'junction' || e.kind === 'signal') && e.node === edit.node));
+  const id = `e${Date.now().toString(36)}${Math.floor(Math.random() * 1e3)}`;
+  const empty = !edit.control && !edit.approaches?.some((a) => a.banTurns?.length || a.priority) && !edit.cycleSec && !edit.greenSplitsSec;
+  updateScenario({ ...s, edits: empty ? kept : [...kept, { ...edit, id, kind: 'junction' }] });
+}
+
+/** Set the scoring weights saved with the scenario. */
+export function setUtility(utility: UtilitySpec | undefined): void {
+  const s = state.scenario;
+  if (!s) return;
+  const next = { ...s, utility, updatedAt: new Date().toISOString() };
+  saveDraft(next);
+  set({ scenario: next });
+}
+
 export function removeEdit(id: string): void {
   const s = state.scenario;
   if (!s) return;
@@ -375,13 +402,20 @@ export interface PlanClick {
 export function handlePlanClick(c: PlanClick): boolean {
   const { tool } = state;
   if (tool === 'none' || !state.base) return false;
-  if (tool === 'close' || tool === 'modify') {
+  if (tool === 'select') {
+    // inspect: a junction if one is under the cursor, else the road
+    const node = c.junctionNode ?? nearestNode(state.base, c.lngLat[0], c.lngLat[1], 25);
+    if (node >= 0 && c.segment === null) set({ pickedNode: node, picked: [] }, true);
+    else if (c.segment !== null) set({ picked: [c.segment], pickedNode: null }, true);
+    return true;
+  }
+  if (tool === 'close' || tool === 'modify' || tool === 'direction') {
     if (c.segment === null) return true;
     const picked = state.picked.includes(c.segment) ? state.picked.filter((s) => s !== c.segment) : [...state.picked, c.segment];
     set({ picked }, true);
     return true;
   }
-  if (tool === 'signal') {
+  if (tool === 'junction') {
     const node = c.junctionNode ?? nearestNode(state.base, c.lngLat[0], c.lngLat[1], 25);
     set({ pickedNode: node >= 0 ? node : null }, true);
     return true;
@@ -462,6 +496,34 @@ function edgeLine(ds: MobilityDataset, e: number): Array<[number, number]> {
   return out;
 }
 
+const CONTROL_LABEL: Record<string, string> = { signal: 'SIGNAL', priority: 'PRIORITY', 'allway-stop': 'STOP', yield: 'YIELD', uncontrolled: 'FREE', turns: 'TURNS', timing: 'TIMING' };
+
+const M_PER_DEG_LAT = 110_540;
+
+/** Point `m` metres from `from` towards `to` (small distances; local flat-earth). */
+function towards(from: [number, number], to: [number, number], m: number): [number, number] {
+  const kx = 111_320 * Math.cos((from[1] * Math.PI) / 180);
+  const dx = (to[0] - from[0]) * kx;
+  const dy = (to[1] - from[1]) * M_PER_DEG_LAT;
+  const len = Math.hypot(dx, dy) || 1;
+  return [from[0] + ((dx / len) * m) / kx, from[1] + ((dy / len) * m) / M_PER_DEG_LAT];
+}
+
+/** Map features for one banned turn: an approach-to-exit path and a cross on the approach. */
+function turnBanFeatures(ds: MobilityDataset, from: number, to: number): Feature[] {
+  const a = edgeLine(ds, from);
+  const b = edgeLine(ds, to);
+  if (a.length < 2 || b.length < 2) return [];
+  const node = a[a.length - 1];
+  const inPt = towards(node, a[a.length - 2], 18);
+  const outPt = towards(node, b[1], 18);
+  const cross = towards(node, a[a.length - 2], 9);
+  return [
+    { type: 'Feature', geometry: { type: 'LineString', coordinates: [inPt, node, outPt] }, properties: { kind: 'turn-ban', from, to } },
+    { type: 'Feature', geometry: { type: 'Point', coordinates: cross }, properties: { kind: 'turn-ban-x', label: 'X', from, to } },
+  ];
+}
+
 /** Everything the scenario overlay draws: edits, the current pick / draft, and the volume change. */
 export function planOverlay(): { type: 'FeatureCollection'; features: Feature[] } {
   const features: Feature[] = [];
@@ -471,6 +533,8 @@ export function planOverlay(): { type: 'FeatureCollection'; features: Feature[] 
   const baseEdges = state.base?.nEdges ?? ds.nEdges;
   const line = (e: number, kind: string, extra: Record<string, unknown> = {}) =>
     features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: edgeLine(ds, e) }, properties: { kind, edge: e, ...extra } });
+
+  const carOpen = (e: number) => ds.edgeT0Sec[3 * ds.nEdges + e] < 1e6;
 
   // volume change from the last comparison (drawn first, under the edits)
   const cmp = state.compare;
@@ -491,8 +555,18 @@ export function planOverlay(): { type: 'FeatureCollection'; features: Feature[] 
       for (const e of edges) line(e, edit.modes?.length ? 'restricted' : 'closed', { edit: edit.id });
     } else if (edit.kind === 'modify') {
       for (const e of edges) line(e, 'modified', { edit: edit.id });
+      if (edit.oneway && edit.oneway !== 'both') for (const e of edges) if (carOpen(e)) line(e, 'oneway', { edit: edit.id });
     } else if (edit.kind === 'addRoad') {
       for (const e of edges) if (e >= baseEdges && applied?.diagnostics.appendedFrom[e - baseEdges] === -1) line(e, edit.structure === 'bridge' ? 'new-bridge' : 'new-road', { edit: edit.id });
+    } else if (edit.kind === 'direction') {
+      for (const e of edges) if (carOpen(e)) line(e, 'oneway', { edit: edit.id });
+    } else if (edit.kind === 'junction' && edit.node < ds.nNodes) {
+      const ctl = edit.control ?? (edit.approaches?.some((a) => a.banTurns?.length || a.priority) ? 'turns' : 'timing');
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [ds.nodeLon[edit.node], ds.nodeLat[edit.node]] },
+        properties: { kind: `ctl-${ctl}`, label: CONTROL_LABEL[ctl] ?? '', edit: edit.id },
+      });
     } else if (edit.kind === 'signal' && edit.node < ds.nNodes) {
       features.push({
         type: 'Feature',
@@ -512,6 +586,21 @@ export function planOverlay(): { type: 'FeatureCollection'; features: Feature[] 
       geometry: { type: 'Point', coordinates: [state.base.nodeLon[state.pickedNode], state.base.nodeLat[state.pickedNode]] },
       properties: { kind: 'picked-node' },
     });
+  }
+  // turn bans of the scenario: a bent line from the approach to the banned exit, with a cross on the approach
+  const bans = applied?.dataset.turnBans;
+  if (bans) for (let i = 0; i + 1 < bans.length; i += 2) features.push(...turnBanFeatures(ds, bans[i], bans[i + 1]));
+
+  // the selected junction: its legs (major = thick) and the turns that exist
+  if (state.pickedNode !== null && state.base && state.tool !== 'none') {
+    const info = junctionInfo(applied?.dataset ?? state.base, state.pickedNode);
+    const rules = state.scenario ? scenarioRulesAt(state.scenario, state.pickedNode) : new Map();
+    for (const leg of info?.legs ?? []) {
+      const major = rules.get(leg.edge)?.priority ? rules.get(leg.edge)!.priority === 'major' : leg.autoMajor;
+      const pts = edgeLine(ds, leg.edge);
+      const tail = pts.slice(-2);
+      if (tail.length === 2) features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: tail }, properties: { kind: major ? 'leg-major' : 'leg-minor', label: leg.compass } });
+    }
   }
   const d = state.draft;
   if (d.points.length >= 2) features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: d.points }, properties: { kind: 'draft' } });

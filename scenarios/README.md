@@ -8,7 +8,16 @@ browser.
 - `modify`: changes `lanesPerDir`, `speedKmh`, `oneway` (`forward` / `backward` / `both`) or `capacityFactor`.
 - `addRoad`: adds a road, bridge or tunnel between two ends snapped to a node (`{"node": n}`) or part-way
   along an edge (`{"edge": e, "t": 0.4}`).
-- `signal`: adds, removes or retimes the traffic signal at a simulation node.
+- `signal`: adds, removes or retimes the traffic signal at a simulation node (older form; `junction` covers it).
+- `junction`: sets how a simulation node is controlled (`control`: `signal`, `priority`, `allway-stop`, `yield`
+  or `uncontrolled`), per approach (`approaches[]`, the edge that ends at the node) which turns are banned
+  (`banTurns`: `left`, `straight`, `right`, `u`, classified by angle) and whether it has priority (`priority`:
+  `major` or `minor`), and the signal timing (`cycleSec`, `greenSplitsSec`). One edit per junction replaces
+  earlier ones in the app.
+- `direction`: makes roads one-way along (`ab`) or against (`ba`) the OSM drawing direction, or two-way (`both`).
+- Every edit may carry `"enabled": false` to keep it in the file without applying it.
+- `utility`: how the scenario is scored (`weights` for `tripTime`, `signalDelay`, `congestedLinks`, `speed`,
+  `tripLength`, `unreachable`; see `src/scenario/utility.ts`). `U = -sum(weight x change in %)`, higher is better.
 
 Segment ids refer to `public/data/<place>/road_inventory.json`, and node and edge ids to that place's
 `mobility_network.bin`. `base` records the network size the scenario was drawn on, and the app warns when it
@@ -16,8 +25,12 @@ no longer matches (after an OSM refresh).
 
 ## In the app
 
-Open the **Plan** view (key 5). Pick roads or junctions on the map with the Close, Change, New road and
-Signal tools. Every edit re-routes the network at once, and the panel lists barangay pairs that lose their
+Open the **Plan** view (key 5). Pick roads or junctions on the map with the Select (V), Close (C), Direction
+(D), Junction (J), New road (R) and Lanes (L) tools; Esc leaves the tool. The Junction tool shows each approach
+with its turns (click an arrow to ban or allow it), priority, the control type and the signal timing. Changed
+junctions show their control on the map, banned turns are red dashed paths, and one-way roads carry arrows.
+Edits can be switched off with their checkbox to test the scenario without them. The **Score** card sets the
+weights of the scoring function and, after a comparison, shows what moved the score. Every edit re-routes the network at once, and the panel lists barangay pairs that lose their
 connection. **Compare AM peak** runs today's network and the scenario through the same morning simulation
 and shows the change in trip time, congestion and signal delay, plus a map of where traffic moves.
 **Run in Simulate** makes the live simulation use the scenario network. **Save** downloads the scenario as
@@ -39,4 +52,7 @@ peak hours on today's network and on the scenario. The results go to `build/<pla
   the links that gain or lose the most traffic, by street.
 - `link_flows.npz`: the flow on every link.
 
-Signal retiming has no effect in a static assignment, and the report counts it as ignored.
+Signal retiming, turn bans and the delay of stop and give-way signs have no effect in a static assignment, and the
+report counts them as ignored (`retimed_ignored`, `turn_bans_ignored`, `controls_ignored`). Each period also
+carries a `utility` score computed with the scenario's weights on the measures an assignment has (PCU-hours,
+speed, links at V/C of 0.85 or more, unreachable trips; signal delay and trip length score 0).
