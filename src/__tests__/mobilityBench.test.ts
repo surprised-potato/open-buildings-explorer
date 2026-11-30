@@ -24,6 +24,7 @@ describe.skipIf(!RUN)('mobility benchmark', () => {
     if (process.env.CRIT) CONGESTION_TUNING.critScale = Number(process.env.CRIT);
     for (const agents of (process.env.AGENTS ? [Number(process.env.AGENTS)] : [15000, 25000])) {
       const sim = new MobilitySimulation(ds, 7);
+      sim.setMovementModel(process.env.MODEL === 'queue' ? 'queue' : 'lane');
       const params: any = {
         targetAgents: agents, betaScale: 1, selectedBarangayName: null, barangayFilter: 'all',
         terrainEnabled: false, terrainExaggeration: 1, opacity: 1, congestionEnabled: process.env.CONG !== '0',

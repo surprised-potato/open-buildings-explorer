@@ -1,6 +1,6 @@
 import { MapPin } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { getActiveSimulation } from '../utils/mobilitySim';
+import { getActiveSimulation, getPreferredMovementModel, setPreferredMovementModel } from '../utils/mobilitySim';
 import { useTwinStore } from '../layers/registry';
 import {
   MOBILITY_MODE_HEX,
@@ -367,6 +367,8 @@ export function MobilityTabPanel({
             onChange={(e) => setMobilityShowCongestedRoads(e.target.checked)}
           />
         </div>
+
+        <LaneModelToggle disabled={!mobilityCongestionEnabled} />
 
         <div className="control-row" style={{ marginTop: 2 }}>
           <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Color By</span>
@@ -855,6 +857,37 @@ export function MobilityTabPanel({
           </div>
         )}
       </section>
+    </>
+  );
+}
+
+/**
+ * Lane-level vehicles (IDM car-following, lane changes, motorcycles filtering, give-way, jeepney stops) or the
+ * simpler single-file queue model. Fast-forward always uses the queue model.
+ */
+function LaneModelToggle({ disabled }: { disabled: boolean }) {
+  const [lane, setLane] = useState(() => getPreferredMovementModel() === 'lane');
+  return (
+    <>
+      <div className="layer-row">
+        <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Lane-level vehicles</span>
+        <input
+          type="checkbox"
+          switch=""
+          checked={lane}
+          disabled={disabled}
+          aria-label="Toggle lane-level vehicle movement"
+          onChange={(e) => {
+            setLane(e.target.checked);
+            setPreferredMovementModel(e.target.checked ? 'lane' : 'queue');
+          }}
+        />
+      </div>
+      <p style={{ fontSize: 11, color: 'var(--text-secondary)', margin: '2px 0 6px' }}>
+        {lane
+          ? 'Vehicles follow each other in lanes, change lanes for turns, motorcycles filter between cars, side streets give way and jeepneys stop at the kerb. Above about 4 simulated seconds per frame the simple queue model takes over.'
+          : 'Vehicles move single file with speeds from a congestion curve.'}
+      </p>
     </>
   );
 }

@@ -1,6 +1,11 @@
 import { TreeSolver, buildOutAdjacency } from './routeTrees';
 import { buildingGersId } from './mobilityLoader';
 import { OdSampler } from '../demand/odSampler';
+import { LaneEngine, type SignalView } from '../sim/lanes/engine';
+import { LaneNetwork } from '../sim/lanes/network';
+import type { LaneRunner } from '../sim/lanes/runner';
+import { spawnLaneWorker } from '../sim/lanes/spawnWorker';
+import { WorkerLaneRunner } from '../sim/lanes/workerRunner';
 import {
   BAKED_OSM_SIGNAL_DELAY_SEC,
   JunctionSignalController,
@@ -244,10 +249,31 @@ export interface TripTally {
   simSec: number;
 }
 
+/**
+ * How motorised vehicles move. 'lane': the lane-level microsimulation (src/sim/lanes: IDM car-following,
+ * MOBIL lane changes, motorcycle sublanes, give-way, jeepney stops). 'queue': the earlier single-file model
+ * with BPR slow-downs. Fast-forward (more than LANE_MAX_DT_SEC of simulated time per frame) always uses the
+ * queue model with analytical signal delay.
+ */
+export type MovementModel = 'lane' | 'queue';
+const LANE_MAX_DT_SEC = 4;
+let preferredMovementModel: MovementModel = 'lane';
+export function getPreferredMovementModel(): MovementModel {
+  return preferredMovementModel;
+}
+/** Set the movement model for the running simulation and any started later. */
+export function setPreferredMovementModel(m: MovementModel): void {
+  preferredMovementModel = m;
+  activeSimulation?.setMovementModel(m);
+}
+
 /** The running simulation, for read-only consumers outside the map (reports). */
 let activeSimulation: MobilitySimulation | null = null;
 export function setActiveSimulation(sim: MobilitySimulation | null): void {
+  // The live map's simulation runs its lane engine in a Web Worker; report and scenario runs stay in-thread.
+  if (activeSimulation && activeSimulation !== sim) activeSimulation.useLaneWorker(false);
   activeSimulation = sim;
+  sim?.useLaneWorker(true);
 }
 export function getActiveSimulation(): MobilitySimulation | null {
   return activeSimulation;
@@ -348,6 +374,18 @@ export class MobilitySimulation {
   private readonly stackNodes: Int32Array;
   private readonly stackEdges: Int32Array;
   private readonly trunkScratch: Uint16Array;
+
+  // Lane-level movement (built on first use)
+  private movementModel: MovementModel = preferredMovementModel;
+  private lane: LaneRunner | null = null;
+  private laneWorkerWanted = false;
+  /** 1 when the lane engine holds this slot's current trip in sync with the cursor arrays. */
+  private readonly laneValid = new Uint8Array(MAX_AGENTS);
+  private laneRan = false;
+  private readonly laneCursor0 = new Int32Array(MAX_AGENTS);
+  private readonly laneElapsed0 = new Float32Array(MAX_AGENTS);
+  private laneSig: SignalView | null = null;
+  private laneCompletionsPerHour = 0;
 
   // Trips come from the province travel model (src/demand/odSampler.ts)
   private odSampler: OdSampler | null = null;
@@ -544,6 +582,114 @@ export class MobilitySimulation {
     };
   }
 
+  setMovementModel(m: MovementModel): void {
+    if (m === this.movementModel) return;
+    this.movementModel = m;
+    this.laneValid.fill(0);
+  }
+
+  getMovementModel(): MovementModel {
+    return this.movementModel;
+  }
+
+  /** The lane engine when it moved vehicles in the last step (null in queue mode or fast-forward). */
+  getLaneEngine(): LaneRunner | null {
+    return this.laneRan ? this.lane : null;
+  }
+
+  /** Whether the lane engine runs in a Web Worker (the live map) or in this thread (reports, tests). */
+  useLaneWorker(on: boolean): void {
+    if (on === this.laneWorkerWanted) return;
+    this.laneWorkerWanted = on;
+    this.lane?.dispose();
+    this.lane = null;
+    this.laneValid.fill(0);
+  }
+
+  /** True when the lane engine is running in a Web Worker. */
+  isLaneInWorker(): boolean {
+    return this.lane !== null && !this.lane.stepsSignals;
+  }
+
+  private ensureLaneEngine(): LaneRunner {
+    if (this.lane) return this.lane;
+    const ds = this.dataset;
+    const nE = ds.nEdges;
+    const netInput = LaneNetwork.inputFromDataset(ds);
+    const net = new LaneNetwork(netInput);
+    // Desired speeds from the free-flow times, without the static signal delay (the engine stops at signals)
+    const v0 = new Float32Array(5 * nE);
+    for (let m = 0; m < 5; m += 1) {
+      for (let e = 0; e < nE; e += 1) {
+        const raw = ds.edgeT0Sec[m * nE + e];
+        if (!(raw < BANNED_EDGE_SEC)) {
+          v0[m * nE + e] = 1;
+          continue;
+        }
+        const t = this.signals.edgeOsmBaked[e] === 1 && m >= 1 ? Math.max(0.5, raw - BAKED_OSM_SIGNAL_DELAY_SEC) : raw;
+        v0[m * nE + e] = Math.max(1.5, Math.min(30, (net.lenM[e]) / Math.max(0.05, t)));
+      }
+    }
+    const port = this.laneWorkerWanted ? spawnLaneWorker() : null;
+    this.lane = port
+      ? new WorkerLaneRunner(port, netInput, MAX_AGENTS, v0, this.modePcu, 0x1a2e)
+      : new LaneEngine(net, MAX_AGENTS, v0, this.modePcu, 0x1a2e);
+    this.laneSig = { enabled: true, state: this.signals.edgeSignalState, junction: this.signals.edgeJunctionIdx };
+    return this.lane;
+  }
+
+  /** Put slot i's current trip into the lane engine at its present cursor and progress. */
+  private placeInLane(i: number, signalsEnabled: boolean): void {
+    const eng = this.lane!;
+    const route = this.agentRoutes[i];
+    if (!route || route.length === 0 || !this.agentActive[i] || this.agentMode[i] === 0) {
+      eng.remove(i); // also clears a vehicle the worker holds but has not reported yet
+      this.laneValid[i] = 1;
+      return;
+    }
+    const m = this.agentMode[i];
+    const c = Math.min(route.length - 1, this.agentEdgeCursor[i]);
+    const e = route[c];
+    const freeDur = this.effectiveEdgeFreeDur(m, e, signalsEnabled);
+    const u = Math.max(0, Math.min(1, this.agentEdgeElapsedSec[i] / freeDur));
+    const atStart = c === 0 && this.agentEdgeElapsedSec[i] <= 0;
+    const vStart = atStart ? 0 : 0.6 * eng.v0[m * this.dataset.nEdges + e];
+    eng.place(i, m, route, c, u * eng.net.lenM[e], vStart);
+    this.laneValid[i] = 1;
+  }
+
+  /** Copy the engine's position of slot i back into the cursor / elapsed arrays the rest of the sim reads. */
+  private syncFromLane(i: number, signalsEnabled: boolean): void {
+    const eng = this.lane!;
+    const route = this.agentRoutes[i];
+    if (!route || !eng.active[i]) return;
+    const m = this.agentMode[i];
+    const c1 = eng.cursor[i];
+    const e1 = route[c1];
+    const fd1 = this.effectiveEdgeFreeDur(m, e1, signalsEnabled);
+    const el1 = Math.min(fd1, (eng.s[i] / eng.net.lenM[e1]) * fd1);
+    const c0 = this.laneCursor0[i];
+    let progress: number;
+    if (c1 === c0) progress = el1 - this.laneElapsed0[i];
+    else {
+      progress = this.effectiveEdgeFreeDur(m, route[c0], signalsEnabled) - this.laneElapsed0[i] + el1;
+      for (let k = c0 + 1; k < c1; k += 1) progress += this.effectiveEdgeFreeDur(m, route[k], signalsEnabled);
+    }
+    this.agentEdgeCursor[i] = c1;
+    this.agentEdgeElapsedSec[i] = el1;
+    this.agentTotalElapsedSec[i] = Math.min(this.agentTotalDurSec[i], this.agentTotalElapsedSec[i] + Math.max(0, progress));
+    this.agentWaitingAtSignal[i] = eng.atSignal[i];
+  }
+
+  /** Speed as a share of the desired speed: the vehicle's own in lane mode, else the edge's congestion. */
+  private agentSpeedRatio(slot: number, modeIdx: number, edgeId: number, congestionEnabled: boolean): number {
+    if (this.laneRan && modeIdx !== 0 && this.lane && this.lane.active[slot]) {
+      const v0 = this.lane.v0[modeIdx * this.dataset.nEdges + edgeId];
+      return Math.max(0, Math.min(1, this.lane.v[slot] / Math.max(0.5, v0)));
+    }
+    return 1.0 / Math.max(1.0, this.getEffectiveEdgeMult(modeIdx, edgeId, congestionEnabled));
+  }
+
   getActiveDrawCount(): number {
     return this.activeDrawCount;
   }
@@ -691,9 +837,11 @@ export class MobilitySimulation {
    * share x mean trip duration (h). Falls back to the legacy constant without demand data.
    */
   peakConcurrentPeople(): number {
+    const tripMin = Math.max(5, Math.min(60, this.lastStats.avgTripMin > 0 ? this.lastStats.avgTripMin : 15));
+    const sampler = this.getOdSampler();
+    if (sampler && sampler.peakPersonsPerHour > 0) return sampler.peakPersonsPerHour * (tripMin / 60);
     const demand = this.dataset.meta.demand;
     if (!demand || !(demand.population > 0)) return CONCURRENT_CITY_PEOPLE_PEAK;
-    const tripMin = Math.max(5, Math.min(60, this.lastStats.avgTripMin > 0 ? this.lastStats.avgTripMin : 15));
     return demand.population * demand.trips_per_person * demand.peak_share * (tripMin / 60);
   }
 
@@ -902,8 +1050,8 @@ export class MobilitySimulation {
       if (vc > peakVcRatio) peakVcRatio = vc;
       if (vc >= 0.85) congestedEdgeCount += 1;
       const vc4 = vc * vc * vc * vc;
-      let mult = 1.0 + BPR_ALPHA * vc4;
-      if (isControlled && highSpeedBlend > 0) {
+      let mult = this.laneRan && this.lane ? this.lane.edgeMult(e) : 1.0 + BPR_ALPHA * vc4;
+      if (isControlled && highSpeedBlend > 0 && !this.laneRan) {
         const delaySec = this.signals.getAnalyticalDelaySec(e, vc);
         const carT0 = Math.max(1, this.effectiveEdgeFreeDur(3, e, signalsEnabled));
         if (carT0 < BANNED_EDGE_SEC) {
@@ -1108,6 +1256,7 @@ export class MobilitySimulation {
     _congestionEnabled = true
   ): void {
     const ds = this.dataset;
+    this.laneValid[slot] = 0;
     const sampler = this.getOdSampler();
     if (!sampler || ds.nZones === 0 || ds.nEdges === 0) {
       this.agentActive[slot] = 0;
@@ -1389,7 +1538,8 @@ export class MobilitySimulation {
       }
     }
 
-    const lateralOffsetM = modeIdx === 0 ? SIDEWALK_OFFSET_M : CARRIAGEWAY_OFFSET_M;
+    const inLane = this.laneRan && modeIdx !== 0 && this.lane !== null && this.lane.active[slot] === 1;
+    const lateralOffsetM = modeIdx === 0 ? SIDEWALK_OFFSET_M : inLane ? this.lane!.offsetFromLine(slot) : CARRIAGEWAY_OFFSET_M;
     const edgeLenM = edgeId < ds.edgeLenKm.length ? ds.edgeLenKm[edgeId] * 1000 : 0;
 
     let offEastM = segLenM > 0.25 ? uy * lateralOffsetM : 0;
@@ -1451,7 +1601,7 @@ export class MobilitySimulation {
       edgeId,
       params.congestionEnabled ?? true
     );
-    const speedRatio = this.agentWaitingAtSignal[slot] ? 0 : 1.0 / Math.max(1.0, effMult);
+    const speedRatio = this.agentWaitingAtSignal[slot] ? 0 : inLane ? this.agentSpeedRatio(slot, modeIdx, edgeId, true) : 1.0 / Math.max(1.0, effMult);
     const vehLenM = MODE_LENGTH_M[modeIdx] ?? 4.0;
     const tailLon = lon - (visUx * vehLenM) / mPerDegLon;
     const tailLat = lat - (visUy * vehLenM) / mPerDegLat;
@@ -1502,7 +1652,7 @@ export class MobilitySimulation {
           edgeId,
           params.congestionEnabled ?? true
         );
-        const speedRatio = 1.0 / Math.max(1.0, effMult);
+        const speedRatio = inLane ? this.agentSpeedRatio(slot, modeIdx, edgeId, true) : 1.0 / Math.max(1.0, effMult);
         if (speedRatio >= 0.8) {
           this.colors[cOff] = 16;
           this.colors[cOff + 1] = 185;
@@ -1558,6 +1708,75 @@ export class MobilitySimulation {
     }
   }
 
+  /** Advance motorised vehicles with the lane engine; respawn finished trips in place. */
+  private runLaneEngine(
+    dtSimSec: number,
+    diurnal: MobilityDiurnalState,
+    params: MobilitySimParams,
+    signalsEnabled: boolean,
+    signalControlMode: MobilitySimParams['signalControlMode'],
+    congestionEnabled: boolean
+  ): void {
+    const eng = this.ensureLaneEngine();
+    const n = this.activeDrawCount;
+    eng.scale = this.laneVehicleScale(n);
+    for (let i = 0; i < n; i += 1) {
+      if (!this.laneValid[i]) this.placeInLane(i, signalsEnabled);
+      this.laneCursor0[i] = this.agentEdgeCursor[i];
+      this.laneElapsed0[i] = this.agentEdgeElapsedSec[i];
+    }
+    for (let i = n; i < eng.capacity && i < n + 512; i += 1) if (eng.active[i]) eng.remove(i);
+    const sig = this.laneSig!;
+    sig.enabled = signalsEnabled;
+    const mode = signalControlMode ?? 'adaptive';
+    // In-thread the engine advances the signal clocks every substep; with a worker, once per frame here,
+    // from the queues in the worker's last snapshot.
+    if (!eng.stepsSignals) this.signals.step(dtSimSec, mode, eng.edgeQueuePcu, signalsEnabled);
+    const finished = eng.advance(dtSimSec, n, signalsEnabled ? sig : null, (h, q) => this.signals.step(h, mode, q, signalsEnabled));
+    for (let i = 0; i < n; i += 1) {
+      if (this.agentActive[i] && this.agentMode[i] !== 0) this.syncFromLane(i, signalsEnabled);
+    }
+    let finishedRoad = 0;
+    for (const slot of finished) {
+      if (slot >= n) continue;
+      finishedRoad += 1;
+      this.agentWaitingAtSignal[slot] = 0;
+      this.agentBlockedSec[slot] = 0;
+      this.spawnAgent(slot, diurnal, params.betaScale, false, congestionEnabled);
+      this.agentEdgeCursor[slot] = 0;
+      this.agentEdgeElapsedSec[slot] = 0;
+      this.placeInLane(slot, signalsEnabled);
+    }
+    this.edgeQueuePcu.set(eng.edgeQueuePcu);
+    // Simulated road-vehicle trips completed per hour (smoothed over about five simulated minutes)
+    const rate = (finishedRoad / dtSimSec) * 3600;
+    const a = 1 - Math.exp(-dtSimSec / 300);
+    this.laneCompletionsPerHour = this.laneCompletionsPerHour > 0 ? this.laneCompletionsPerHour + a * (rate - this.laneCompletionsPerHour) : 0;
+  }
+
+  /**
+   * Real road vehicles each simulated one stands for: the travel model's vehicle trips per hour divided by the
+   * simulation's own trip completions per hour. Flow-based, so slower trips (congestion) keep the same flow and
+   * the queues build as they would in reality. Starts from the free-flow trip times.
+   */
+  private laneVehicleScale(n: number): number {
+    const sampler = this.getOdSampler();
+    if (!sampler) return 1;
+    const real = sampler.roadVehiclesPerHour(this.simHours);
+    if (!(this.laneCompletionsPerHour > 0)) {
+      let road = 0;
+      let durSec = 0;
+      for (let i = 0; i < n; i += 1) {
+        if (!this.agentActive[i] || this.agentMode[i] === 0) continue;
+        road += 1;
+        durSec += this.agentTotalDurSec[i];
+      }
+      if (road === 0 || durSec <= 0) return 1;
+      this.laneCompletionsPerHour = road / (((durSec / road) * 1.15) / 3600);
+    }
+    return Math.max(0.5, Math.min(25, real / Math.max(1, this.laneCompletionsPerHour)));
+  }
+
   private resolveZoneIndex(name: string | null): number {
     if (!name) return -1;
     const idx = this.zoneNameToIdx.get(name.trim().toLowerCase());
@@ -1607,9 +1826,15 @@ export class MobilitySimulation {
     const highSpeedBlend = dtSimSec > 8 ? Math.min(1, (dtSimSec - 8) / 16) : 0;
     this.lastHighSpeedBlend = highSpeedBlend;
 
-    // Advance junction signal clocks using queues observed in the previous step, then clear
-    // per-edge queue accumulators so this step measures fresh waiting queues.
-    this.signals.step(dtSimSec, signalControlMode, this.edgeQueuePcu, signalsEnabled);
+    const useLane =
+      this.movementModel === 'lane' && dtSimSec > 0 && dtSimSec <= LANE_MAX_DT_SEC && congestionEnabled && this.dataset.nEdges > 0;
+    if (!useLane) this.laneValid.fill(0);
+    // In lane mode the engine advances the signal clocks every substep (see runLaneEngine).
+    if (!useLane) {
+      // Advance junction signal clocks using queues observed in the previous step, then clear
+      // per-edge queue accumulators so this step measures fresh waiting queues.
+      this.signals.step(dtSimSec, signalControlMode, this.edgeQueuePcu, signalsEnabled);
+    }
     this.edgeQueuePcu.fill(0);
     this.edgeDischargedFirst.fill(0);
     this.brakeCount = 0;
@@ -1644,7 +1869,9 @@ export class MobilitySimulation {
 
     // Monotonic 1D per-edge car-following, signal stop-line, and unsignalized intersection
     // right-of-way pre-pass (zero-alloc).
-    const useCarFollowing = dtSimSec > 0 && highSpeedBlend < 0.99;
+    if (useLane) this.runLaneEngine(dtSimSec, diurnal, params, signalsEnabled, signalControlMode, congestionEnabled);
+    this.laneRan = useLane;
+    const useCarFollowing = dtSimSec > 0 && highSpeedBlend < 0.99 && !useLane;
     if (useCarFollowing) {
       const nNodes = this.dataset.nNodes;
       for (let n = 0; n < nNodes; n += 1) {
@@ -1852,7 +2079,9 @@ export class MobilitySimulation {
         continue;
       }
 
-      if (dtSimSec > 0) {
+      if (useLane && this.agentMode[i] !== 0) {
+        if (this.agentWaitingAtSignal[i]) queuedAgentsAtSignals += 1;
+      } else if (dtSimSec > 0) {
         const modeIdx = this.agentMode[i];
         let cursor = this.agentEdgeCursor[i];
         let edgeElapsed = this.agentEdgeElapsedSec[i];
@@ -2498,7 +2727,8 @@ export class MobilitySimulation {
     const freeDurationMin = totalFreeDurSec / 60;
     const freeFlowSpeedKmh =
       freeDurationMin > 0 ? distanceKm / (freeDurationMin / 60) : 0;
-    const speedKmh = freeFlowSpeedKmh / Math.max(1.0, curMult);
+    const inLane = this.laneRan && modeIdx !== 0 && this.lane !== null && this.lane.active[agentIndex] === 1;
+    const speedKmh = inLane ? this.lane!.v[agentIndex] * 3.6 : freeFlowSpeedKmh / Math.max(1.0, curMult);
 
     let estRemainingSec = 0;
     const t0Base = modeIdx * ds.nEdges;

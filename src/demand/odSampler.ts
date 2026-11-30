@@ -82,7 +82,7 @@ interface HourTable {
 export class OdSampler {
   private table: HourTable | null = null;
   private readonly occupancy: number[];
-  private readonly hourStats: Array<{ persons: number; vehicles: number }>;
+  private readonly hourStats: Array<{ persons: number; vehicles: number; vehByMode: number[] }>;
   readonly peakVehiclesPerHour: number;
   readonly peakPersonsPerHour: number;
   readonly peakHour: number;
@@ -106,10 +106,11 @@ export class OdSampler {
     return this.dm.meta.purposes[p] !== 'nhb';
   }
 
-  private totals(hour: number): { persons: number; vehicles: number } {
+  private totals(hour: number): { persons: number; vehicles: number; vehByMode: number[] } {
     const { nPurposes, nModes, n, data } = this.dm;
     let persons = 0;
     let vehicles = 0;
+    const vehByMode = new Array(nModes).fill(0);
     const nn = n * n;
     for (let p = 0; p < nPurposes; p += 1) {
       const hb = this.isHomeBased(p);
@@ -120,14 +121,23 @@ export class OdSampler {
         for (let k = 0; k < nn; k += 1) s += data[base + k];
         persons += s * f;
         vehicles += (s * f) / this.occupancy[m];
+        vehByMode[m] += (s * f) / this.occupancy[m];
       }
     }
-    return { persons, vehicles };
+    return { persons, vehicles, vehByMode };
   }
 
   /** Person and vehicle trips starting in the given hour (whole LGU subarea). */
-  hourTotals(hour: number): { persons: number; vehicles: number } {
+  hourTotals(hour: number): { persons: number; vehicles: number; vehByMode: number[] } {
     return this.hourStats[((Math.floor(hour) % 24) + 24) % 24];
+  }
+
+  /** Vehicle trips starting this hour on the road (every mode except walking, mode 0). */
+  roadVehiclesPerHour(hour: number): number {
+    const v = this.hourTotals(hour).vehByMode;
+    let s = 0;
+    for (let m = 0; m < v.length; m += 1) if (this.dm.meta.modes[m] !== 'walk') s += v[m];
+    return s;
   }
 
   /** Vehicle trips this hour relative to the peak hour (0..1): scales how many agents are on the map. */
