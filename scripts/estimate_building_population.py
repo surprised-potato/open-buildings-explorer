@@ -37,13 +37,11 @@ from typing import Any
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from building_tables import MAGIC_BBLD, MAGIC_BPOP, MAGIC_BHZD as HAZARD_MAGIC  # noqa: E402
 from place import add_place_argument, current_place  # noqa: E402
 
 PLACE = current_place()
 OUT_DIR = PLACE.out_dir
-MAGIC_BBLD = 0x444C4242
-MAGIC_BPOP = 0x504F5042  # 'BPOP'
-HAZARD_MAGIC = 0x44485A42
 RESIDENT_SCALE = 10  # stored value = round(residents x 10); u16 -> max 6553.5 residents
 NO_BARANGAY = 0xFFFF
 BANDS = ("age_0_4", "age_5_14", "age_15_24", "age_25_59", "age_60_plus")

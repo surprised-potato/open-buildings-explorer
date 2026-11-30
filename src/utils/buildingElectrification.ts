@@ -3,9 +3,7 @@
  *  lookup is a binary search. After the ids come five u8 arrays: class, lightscore x250, nights-lit share
  *  x250 (255 = no settlement pixel), lit-since code, distance to the nearest lit pixel in 100 m steps. */
 
-import { PLACE_SLUG, placeFile } from './place';
-import { cachedByPlace } from './placeCache';
-import { uuidBytes } from './buildingPopulation';
+import { findUuid, makeTableLoader, readTableHeader, uuidAt } from './buildingTable';
 
 export const BUILDING_ELECTRIFICATION_MAGIC = 0x454c4542;
 export const HREA_FIRST_YEAR = 2013;
@@ -68,9 +66,7 @@ export function parseBuildingElectrification(
   buf: ArrayBuffer,
   meta: BuildingElectrificationMeta
 ): BuildingElectrificationTable {
-  const head = new Uint32Array(buf, 0, 4);
-  if (head[0] !== BUILDING_ELECTRIFICATION_MAGIC) throw new Error('Bad building_electrification.bin magic');
-  const n = head[2];
+  const n = readTableHeader(buf, BUILDING_ELECTRIFICATION_MAGIC, 'building_electrification.bin');
   const at = (k: number) => new Uint8Array(buf, 16 + n * 16 + k * n, n);
   return {
     n,
@@ -85,9 +81,7 @@ export function parseBuildingElectrification(
 }
 
 export function electrificationIdAt(table: BuildingElectrificationTable, i: number): string {
-  let hex = '';
-  for (let k = 0; k < 16; k += 1) hex += table.ids[i * 16 + k].toString(16).padStart(2, '0');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return uuidAt(table.ids, i);
 }
 
 export function litSinceLabel(code: number): string {
@@ -100,49 +94,21 @@ export function lookupBuildingElectrification(
   table: BuildingElectrificationTable,
   gersId: string
 ): BuildingElectrification | null {
-  const key = uuidBytes(gersId);
-  if (!key) return null;
-  let lo = 0;
-  let hi = table.n - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >>> 1;
-    const o = mid * 16;
-    let cmp = 0;
-    for (let i = 0; i < 16 && cmp === 0; i += 1) cmp = table.ids[o + i] - key[i];
-    if (cmp === 0) {
-      const cls = table.cls[mid];
-      const ls = table.lightscore[mid];
-      const pl = table.prplit[mid];
-      const rm = table.remote[mid];
-      return {
-        cls,
-        label: ELECTRIFICATION_CLASSES[cls] ?? 'No data',
-        lightscore: ls === 255 ? null : ls / 250,
-        nightsLit: pl === 255 ? null : pl / 250,
-        litSince: ls === 255 ? null : litSinceLabel(table.litSince[mid]),
-        distanceToLitM: rm === 255 ? null : rm * 100,
-      };
-    }
-    if (cmp < 0) lo = mid + 1;
-    else hi = mid - 1;
-  }
-  return null;
+  const mid = findUuid(table.ids, table.n, gersId);
+  if (mid < 0) return null;
+  const cls = table.cls[mid];
+  const ls = table.lightscore[mid];
+  const pl = table.prplit[mid];
+  const rm = table.remote[mid];
+  return {
+    cls,
+    label: ELECTRIFICATION_CLASSES[cls] ?? 'No data',
+    lightscore: ls === 255 ? null : ls / 250,
+    nightsLit: pl === 255 ? null : pl / 250,
+    litSince: ls === 255 ? null : litSinceLabel(table.litSince[mid]),
+    distanceToLitM: rm === 255 ? null : rm * 100,
+  };
 }
-
-const cached = new Map<string, Promise<BuildingElectrificationTable | null>>();
 
 /** Fetch once per LGU (the active one unless given). Resolves null when the files are absent (place not processed yet). */
-export function loadBuildingElectrification(base: string, slug: string = PLACE_SLUG): Promise<BuildingElectrificationTable | null> {
-  return cachedByPlace(cached, slug, async () => {
-    try {
-      const [b, j] = await Promise.all([
-        fetch(`${base}${placeFile('building_electrification.bin', slug)}`),
-        fetch(`${base}${placeFile('building_electrification.json', slug)}`),
-      ]);
-      if (!b.ok || !j.ok) return null;
-      return parseBuildingElectrification(await b.arrayBuffer(), (await j.json()) as BuildingElectrificationMeta);
-    } catch {
-      return null;
-    }
-  });
-}
+export const loadBuildingElectrification = makeTableLoader('building_electrification.bin', 'building_electrification.json', parseBuildingElectrification);

@@ -11,6 +11,7 @@ import {
   seqSteps,
   type Theme,
 } from '../../theme/palette';
+import { APP_BASE } from '../../utils/appBase';
 
 export const ROAD_INV_SOURCE_ID = 'road-inventory';
 export const ROAD_INV_JUNCTION_SOURCE_ID = 'road-inventory-junctions';
@@ -171,7 +172,7 @@ export const roadInventoryLayer: TwinLayerDefinition = {
     const by = ctx.roadInventoryColorBy ?? 'class';
     if (!visible && !map.getSource(ROAD_INV_SOURCE_ID)) return [];
     const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'http://localhost:5173';
-    const base = import.meta.env?.BASE_URL ?? '/';
+    const base = APP_BASE;
     if (!map.getSource(ROAD_INV_SOURCE_ID)) {
       map.addSource(ROAD_INV_SOURCE_ID, { type: 'vector', url: `pmtiles://${origin}${base}${placeFile('road_inventory.pmtiles')}` });
       map.addSource(ROAD_INV_JUNCTION_SOURCE_ID, { type: 'geojson', data: `${base}${placeFile('road_junctions.geojson')}` });

@@ -42,15 +42,13 @@ from typing import Any
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from building_tables import MAGIC_BELE as MAGIC, MAGIC_BFSN, MAGIC_BPOP, lookup, read_sorted_table  # noqa: E402
 from place import REPO_ROOT, add_place_argument, current_place  # noqa: E402
 
 PLACE = current_place()
 OUT_DIR = PLACE.out_dir
 HREA = REPO_ROOT / "data" / "hrea"
 YEARS = list(range(2013, 2021))
-MAGIC = 0x454C4542  # 'BELE'
-MAGIC_BPOP = 0x504F5042
-MAGIC_BFSN = 0x4E534642
 PIXEL = 1 / 3600
 NODATA = -999999.0
 LIT = 0.5  # lightscore at or above: likely electrified
@@ -152,33 +150,6 @@ def classify(ls: np.ndarray, dist_m: np.ndarray, post_2020: np.ndarray) -> np.nd
 
 def scale_u8(v: np.ndarray) -> np.ndarray:
     return np.where(np.isnan(v), 255, np.round(np.clip(v, 0, 1) * 250)).astype(np.uint8)
-
-
-def read_sorted_table(path: Path, magic: int, dtype: str) -> tuple[np.ndarray, np.ndarray] | None:
-    """(ids as (n,16) u1, first value array) from a sorted-id binary written by the pipeline."""
-    if not path.exists():
-        return None
-    buf = path.read_bytes()
-    m, _, n, _ = struct.unpack_from("<4I", buf, 0)
-    if m != magic:
-        return None
-    ids = np.frombuffer(buf, dtype="u1", count=16 * n, offset=16).reshape(n, 16)
-    vals = np.frombuffer(buf, dtype=dtype, count=n, offset=16 + 16 * n)
-    return ids, vals
-
-
-def lookup(table: tuple[np.ndarray, np.ndarray] | None, keys: np.ndarray, missing: float) -> np.ndarray:
-    """Values for (N,16) keys from a sorted table; `missing` where absent."""
-    out = np.full(len(keys), missing, dtype=np.float64)
-    if table is None or not len(keys):
-        return out
-    ids, vals = table
-    tv = ids.copy().view("V16").ravel()
-    kv = np.ascontiguousarray(keys).view("V16").ravel()
-    pos = np.clip(np.searchsorted(tv, kv), 0, len(tv) - 1)
-    hit = tv[pos] == kv
-    out[hit] = vals[pos[hit]]
-    return out
 
 
 def clusters(lon: np.ndarray, lat: np.ndarray, cls: np.ndarray, dist_m: np.ndarray, res_psa: np.ndarray,

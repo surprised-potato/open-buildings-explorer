@@ -1,12 +1,13 @@
 import type { TwinLayerDefinition } from '../types';
 import { getPlaceMeta, placeFile } from '../../utils/place';
+import { APP_BASE } from '../../utils/appBase';
 
 function getOriginAndBase(): string {
   const origin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
       : 'http://localhost:5173';
-  const base = import.meta.env?.BASE_URL ?? '/';
+  const base = APP_BASE;
   return `${origin}${base}`;
 }
 

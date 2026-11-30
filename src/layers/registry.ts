@@ -56,6 +56,7 @@ import type {
   TwinManifest,
 } from './types';
 import { onPlaceChange, placeFile } from '../utils/place';
+import { APP_BASE } from '../utils/appBase';
 
 const STORAGE_KEY = 'bacolod_twin_prefs_v2';
 
@@ -498,7 +499,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
 
   // Fetch the active LGU's manifest, barangay index, building-linked POIs, and DEM grid (again on every switch)
   useEffect(() => {
-    const base = import.meta.env?.BASE_URL ?? '/';
+    const base = APP_BASE;
     const controller = new AbortController();
 
     async function loadCityMetadata() {
@@ -610,7 +611,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
 
   // Load province-wide DEM variants catalogue once (Copernicus GLO-30, FABDEM, GEDTM-30)
   useEffect(() => {
-    const base = import.meta.env?.BASE_URL ?? '/';
+    const base = APP_BASE;
     const controller = new AbortController();
     fetch(`${base}data/_region/terrain.json`, {
       signal: controller.signal,
@@ -649,7 +650,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     }
 
     let cancelled = false;
-    const baseUrl = import.meta.env?.BASE_URL ?? '/';
+    const baseUrl = APP_BASE;
     const mergedManifest: DemManifest = {
       ...baseLoaded.manifest,
       source: `${variant.label} (${variant.resolutionM}m ${variant.kind})`,

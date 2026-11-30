@@ -43,8 +43,8 @@ import { SCENARIO_COLORS } from '../layers/builtins/scenarioLayer';
 import type { MobilityModeId } from '../utils/mobilityTypes';
 import { decodeSegment, roadClassLabel } from '../utils/roadInventory';
 import { STATUS } from '../theme/palette';
+import { APP_BASE } from '../utils/appBase';
 
-const BASE = import.meta.env?.BASE_URL ?? '/';
 
 /** Example scenarios shipped in scenarios/<place>/*.json. */
 const EXAMPLES = import.meta.glob('../../scenarios/*/*.json', { eager: true, import: 'default' }) as Record<string, unknown>;
@@ -106,7 +106,7 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    void ensurePlanData(BASE);
+    void ensurePlanData(APP_BASE);
   }, [st.place]);
 
   // tool forms

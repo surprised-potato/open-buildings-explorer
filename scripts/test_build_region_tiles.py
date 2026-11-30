@@ -59,7 +59,9 @@ class TableTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "pop.bin"
             bpop(p, ids(1, 2), [65, 12], [0, 0xFFFF])
-            pd.tables = {"psa": table_columns(p, "BPOP"), "wp": None, "fy": None, "el": None, "zv": None, "hz": None}
+            pd.tables = {"psa": table_columns(p, "BPOP"), "wp": None, "fy": None, "el": None, "zv": None, "hz": None, "soc": None}
+        pd.pupils = {}
+        pd.beds = {}
         a = pd.attributes(ids(2, 1, 9))
         self.assertEqual(a[0], {"res": 1.2})
         self.assertEqual(a[1], {"res": 6.5, "brgy": "Alpha"})

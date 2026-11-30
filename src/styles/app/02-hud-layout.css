@@ -1,0 +1,353 @@
+/* ============================================================================
+   Architectural Glassmorphic HUD Layout (Grid overlay prevents topbar overlap)
+   ============================================================================ */
+.twin-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-canvas);
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, auto);
+  grid-template-rows: auto minmax(0, 1fr) minmax(56px, auto);
+  gap: var(--hud-gap);
+  padding: var(--hud-gap);
+}
+
+.twin-viewport {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+.twin-viewport.drop-active::after {
+  content: 'Drop GeoJSON file to mount 3D layer';
+  position: absolute;
+  inset: 16px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--bg-glass-strong);
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-lg);
+  backdrop-filter: blur(12px);
+  pointer-events: none;
+}
+
+.glass-panel {
+  background: var(--bg-glass);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-md);
+  border-radius: var(--radius-md);
+}
+
+/* Top Bar */
+.hud-topbar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  position: relative;
+  min-height: var(--hud-topbar-height);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.hud-topbar-left,
+.hud-topbar-center,
+.hud-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-topbar-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.hud-topbar-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-topbar-subtitle {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Fixed-size top bar: one row at a set height; long content scrolls or truncates instead of wrapping. */
+.hud-topbar {
+  height: var(--hud-topbar-height);
+  flex-wrap: nowrap;
+}
+.hud-topbar-left {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.hud-topbar-brand {
+  width: 220px;
+  min-width: 0;
+}
+.hud-topbar-brand .place-switcher select {
+  max-width: 172px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hud-topbar-subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar-stats {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.hud-topbar-center {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.hud-topbar-center > .search-combobox,
+.hud-topbar-center > .active-barangay-chip {
+  flex-shrink: 0;
+}
+.active-barangay-chip {
+  max-width: 180px;
+}
+.active-barangay-focus > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.camera-presets {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+}
+.camera-presets::-webkit-scrollbar {
+  display: none;
+}
+.camera-presets > .pill-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.hud-topbar-right {
+  flex: 0 0 auto;
+}
+.basemap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  padding-left: 0;
+  padding-right: 0;
+}
+/* The building counts stay in the logo's tooltip when the bar is too narrow for the pill. */
+@media (max-width: 1700px) {
+  .hud-topbar .topbar-stats { display: none; }
+}
+
+/* Left Layer Dock */
+.hud-dock {
+  grid-column: 1;
+  grid-row: 2;
+  position: relative;
+  align-self: stretch;
+  justify-self: start;
+  width: var(--hud-dock-width);
+  max-height: 100%;
+  min-height: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: width 0.2s ease, transform 0.2s ease;
+}
+
+.hud-dock.collapsed {
+  align-self: start;
+  width: auto;
+}
+
+.hud-dock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.hud-dock-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Right Rail (Analytics + Feature Inspector) */
+.hud-right-rail {
+  grid-column: 3;
+  grid-row: 2;
+  position: relative;
+  align-self: stretch;
+  justify-self: end;
+  min-height: 0;
+  max-height: 100%;
+  z-index: 25;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--hud-gap);
+  pointer-events: none;
+}
+
+.hud-right-rail > * {
+  pointer-events: auto;
+}
+
+.hud-inspector,
+.hud-analytics {
+  position: relative;
+  max-height: 100%;
+  min-height: 0;
+  width: var(--hud-inspector-width);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.hud-analytics {
+  width: 356px;
+}
+
+.hud-inspector-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.hud-inspector-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Bottom Left Legend Bar */
+.hud-legend {
+  grid-column: 1 / 3;
+  grid-row: 3;
+  position: relative;
+  align-self: end;
+  justify-self: start;
+  z-index: 20;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  max-width: min(328px, calc(100vw - 380px));
+}
+
+.has-mobility-bar .hud-measure-wrap {
+  bottom: 74px;
+}
+
+/* Bottom Center Measure Bar & Elevation Profile */
+.hud-measure-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 28;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-measure {
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.profile-chart-wrap {
+  width: min(490px, calc(100vw - 40px));
+  padding: 9px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.profile-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.profile-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.profile-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  cursor: crosshair;
+}
+
+.profile-hover-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  padding-top: 3px;
+  border-top: 1px dashed var(--border-subtle);
+}

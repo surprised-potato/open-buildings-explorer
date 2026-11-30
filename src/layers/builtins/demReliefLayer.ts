@@ -1,6 +1,7 @@
 import type maplibregl from 'maplibre-gl';
 import type { TwinLayerDefinition } from '../types';
 import { getPlaceMeta, placeFile } from '../../utils/place';
+import { APP_BASE } from '../../utils/appBase';
 
 export const DEM_RELIEF_SOURCE_ID = 'bacolod-dem-relief';
 export const DEM_RELIEF_LAYER_ID = 'dem-relief-raster';
@@ -20,7 +21,7 @@ const FALLBACK_COORDS: [
 ];
 
 function getBase(): string {
-  return import.meta.env?.BASE_URL ?? '/';
+  return APP_BASE;
 }
 
 export const demReliefLayer: TwinLayerDefinition = {

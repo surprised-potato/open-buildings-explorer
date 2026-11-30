@@ -24,6 +24,9 @@ from shapely import make_valid
 from shapely.geometry import Point, Polygon
 from shapely.strtree import STRtree
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 try:
     from scripts.compute_barangay_analytics import (
         CIVIC_EDU_HEALTH_CLASSES,
@@ -53,9 +56,7 @@ except ImportError:
         load_stitched_buildings,
     )
 
-import sys
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+from building_tables import MAGIC_BBLD, MAGIC_BMOB  # noqa: E402
 from place import add_place_argument, current_place  # noqa: E402
 
 PLACE = current_place()
@@ -69,10 +70,8 @@ DEFAULT_BUILDING_POIS = PLACE.out_dir / "building_pois.json"
 DEFAULT_DEM_MANIFEST = PLACE.out_dir / "dem" / "dem_manifest.json"
 DEFAULT_OUT_DIR = PLACE.out_dir
 
-MAGIC_BMOB = 0x424D4F42
 BINARY_VERSION = 3  # v3: per-edge lane block after the hub trees (lanes, lane width, friction, saturation flow)
 SENTINEL_U16 = 0xFFFF
-MAGIC_BBLD = 0x444C4242
 BUILDINGS_VERSION = 1
 WEIGHT_SCALE = 64.0
 MAX_U16_COUNT = 65535

@@ -32,12 +32,12 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from building_tables import MAGIC_BPOP  # noqa: E402
 from place import REPO_ROOT  # noqa: E402
 from estimate_building_socio import merge_barangay_fields  # noqa: E402
 
 DATA = REPO_ROOT / "public" / "data"
 NOSEPT = REPO_ROOT / "config" / "demographics" / "nosept_2022.json"
-MAGIC_BPOP = 0x504F5042
 
 LEVELS = ("kinder", "elementary", "jhs", "shs")
 # Share of PSA age bands that is the official age for each level (single years assumed even within a band).

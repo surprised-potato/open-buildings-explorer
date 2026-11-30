@@ -24,6 +24,7 @@ import type {
   WatershedGrids,
   WhatIfParams,
 } from './types';
+import { APP_BASE } from '../utils/appBase';
 
 export type WaterTab = 'screener' | 'catchment' | 'hydro' | 'dam';
 
@@ -122,7 +123,7 @@ export function useWaterStore(): WaterState {
 export async function ensureWatershedLoaded(): Promise<void> {
   if (state.loaded || state.loading) return;
   emit({ loading: true, error: null });
-  const base = import.meta.env?.BASE_URL ?? '/';
+  const base = APP_BASE;
   try {
     const [graph, candidates, grids] = await Promise.all([
       loadReachGraph(base),
@@ -321,7 +322,7 @@ export function loadHydroReachLayout(reachId: number, gridKm = 2.0): void {
 }
 
 export async function loadMaragandangBenchmark(): Promise<void> {
-  const base = import.meta.env?.BASE_URL ?? '/';
+  const base = APP_BASE;
   const cs = state.caseStudy ?? (await loadMaragandangCaseStudy(base));
   const weir: [number, number] = cs?.meta.weir_coord ?? [123.088844, 10.459347];
   const ph: [number, number] = cs?.meta.powerhouse_coord ?? [123.065775, 10.455344];

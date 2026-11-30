@@ -22,6 +22,7 @@
  */
 import { SIGNAL_AMBER, SIGNAL_RED } from '../../utils/junctionSignals';
 import { LaneNetwork, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_U } from './network';
+import { mulberry32 } from '../../utils/rng';
 
 export interface LaneModeParams {
   /** Maximum acceleration and comfortable deceleration, m/s2. */
@@ -97,16 +98,6 @@ export interface LaneStepHooks {
   beforeSubstep?: (dt: number, edgeQueuePcu: Float32Array) => void;
   /** A vehicle reached the end of its route. The callee may place a new trip into the slot right away. */
   onFinish?: (slot: number) => void;
-}
-
-function mulberry32(seed: number): () => number {
-  let t = seed >>> 0;
-  return () => {
-    t += 0x6d2b79f5;
-    let r = Math.imul(t ^ (t >>> 15), 1 | t);
-    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 export class LaneEngine {

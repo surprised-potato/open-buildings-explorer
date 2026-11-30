@@ -1,6 +1,7 @@
 import type { TwinLayerDefinition } from '../types';
 import { placeFile } from '../../utils/place';
 import { overlaySource } from '../../utils/regionTiles';
+import { APP_BASE } from '../../utils/appBase';
 
 export const TRANSIT_SOURCE_ID = 'bacolod-transit';
 export const TRANSIT_LINE_ID = 'transit-routes-line';
@@ -29,7 +30,7 @@ export const transitLayer: TwinLayerDefinition = {
   ],
   maplibre(ctx) {
     const { map, visible, opacity } = ctx;
-    const base = import.meta.env?.BASE_URL ?? '/';
+    const base = APP_BASE;
     const overlay = overlaySource('transit', placeFile('transit_routes.geojson'), base);
     // Hidden by default: add the source only once the layer is first switched on.
     if (!visible && !map.getSource(TRANSIT_SOURCE_ID)) return [];

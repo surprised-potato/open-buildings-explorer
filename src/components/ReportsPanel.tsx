@@ -49,8 +49,8 @@ import {
 } from '../reports/units';
 import { PLACE_SLUG, placeFile, setActivePlace } from '../utils/place';
 import { ReportView } from './reports/ReportView';
+import { APP_BASE } from '../utils/appBase';
 
-const BASE = import.meta.env.BASE_URL;
 
 const TOPIC_ICONS: Record<string, LucideIcon> = {
   overview: LayoutDashboard,
@@ -125,7 +125,7 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
   useEffect(() => {
     let live = true;
     setLoadError(null);
-    loadProvince(BASE, (done, total) => live && setProgress({ done, total }))
+    loadProvince(APP_BASE, (done, total) => live && setProgress({ done, total }))
       .then((p) => live && setProvince(p))
       .catch((e: unknown) => live && setLoadError(e instanceof Error ? e.message : String(e)));
     return () => {
@@ -165,7 +165,7 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
       return;
     }
     let live = true;
-    fetch(`${BASE}${placeFile('building_pois.json', lgu)}`)
+    fetch(`${APP_BASE}${placeFile('building_pois.json', lgu)}`)
       .then((r) => (r.ok ? (r.json() as Promise<Record<string, BuildingPoiRecord>>) : null))
       .then((p) => live && setPois(p ?? {}))
       .catch(() => live && setPois({}));
@@ -177,7 +177,7 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
     setClusters(null);
     if (!wantsClusters || !lgu) return;
     let live = true;
-    fetch(`${BASE}${placeFile('unelectrified_clusters.geojson', lgu)}`)
+    fetch(`${APP_BASE}${placeFile('unelectrified_clusters.geojson', lgu)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((fc: { features?: Array<{ geometry: { coordinates: number[][][] }; properties: Omit<UnelectrifiedCluster, 'center'> }> } | null) => {
         if (!live) return;
@@ -234,7 +234,7 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
     if (isBackgroundRunning()) return;
     if (!force && (getReportSimulation() || getBackgroundStats())) return;
     setBg({ running: true, progress: 0, error: null });
-    runBackgroundSimulation(BASE, (f) => setBg((s) => ({ ...s, progress: f })))
+    runBackgroundSimulation(APP_BASE, (f) => setBg((s) => ({ ...s, progress: f })))
       .then(() => {
         setBg({ running: false, progress: 1, error: null });
         setSimVersion((v) => v + 1);
@@ -248,7 +248,7 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
   useEffect(() => {
     if (!wantsCorridors) return;
     let live = true;
-    void loadEdgeStreets(BASE).then((s) => live && setEdgeStreets(s));
+    void loadEdgeStreets(APP_BASE).then((s) => live && setEdgeStreets(s));
     return () => {
       live = false;
     };
@@ -289,7 +289,7 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
   useEffect(() => {
     if (topic.id !== 'water' || waterCandidates !== undefined) return;
     let live = true;
-    void loadWaterCandidates(BASE).then((w) => {
+    void loadWaterCandidates(APP_BASE).then((w) => {
       if (live) setWaterCandidates(w);
     });
     return () => {
@@ -332,7 +332,7 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
     const bbox = data.subject.bbox;
     if (s.lgu && s.lgu !== PLACE_SLUG) {
       try {
-        await setActivePlace(BASE, s.lgu);
+        await setActivePlace(APP_BASE, s.lgu);
       } catch {
         /* stay on the current place */
       }
@@ -349,7 +349,7 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
       const lgu = data?.scope.lgu;
       if (lgu && lgu !== PLACE_SLUG) {
         try {
-          await setActivePlace(BASE, lgu);
+          await setActivePlace(APP_BASE, lgu);
         } catch {
           return;
         }

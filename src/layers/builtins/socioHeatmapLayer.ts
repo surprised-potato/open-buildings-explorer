@@ -3,6 +3,7 @@ import type { LegendItem, SocioHeatmapMetric, TwinLayerDefinition } from '../typ
 import { seqSteps, SEQ_ORANGE, type Theme } from '../../theme/palette';
 import { regionFile } from '../../utils/regionTiles';
 import { BUILDINGS_MASS_SOURCE_ID } from './buildingsLayer';
+import { APP_BASE } from '../../utils/appBase';
 
 /**
  * Kernel-density heatmap of the NOSEPT 2022 per-building estimates, summed per grid cell by
@@ -32,7 +33,7 @@ export const SOCIO_HEATMAP_METRICS: SocioHeatmapMetricInfo[] = [
 function getOriginAndBase(): string {
   const origin =
     typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'http://localhost:5173';
-  return `${origin}${import.meta.env?.BASE_URL ?? '/'}`;
+  return `${origin}${APP_BASE}`;
 }
 
 export const SOCIO_HEATMAP_LAYER_ID = 'socio-heatmap';

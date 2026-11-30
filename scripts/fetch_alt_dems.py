@@ -30,6 +30,7 @@ import rasterio
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import run_cmd  # noqa: E402
 import fetch_dem  # noqa: E402
 from place import REPO_ROOT, load_region  # noqa: E402
 
@@ -65,13 +66,6 @@ def fabdem_urls(bbox: tuple[float, float, float, float]) -> list[str]:
                 f"/vsicurl/https://huggingface.co/buckets/links-ads/fabdem/resolve/tiles/{group}/{tile}"
             )
     return urls
-
-
-def run_cmd(cmd: list[str]) -> str:
-    res = subprocess.run(cmd, check=False, capture_output=True, text=True)
-    if res.returncode != 0:
-        raise RuntimeError(f"Command failed ({res.returncode}): {' '.join(cmd)}\n{res.stderr.strip()}")
-    return res.stdout
 
 
 def fetch_fabdem(bbox: tuple[float, float, float, float], out_tif: Path, ref_size: tuple[int, int]) -> None:

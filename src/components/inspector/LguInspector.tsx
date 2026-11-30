@@ -14,8 +14,8 @@ import { loadBuildingSocio, type LguSocio } from '../../utils/buildingSocio';
 import { PLACE_SLUG } from '../../utils/place';
 import { ChartCard, DetailSection, KvTable, StatTile, compact } from './charts';
 import { formatPhp } from './format';
+import { APP_BASE } from '../../utils/appBase';
 
-const BASE = import.meta.env?.BASE_URL ?? '/';
 const n0 = (v: number | null | undefined) => (v === null || v === undefined ? '–' : Math.round(v).toLocaleString('en-PH'));
 
 export interface LguInspectorProps {
@@ -37,8 +37,8 @@ export function LguInspector({ mode, place, onFitBounds, onSelectBarangay }: Lgu
     setBundle(null);
     setSocio(null);
     let live = true;
-    void loadBarangayBundle(BASE, place).then((b) => live && setBundle(b));
-    void loadBuildingSocio(BASE, place).then((t) => live && t && setSocio(t.meta.lgu));
+    void loadBarangayBundle(APP_BASE, place).then((b) => live && setBundle(b));
+    void loadBuildingSocio(APP_BASE, place).then((t) => live && t && setSocio(t.meta.lgu));
     return () => {
       live = false;
     };

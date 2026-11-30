@@ -39,6 +39,7 @@ sys.path.insert(0, str(SCRIPTS))
 import parse_bir_zonal_values as bir  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from building_tables import MAGIC_BHZD as HAZARD_MAGIC, MAGIC_BZVL as MAGIC  # noqa: E402
 from place import add_place_argument, current_place  # noqa: E402
 
 PLACE = current_place()
@@ -49,7 +50,6 @@ BUILDINGS_PMTILES = PLACE.pmtiles("buildings")
 ROADS_PMTILES = PLACE.pmtiles("roads")
 BOUNDARIES = OUT_DIR / "boundaries.geojson"
 
-MAGIC = 0x4C565A42  # 'BZVL'
 VERSION = 1
 VALUE_UNIT = 5  # stored value = round(PHP / 5), u16 -> max PHP 327,675
 NO_STREET = 0xFFFF
@@ -283,7 +283,6 @@ def aggregate_barangay_property(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
-HAZARD_MAGIC = 0x44485A42  # 'BZHD'
 SURGE_KEYS = ["surge_ssa1", "surge_ssa2", "surge_ssa3", "surge_ssa4"]
 LOW_LYING_BIT = 8
 

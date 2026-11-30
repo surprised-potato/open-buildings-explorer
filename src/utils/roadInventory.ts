@@ -3,6 +3,7 @@
  * road_inventory.json, and mobility_edge_inventory.json, which links each simulation edge to its segment.
  */
 import { PLACE_SLUG, placeFile } from './place';
+import { APP_BASE } from './appBase';
 
 export type AttrSource = 'osm' | 'derived' | 'default';
 
@@ -142,7 +143,7 @@ const inventoryCache = new Map<string, Promise<RoadInventoryFile | null>>();
 const linkCache = new Map<string, Promise<EdgeInventoryLink | null>>();
 
 function dataUrl(name: string, slug: string): string {
-  const base = import.meta.env?.BASE_URL ?? '/';
+  const base = APP_BASE;
   return `${base}${placeFile(name, slug)}`;
 }
 
@@ -275,7 +276,7 @@ let indexCache: Promise<RoadInventoryIndex | null> | null = null;
 /** The province rollup in _region/road_inventory_index.json (null if not built). */
 export function loadRoadInventoryIndex(): Promise<RoadInventoryIndex | null> {
   if (!indexCache) {
-    const base = import.meta.env?.BASE_URL ?? '/';
+    const base = APP_BASE;
     indexCache = fetchJson<RoadInventoryIndex>(`${base}data/_region/road_inventory_index.json`);
   }
   return indexCache;

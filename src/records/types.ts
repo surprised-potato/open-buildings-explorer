@@ -10,25 +10,29 @@
 
 export type RecordTrack = 'governance' | 'business' | 'drrm' | 'infrastructure';
 
-export type EntityType =
+/** Every entity type and the question track it belongs to (one place to add a new kind of record). */
+export const ENTITY_TRACK = {
   // Phase 1: Governance & RPT
-  | 'building_assessment'
-  | 'custom_building'
-  | 'street_smv_override'
+  building_assessment: 'governance',
+  custom_building: 'governance',
+  street_smv_override: 'governance',
   // Phase 2: Business & Site Intelligence
-  | 'site_shortlist'
-  | 'business_tenant'
-  | 'commercial_listing'
+  site_shortlist: 'business',
+  business_tenant: 'business',
+  commercial_listing: 'business',
   // Phase 3: DRRM & Hazard Validation
-  | 'hazard_observation'
-  | 'evacuation_center'
-  | 'vulnerability_flag'
-  | 'incident_report'
+  hazard_observation: 'drrm',
+  evacuation_center: 'drrm',
+  vulnerability_flag: 'drrm',
+  incident_report: 'drrm',
   // Phase 4: Water, Hydro, Energy & Infrastructure
-  | 'water_project_record'
-  | 'stream_gauge_reading'
-  | 'electrification_site'
-  | 'infra_project';
+  water_project_record: 'infrastructure',
+  stream_gauge_reading: 'infrastructure',
+  electrification_site: 'infrastructure',
+  infra_project: 'infrastructure',
+} as const satisfies Record<string, RecordTrack>;
+
+export type EntityType = keyof typeof ENTITY_TRACK;
 
 export type RecordOp = 'create' | 'update' | 'delete';
 export type VerificationStatus = 'draft' | 'verified' | 'flagged';
@@ -36,11 +40,17 @@ export type RptPaymentStatus = 'unregistered' | 'current' | 'delinquent' | 'exem
 export type PermitStatus = 'not_applicable' | 'active' | 'expired' | 'unpermitted' | 'exempt';
 export type OccupancyStatus = 'occupied' | 'vacant' | 'under_construction' | 'demolished';
 
-export interface BuildingAssessmentPayload {
+/** Fields every record can carry: a display label and field-audit metadata. */
+export interface RecordCommonFields {
   /** Human-readable name (building name, site title, shelter name, project title). */
   label?: string;
+  inspectorName?: string;
+  inspectedAt?: string;
+  notes?: string;
+}
 
-  // ── Phase 1: Governance & RPT ─────────────────────────────────────────────
+/** Track 1 — Governance: RPT / tax mapping & BPLO permits. */
+export interface GovernanceFields {
   actualClass?: string;
   actualFloors?: number;
   actualHeightM?: number;
@@ -58,8 +68,10 @@ export interface BuildingAssessmentPayload {
   businessName?: string;
   permitNo?: string;
   permitStatus?: PermitStatus;
+}
 
-  // ── Phase 2: Business & Site Intelligence ─────────────────────────────────
+/** Track 2 — Business & site intelligence. */
+export interface BusinessFields {
   businessCategory?: string;
   targetMonthlyRentPhp?: number;
   askingRentPerM2Php?: number;
@@ -67,8 +79,10 @@ export interface BuildingAssessmentPayload {
   fieldScore?: number; // 1..5
   tenantState?: 'open' | 'vacant' | 'closed';
   brokerContact?: string;
+}
 
-  // ── Phase 3: DRRM & Hazard Validation ─────────────────────────────────────
+/** Track 3 — DRRM: ground-truthed hazards, evacuation centres & incidents. */
+export interface DrrmFields {
   eventName?: string;
   floodDepthCm?: number;
   floodDurationHrs?: number;
@@ -80,8 +94,10 @@ export interface BuildingAssessmentPayload {
   hazardPriority?: 1 | 2 | 3;
   incidentType?: 'flood' | 'landslide' | 'fallen_pole' | 'bridge_out' | 'other';
   incidentStatus?: 'open' | 'responding' | 'cleared';
+}
 
-  // ── Phase 4: Water, Hydro, Energy & Infrastructure ────────────────────────
+/** Track 4 — Water, hydro, energy & infrastructure. */
+export interface InfrastructureFields {
   reachId?: number;
   waterProjectType?: 'mini_hydro' | 'bulk_water' | 'impounding';
   projectStage?: 'screening' | 'pre_fs' | 'fs' | 'permitting' | 'construction' | 'operating';
@@ -97,12 +113,17 @@ export interface BuildingAssessmentPayload {
   measuredFlowM3s?: number;
   electrificationTech?: 'grid_ext' | 'micro_hydro' | 'solar_microgrid';
   verifiedHouseholds?: number;
-
-  // ── Shared Field Audit Metadata ───────────────────────────────────────────
-  inspectorName?: string;
-  inspectedAt?: string;
-  notes?: string;
 }
+
+/**
+ * The payload stored on every record. One flat shape (all fields optional) keeps IndexedDB rows and
+ * exported bundles stable; the per-track interfaces above document which fields each track uses.
+ */
+export type BuildingAssessmentPayload = RecordCommonFields &
+  GovernanceFields &
+  BusinessFields &
+  DrrmFields &
+  InfrastructureFields;
 
 export interface AuditEntry {
   at: string;

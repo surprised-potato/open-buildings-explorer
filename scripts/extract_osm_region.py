@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import GEOFABRIK_DIR, newest_pbf  # noqa: E402
 from place import REPO_ROOT, load_region  # noqa: E402
 
 VENDOR = REPO_ROOT / "vendor" / "trafficsim"
@@ -41,7 +42,6 @@ sys.path.insert(0, str(VENDOR))
 import osm_import  # noqa: E402  (vendored trafficsim)
 from server import economy  # noqa: E402
 
-GEOFABRIK_DIR = REPO_ROOT / "data" / "osm" / "geofabrik"
 HIGHWAY_RE = re.compile(osm_import.HIGHWAY_REGEX)
 ACCESS_BLOCKED = re.compile(r"^(no|private)$")
 ADMIN_LEVELS = {"6", "7", "10"}
@@ -70,13 +70,6 @@ def is_power_node(tags: dict[str, str]) -> bool:
 
 def is_power_way(tags: dict[str, str]) -> bool:
     return tags.get("power") in POWER_WAY_KINDS
-
-
-def newest_pbf(folder: Path = GEOFABRIK_DIR) -> Path:
-    files = sorted(folder.glob("philippines-*.osm.pbf"))
-    if not files:
-        raise SystemExit(f"No philippines-*.osm.pbf in {folder}. Download it from download.geofabrik.de first.")
-    return files[-1]
 
 
 def in_bbox(lat: float, lon: float, bbox: tuple[float, float, float, float]) -> bool:

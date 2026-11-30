@@ -4,6 +4,7 @@ import { useTwinStore } from '../layers/registry';
 import { PLACE_SLUG, getPlaceMeta, loadPlaceIndex, setActivePlace, type PlaceIndexEntry } from '../utils/place';
 import { getRegionTiles } from '../utils/regionTiles';
 import { Tooltip } from './Tooltip';
+import { APP_BASE } from '../utils/appBase';
 
 interface PlaceSwitcherProps {
   onFlyTo?: (camera: { center: [number, number]; zoom?: number; pitch?: number; bearing?: number }) => void;
@@ -22,7 +23,7 @@ export function PlaceSwitcher({ onFlyTo, onNotify }: PlaceSwitcherProps = {}) {
 
   useEffect(() => {
     let live = true;
-    void loadPlaceIndex(import.meta.env.BASE_URL).then((list) => {
+    void loadPlaceIndex(APP_BASE).then((list) => {
       if (live) setPlaces(list);
     });
     return () => {
@@ -51,7 +52,7 @@ export function PlaceSwitcher({ onFlyTo, onNotify }: PlaceSwitcherProps = {}) {
               window.location.reload();
               return;
             }
-            setActivePlace(import.meta.env.BASE_URL, slug)
+            setActivePlace(APP_BASE, slug)
               .then((m) => onFlyTo?.(m.homeView))
               .catch((err: Error) => onNotify?.(`Could not open ${slug}: ${err.message}`));
           }}

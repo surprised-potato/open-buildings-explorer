@@ -25,13 +25,13 @@ from typing import Any, Sequence
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from building_tables import MAGIC_BMOB  # noqa: E402
 from place import add_place_argument, current_place  # noqa: E402
 
 PLACE = current_place()
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = PLACE.out_dir
-MAGIC_BMOB = 0x424D4F42
 NO_NAME = 0xFFFF
 MAX_DIST_M = 25.0
 LAT0 = PLACE.lat0

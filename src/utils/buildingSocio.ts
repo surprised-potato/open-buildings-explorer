@@ -3,9 +3,7 @@
  *  households x10, u16 cars x100, u16 motorcycles x100, then u8 x250: poverty, no-vehicle share,
  *  motorcycle-only share, car share, piped water, basic sanitation. Every value is an estimate. */
 
-import { PLACE_SLUG, placeFile } from './place';
-import { cachedByPlace } from './placeCache';
-import { uuidBytes } from './buildingPopulation';
+import { findUuid, findUuidBytes, makeTableLoader, readTableHeader, uuidAt } from './buildingTable';
 
 export const BUILDING_SOCIO_MAGIC = 0x434f5342;
 
@@ -84,9 +82,7 @@ function u16(buf: ArrayBuffer, offset: number, n: number): Uint16Array {
 }
 
 export function parseBuildingSocio(buf: ArrayBuffer, meta: BuildingSocioMeta): BuildingSocioTable {
-  const head = new Uint32Array(buf, 0, 4);
-  if (head[0] !== BUILDING_SOCIO_MAGIC) throw new Error('Bad building_socio.bin magic');
-  const n = head[2];
+  const n = readTableHeader(buf, BUILDING_SOCIO_MAGIC, 'building_socio.bin');
   const o = 16 + n * 16;
   const u8 = (k: number) => new Uint8Array(buf, o + 6 * n + k * n, n);
   return {
@@ -106,9 +102,7 @@ export function parseBuildingSocio(buf: ArrayBuffer, meta: BuildingSocioMeta): B
 }
 
 export function socioIdAt(table: BuildingSocioTable, i: number): string {
-  let hex = '';
-  for (let k = 0; k < 16; k += 1) hex += table.ids[i * 16 + k].toString(16).padStart(2, '0');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return uuidAt(table.ids, i);
 }
 
 /** Whole-percent car-household share and poverty likelihood, for map colours; null when nobody lives there. */
@@ -118,32 +112,19 @@ export function socioPercents(table: BuildingSocioTable, i: number): { cs: numbe
 }
 
 export function lookupBuildingSocio(table: BuildingSocioTable, gersId: string): BuildingSocio | null {
-  const key = uuidBytes(gersId);
-  if (!key) return null;
-  let lo = 0;
-  let hi = table.n - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >>> 1;
-    const o = mid * 16;
-    let cmp = 0;
-    for (let i = 0; i < 16 && cmp === 0; i += 1) cmp = table.ids[o + i] - key[i];
-    if (cmp === 0) {
-      return {
-        households: table.households[mid] / 10,
-        cars: table.cars[mid] / 100,
-        motorcycles: table.motorcycles[mid] / 100,
-        poverty: table.poverty[mid] / 250,
-        noVehicleShare: table.noVehicle[mid] / 250,
-        motoOnlyShare: table.motoOnly[mid] / 250,
-        carShare: table.car[mid] / 250,
-        pipedWater: table.water[mid] / 250,
-        sanitation: table.sanitation[mid] / 250,
-      };
-    }
-    if (cmp < 0) lo = mid + 1;
-    else hi = mid - 1;
-  }
-  return null;
+  const mid = findUuid(table.ids, table.n, gersId);
+  if (mid < 0) return null;
+  return {
+    households: table.households[mid] / 10,
+    cars: table.cars[mid] / 100,
+    motorcycles: table.motorcycles[mid] / 100,
+    poverty: table.poverty[mid] / 250,
+    noVehicleShare: table.noVehicle[mid] / 250,
+    motoOnlyShare: table.motoOnly[mid] / 250,
+    carShare: table.car[mid] / 250,
+    pipedWater: table.water[mid] / 250,
+    sanitation: table.sanitation[mid] / 250,
+  };
 }
 
 /** Lifts, taxis and habal-habal: households without the vehicle still make some car / motorcycle trips. */
@@ -158,41 +139,14 @@ export function vehicleHomeWeights(table: BuildingSocioTable, gersIds: Uint8Arra
   const car = new Float32Array(count);
   const moto = new Float32Array(count);
   for (let b = 0; b < count; b += 1) {
-    const o = b * 16;
-    let lo = 0;
-    let hi = table.n - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >>> 1;
-      const m = mid * 16;
-      let cmp = 0;
-      for (let i = 0; i < 16 && cmp === 0; i += 1) cmp = table.ids[m + i] - gersIds[o + i];
-      if (cmp === 0) {
-        const hh = table.households[mid] / 10;
-        car[b] = table.cars[mid] / 100 + CAR_WITHOUT_CAR * hh;
-        moto[b] = table.motorcycles[mid] / 100 + MOTO_WITHOUT_MOTO * hh;
-        break;
-      }
-      if (cmp < 0) lo = mid + 1;
-      else hi = mid - 1;
-    }
+    const mid = findUuidBytes(table.ids, table.n, gersIds.subarray(b * 16, b * 16 + 16));
+    if (mid < 0) continue;
+    const hh = table.households[mid] / 10;
+    car[b] = table.cars[mid] / 100 + CAR_WITHOUT_CAR * hh;
+    moto[b] = table.motorcycles[mid] / 100 + MOTO_WITHOUT_MOTO * hh;
   }
   return { car, moto };
 }
 
-const cached = new Map<string, Promise<BuildingSocioTable | null>>();
-
 /** Fetch once per LGU (the active one unless given). Resolves null when the files are absent. */
-export function loadBuildingSocio(base: string, slug: string = PLACE_SLUG): Promise<BuildingSocioTable | null> {
-  return cachedByPlace(cached, slug, async () => {
-    try {
-      const [b, j] = await Promise.all([
-        fetch(`${base}${placeFile('building_socio.bin', slug)}`),
-        fetch(`${base}${placeFile('building_socio.json', slug)}`),
-      ]);
-      if (!b.ok || !j.ok) return null;
-      return parseBuildingSocio(await b.arrayBuffer(), (await j.json()) as BuildingSocioMeta);
-    } catch {
-      return null;
-    }
-  });
-}
+export const loadBuildingSocio = makeTableLoader('building_socio.bin', 'building_socio.json', parseBuildingSocio);

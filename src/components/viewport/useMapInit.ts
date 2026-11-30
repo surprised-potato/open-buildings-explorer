@@ -1,0 +1,696 @@
+/** Creates the MapLibre map and deck.gl overlay once, and wires every map event (clicks, hover, cursor, moves, drops). */
+import { MapLibreOverlay } from '@deck.gl/maplibre';
+import maplibregl, {} from 'maplibre-gl';
+import { useEffect } from 'react';
+import { BOUNDARIES_FILL_ID } from '../../layers/builtins/boundariesLayer';
+import { TERRAIN_SOURCE_ID } from '../../layers/builtins/terrainLayer';
+import {
+  BUILDINGS_LABELS_LAYER_ID,
+  BUILDINGS_SOURCE_ID,
+  buildingLayerIds,
+  isBuildingLayerId,
+  setBuildingState,
+} from '../../layers/builtins/buildingsLayer';
+import type {
+  SelectedFeature,
+} from '../../layers/types';
+import { pickMapFeature } from '../../utils/mapPick';
+import { getPlaceMeta } from '../../utils/place';
+import { getPlanState, handlePlanClick } from '../../scenario/store';
+import {
+  RECORDS_3D_EXTRUSION_ID,
+  RECORDS_CIRCLE_LAYER_ID,
+  RECORDS_DRAFT_MIDPOINTS_ID,
+  RECORDS_DRAFT_VERTICES_ID,
+} from '../../layers/builtins/recordsOverlayLayer';
+import { extractPrimaryRing, ringAreaM2 } from '../../records/buildingGeometry';
+import {
+  addDrawVertex,
+  addSplitPoint,
+  beginEditBuilding,
+  beginSplitBuilding,
+  commitDrawnBuilding,
+  getRecordsState,
+  insertDrawVertex,
+  moveDrawVertex,
+  quickDeleteBuilding,
+  removeDrawVertex,
+  setPlacePinSpec,
+} from '../../records/store';
+import {
+  WATERSHED_CANDIDATES_ID,
+  WATERSHED_STREAMS_LINE_ID,
+} from '../../layers/builtins/watershedLayer';
+import {
+  addDamAxisPoint,
+  getWaterState,
+  handleHydroMapClick,
+  selectWaterReach,
+  setWaterTab,
+} from '../../watershed/store';
+import {
+  ROAD_INV_JUNCTION_ID,
+  ROAD_INV_JUNCTION_MINOR_ID,
+  ROAD_INV_LINE_ID,
+} from '../../layers/builtins/roadInventoryLayer';
+import {
+  ensurePmtilesProtocol,
+  getBasemapStyle,
+} from './basemap';
+import {
+  BACKGROUND_PICK_LAYERS,
+  NO_BACKGROUND_LAYERS,
+} from './constants';
+import type { ViewportContext } from './context';
+
+export type MapInitContext = Pick<
+  ViewportContext,
+  | 'applyMapLibreScene'
+  | 'buildAllDeckLayers'
+  | 'containerRef'
+  | 'cursorPendingRef'
+  | 'cursorRafRef'
+  | 'hoveredBuildingIdRef'
+  | 'initialUrlState'
+  | 'latestRef'
+  | 'mapRef'
+  | 'onAddMeasurePoint'
+  | 'onMapReady'
+  | 'onNotify'
+  | 'onPickSite'
+  | 'overlayRef'
+  | 'pickableLayerMetaRef'
+  | 'scheduleGroundRefresh'
+  | 'setCursorTelemetry'
+  | 'setFollowAgent'
+  | 'setSelectedBarangayName'
+  | 'setSelectedFeature'
+  | 'styleReadyRef'
+  | 'syncUrlHash'
+>;
+
+export function useMapInit(ctx: MapInitContext): void {
+  const {
+    applyMapLibreScene,
+    buildAllDeckLayers,
+    containerRef,
+    cursorPendingRef,
+    cursorRafRef,
+    hoveredBuildingIdRef,
+    initialUrlState,
+    latestRef,
+    mapRef,
+    onAddMeasurePoint,
+    onMapReady,
+    onNotify,
+    onPickSite,
+    overlayRef,
+    pickableLayerMetaRef,
+    scheduleGroundRefresh,
+    setCursorTelemetry,
+    setFollowAgent,
+    setSelectedBarangayName,
+    setSelectedFeature,
+    styleReadyRef,
+    syncUrlHash,
+  } = ctx;
+  // Initialize MapLibre + MapLibreOverlay once
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    ensurePmtilesProtocol();
+
+    const map = new maplibregl.Map({
+      container,
+      style: getBasemapStyle(latestRef.current.theme),
+      center: initialUrlState.center ?? getPlaceMeta().homeView.center,
+      zoom: initialUrlState.zoom ?? getPlaceMeta().homeView.zoom,
+      pitch: initialUrlState.pitch ?? getPlaceMeta().homeView.pitch,
+      bearing: initialUrlState.bearing ?? getPlaceMeta().homeView.bearing,
+      maxPitch: 85,
+      canvasContextAttributes: { antialias: true },
+      attributionControl: {
+        compact: true,
+        customAttribution:
+          'Data © OpenStreetMap contributors (ODbL), Overture Maps, Project NOAH (UP), PSA, WorldPop, ESA WorldCover (CC BY 4.0)',
+      },
+    });
+
+    mapRef.current = map;
+    if (import.meta.env.DEV) (window as unknown as { __twinMap?: unknown }).__twinMap = map;
+    if (window.matchMedia('(max-width: 720px)').matches) {
+      // Start with the credits collapsed behind the (i) button on phones.
+      const attrib = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
+      attrib?.classList.remove('maplibregl-compact-show');
+      attrib?.removeAttribute('open');
+    }
+    // Panning away stops following a traveller; a two-finger pinch or twist (zoom, orbit) does not.
+    map.on('dragstart', (e) => {
+      const oe = (e as { originalEvent?: Event }).originalEvent;
+      if (oe && 'touches' in oe && (oe as TouchEvent).touches.length > 1) return;
+      setFollowAgent(false);
+    });
+    map.on('moveend', scheduleGroundRefresh);
+    map.on('sourcedata', (e) => {
+      if (e.sourceId?.startsWith(TERRAIN_SOURCE_ID) && e.isSourceLoaded) scheduleGroundRefresh();
+    });
+    onMapReady(map);
+
+    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+
+    const overlay = new MapLibreOverlay({
+      interleaved: true,
+      layers: buildAllDeckLayers(),
+    });
+    overlayRef.current = overlay;
+    map.addControl(overlay);
+
+    const handleStyleLoad = () => {
+      styleReadyRef.current = true;
+      applyMapLibreScene(map);
+      overlay.setProps({ layers: buildAllDeckLayers() });
+    };
+
+    const handleMoveEnd = () => {
+      syncUrlHash(map);
+    };
+
+    let draggingVertexIdx: number | null = null;
+
+    const handleMouseDown = (e: maplibregl.MapMouseEvent) => {
+      const drawSt = getRecordsState().buildingDraw;
+      if ((drawSt.tool !== 'edit' && drawSt.tool !== 'draw') || e.originalEvent.button !== 0) return;
+      if (!map.getLayer(RECORDS_DRAFT_VERTICES_ID)) return;
+      const box: [[number, number], [number, number]] = [
+        [e.point.x - 9, e.point.y - 9],
+        [e.point.x + 9, e.point.y + 9],
+      ];
+      const vHits = map.queryRenderedFeatures(box, { layers: [RECORDS_DRAFT_VERTICES_ID] });
+      const idx = vHits[0]?.properties?.idx;
+      if (typeof idx === 'number') {
+        draggingVertexIdx = idx;
+        map.dragPan.disable();
+        map.getCanvas().style.cursor = 'grabbing';
+        e.preventDefault();
+      }
+    };
+
+    const handleMouseUp = () => {
+      if (draggingVertexIdx !== null) {
+        draggingVertexIdx = null;
+        map.dragPan.enable();
+      }
+    };
+
+    const handleContextMenu = (e: maplibregl.MapMouseEvent) => {
+      const drawSt = getRecordsState().buildingDraw;
+      if (drawSt.tool !== 'edit' && drawSt.tool !== 'draw') return;
+      if (!map.getLayer(RECORDS_DRAFT_VERTICES_ID)) return;
+      const box: [[number, number], [number, number]] = [
+        [e.point.x - 9, e.point.y - 9],
+        [e.point.x + 9, e.point.y + 9],
+      ];
+      const vHits = map.queryRenderedFeatures(box, { layers: [RECORDS_DRAFT_VERTICES_ID] });
+      const idx = vHits[0]?.properties?.idx;
+      if (typeof idx === 'number') {
+        e.preventDefault();
+        removeDrawVertex(idx);
+      }
+    };
+
+    const handleDblClick = (e: maplibregl.MapMouseEvent) => {
+      const drawSt = getRecordsState().buildingDraw;
+      if (drawSt.tool === 'draw' && drawSt.draftVertices.length >= 3) {
+        e.preventDefault();
+        void commitDrawnBuilding().then((saved) => {
+          if (saved) onNotify(`Created 3D building (${saved.payload.footprintM2} m², ${saved.payload.actualFloors}F)`);
+        });
+      }
+    };
+
+    const handleMouseMove = (e: maplibregl.MapMouseEvent) => {
+      if (draggingVertexIdx !== null) {
+        moveDrawVertex(draggingVertexIdx, [e.lngLat.lng, e.lngLat.lat]);
+        return;
+      }
+      cursorPendingRef.current = [e.lngLat.lng, e.lngLat.lat];
+      if (cursorRafRef.current === null) {
+        cursorRafRef.current = window.requestAnimationFrame(() => {
+          cursorRafRef.current = null;
+          const pos = cursorPendingRef.current;
+          if (!pos) return;
+          const elev = latestRef.current.sampleElevation(pos[0], pos[1]);
+          setCursorTelemetry({ lon: pos[0], lat: pos[1], elev });
+        });
+      }
+
+      const canvas = map.getCanvas();
+      const recMove = getRecordsState();
+      if (
+        latestRef.current.measureMode !== 'off' ||
+        latestRef.current.sitePickMode ||
+        getPlanState().tool !== 'none' ||
+        Boolean(recMove.placePinSpec) ||
+        recMove.placeBuildingMode ||
+        recMove.buildingDraw.tool !== 'none'
+      ) {
+        canvas.style.cursor = 'crosshair';
+        return;
+      }
+
+      let hoveringDeck = false;
+      try {
+        const deckHit = overlay.pickObject({
+          x: e.point.x,
+          y: e.point.y,
+          radius: 4,
+        });
+        hoveringDeck = Boolean(
+          deckHit && (deckHit.object || (deckHit.layer && deckHit.index >= 0))
+        );
+      } catch {
+        hoveringDeck = false;
+      }
+
+      const activeLayerIds = pickableLayerMetaRef.current
+        .map((m) => m.mapLayerId)
+        .filter((id) => Boolean(map.getLayer(id)));
+
+      const picked =
+        !hoveringDeck && activeLayerIds.length > 0
+          ? pickMapFeature(map, e.point, activeLayerIds, BACKGROUND_PICK_LAYERS)
+          : null;
+
+      const hoveredBuilding =
+        picked && (isBuildingLayerId(picked.layer?.id) || picked.layer?.id === BUILDINGS_LABELS_LAYER_ID)
+          ? picked
+          : undefined;
+      const nextHoveredId =
+        (hoveredBuilding?.properties?.id as string | number | undefined) ??
+        hoveredBuilding?.id ??
+        null;
+
+      if (hoveredBuildingIdRef.current !== nextHoveredId) {
+        if (
+          hoveredBuildingIdRef.current !== null &&
+          map.getSource(BUILDINGS_SOURCE_ID)
+        ) {
+          setBuildingState(map, hoveredBuildingIdRef.current, { hover: false });
+        }
+        hoveredBuildingIdRef.current = nextHoveredId;
+        if (nextHoveredId !== null && map.getSource(BUILDINGS_SOURCE_ID)) {
+          setBuildingState(map, nextHoveredId, { hover: true });
+        }
+      }
+
+      const hasInteractiveHit =
+        hoveringDeck || (picked !== null && !BACKGROUND_PICK_LAYERS.has(picked.layer?.id ?? ''));
+      canvas.style.cursor = hasInteractiveHit ? 'pointer' : '';
+    };
+
+    const handleClick = (e: maplibregl.MapMouseEvent) => {
+      if (latestRef.current.measureMode !== 'off') {
+        onAddMeasurePoint([e.lngLat.lng, e.lngLat.lat]);
+        return;
+      }
+
+      if (latestRef.current.sitePickMode && onPickSite) {
+        onPickSite([e.lngLat.lng, e.lngLat.lat]);
+        return;
+      }
+
+      // Plan view tools: pick roads / junctions, draw a road.
+      if (getPlanState().tool !== 'none') {
+        const box: [maplibregl.PointLike, maplibregl.PointLike] = [
+          [e.point.x - 10, e.point.y - 10],
+          [e.point.x + 10, e.point.y + 10],
+        ];
+        const present = (ids: string[]) => ids.filter((id) => Boolean(map.getLayer(id)));
+        const lineIds = present([ROAD_INV_LINE_ID]);
+        const junctionIds = present([ROAD_INV_JUNCTION_ID, ROAD_INV_JUNCTION_MINOR_ID]);
+        const seg = lineIds.length
+          ? map.queryRenderedFeatures(box, { layers: lineIds }).map((f) => f.properties?.seg).find((v) => typeof v === 'number')
+          : undefined;
+        const node = junctionIds.length
+          ? map.queryRenderedFeatures(box, { layers: junctionIds }).map((f) => f.properties?.sim_node).find((v) => typeof v === 'number')
+          : undefined;
+        if (handlePlanClick({ lngLat: [e.lngLat.lng, e.lngLat.lat], segment: seg ?? null, junctionNode: node ?? null })) return;
+      }
+
+      const recState = getRecordsState();
+      const drawSt = recState.buildingDraw;
+
+      // 3D Building Graphical CRUD Tools: Draw, Edit, Split, Delete
+      if (drawSt.tool !== 'none') {
+        const pickBuildingAtPoint = () => {
+          // 1. Check user-drawn / edited 3D buildings first
+          if (map.getLayer(RECORDS_3D_EXTRUSION_ID)) {
+            const hits3d = map.queryRenderedFeatures(e.point, { layers: [RECORDS_3D_EXTRUSION_ID] });
+            const h = hits3d[0];
+            if (h && typeof h.properties?.recordId === 'string') {
+              const rec = recState.byId[h.properties.recordId];
+              if (rec && rec.footprint) {
+                return {
+                  recordId: rec.id,
+                  baselineId: rec.targetId ?? null,
+                  ring: rec.footprint,
+                  bclass: rec.payload.actualClass,
+                  floors: rec.payload.actualFloors,
+                  heightM: rec.payload.actualHeightM,
+                  barangay: rec.barangay,
+                  label: rec.payload.label,
+                };
+              }
+            }
+          }
+          // 2. Check baseline Overture / OSM 3D buildings
+          const bLayers = buildingLayerIds().filter((id) => Boolean(map.getLayer(id)));
+          if (bLayers.length > 0) {
+            const bHits = map.queryRenderedFeatures(e.point, { layers: bLayers });
+            const bh = bHits[0];
+            if (bh) {
+              const ring = extractPrimaryRing(bh.geometry);
+              const bid =
+                bh.properties?.id !== undefined && bh.properties?.id !== null
+                  ? String(bh.properties.id)
+                  : bh.id !== undefined
+                    ? String(bh.id)
+                    : null;
+              if (ring && bid) {
+                const p = bh.properties ?? {};
+                const h = Number(p.effective_height ?? p.height);
+                const fl = Number(p.num_floors);
+                let detectedBrgy = typeof p.barangay === 'string' ? p.barangay : undefined;
+                if (!detectedBrgy && map.getLayer(BOUNDARIES_FILL_ID)) {
+                  const brgyHit = map
+                    .queryRenderedFeatures(e.point, { layers: [BOUNDARIES_FILL_ID] })
+                    .find((f) => f.properties?.level === 'barangay' && typeof f.properties?.name === 'string');
+                  if (brgyHit) detectedBrgy = String(brgyHit.properties.name).trim();
+                }
+                return {
+                  recordId: null,
+                  baselineId: bid,
+                  ring,
+                  bclass: typeof p.bclass === 'string' ? p.bclass : 'residential',
+                  floors: Number.isFinite(fl) && fl > 0 ? fl : undefined,
+                  heightM: Number.isFinite(h) && h > 0 ? h : undefined,
+                  barangay: detectedBrgy,
+                  label: typeof p.name === 'string' ? p.name : undefined,
+                };
+              }
+            }
+          }
+          return null;
+        };
+
+        if (drawSt.tool === 'draw') {
+          addDrawVertex([e.lngLat.lng, e.lngLat.lat]);
+          return;
+        }
+
+        if (drawSt.tool === 'edit') {
+          if (drawSt.draftVertices.length >= 3 && map.getLayer(RECORDS_DRAFT_MIDPOINTS_ID)) {
+            const box: [[number, number], [number, number]] = [
+              [e.point.x - 8, e.point.y - 8],
+              [e.point.x + 8, e.point.y + 8],
+            ];
+            const mHit = map.queryRenderedFeatures(box, { layers: [RECORDS_DRAFT_MIDPOINTS_ID] })[0];
+            const afterIdx = mHit?.properties?.afterIdx;
+            if (typeof afterIdx === 'number') {
+              insertDrawVertex(afterIdx, [e.lngLat.lng, e.lngLat.lat]);
+              return;
+            }
+          }
+          if (drawSt.draftVertices.length === 0) {
+            const picked = pickBuildingAtPoint();
+            if (picked) {
+              beginEditBuilding(picked);
+              onNotify('Drag corners to reshape · Click blue midpoints to add · Press Save Shape');
+            } else {
+              onNotify('Click directly on a 3D building to edit its shape');
+            }
+          }
+          return;
+        }
+
+        if (drawSt.tool === 'split') {
+          if (drawSt.draftVertices.length === 0) {
+            const picked = pickBuildingAtPoint();
+            if (picked) {
+              beginSplitBuilding(picked);
+              onNotify('Now click 2 points across the building to draw the split line');
+            } else {
+              onNotify('Click directly on a 3D building to select it for splitting');
+            }
+          } else {
+            addSplitPoint([e.lngLat.lng, e.lngLat.lat]);
+          }
+          return;
+        }
+
+        if (drawSt.tool === 'delete') {
+          const picked = pickBuildingAtPoint();
+          if (picked) {
+            void quickDeleteBuilding({
+              recordId: picked.recordId,
+              baselineId: picked.baselineId,
+              coords: [e.lngLat.lng, e.lngLat.lat],
+              barangay: picked.barangay,
+              bclass: picked.bclass,
+              floors: picked.floors,
+              heightM: picked.heightM,
+              footprintM2: Math.round(ringAreaM2(picked.ring)),
+            }).then(() => {
+              onNotify(
+                picked.baselineId
+                  ? 'Building demolished / hidden (revert anytime in Records Table)'
+                  : 'Deleted custom 3D building'
+              );
+            });
+          } else {
+            onNotify('Click directly on a 3D building to delete it');
+          }
+          return;
+        }
+      }
+
+      if (recState.placePinSpec || recState.placeBuildingMode) {
+        const spec = recState.placePinSpec ?? {
+          track: 'governance',
+          entityType: 'custom_building',
+          label: 'New Missing Building',
+        };
+        let detectedBarangay = '';
+        let barangayApprox = false;
+        if (map.getLayer(BOUNDARIES_FILL_ID)) {
+          const bHits = map.queryRenderedFeatures(e.point, { layers: [BOUNDARIES_FILL_ID] });
+          const bHit = bHits.find((f) => f.properties?.level === 'barangay' && typeof f.properties?.name === 'string');
+          if (bHit) {
+            detectedBarangay = String(bHit.properties.name).trim();
+            const bSrc = String(bHit.properties.boundary_source ?? '');
+            barangayApprox = bSrc.toLowerCase().includes('approximate');
+          }
+        }
+        if (!detectedBarangay) {
+          const list = latestRef.current.barangayAnalytics?.barangays ?? [];
+          let bestDist = Infinity;
+          for (const b of list) {
+            if (!b.centroid) continue;
+            const dx = b.centroid[0] - e.lngLat.lng;
+            const dy = b.centroid[1] - e.lngLat.lat;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < bestDist) {
+              bestDist = d2;
+              detectedBarangay = b.name;
+              barangayApprox = true;
+            }
+          }
+        }
+        setPlacePinSpec(null);
+        setSelectedFeature({
+          layerId: 'records-overlay',
+          layerName: 'Field & Tax Records',
+          id: `new-${spec.entityType}`,
+          coordinates: [e.lngLat.lng, e.lngLat.lat],
+          properties: {
+            name: spec.label,
+            mode: 'create',
+            track: spec.track,
+            entityType: spec.entityType,
+            barangay: detectedBarangay,
+            barangayApprox,
+          },
+        });
+        return;
+      }
+
+      if (map.getLayer(RECORDS_CIRCLE_LAYER_ID) || map.getLayer(RECORDS_3D_EXTRUSION_ID)) {
+        const recLayers = [RECORDS_CIRCLE_LAYER_ID, RECORDS_3D_EXTRUSION_ID].filter((id) => Boolean(map.getLayer(id)));
+        const box: [[number, number], [number, number]] = [
+          [e.point.x - 8, e.point.y - 8],
+          [e.point.x + 8, e.point.y + 8],
+        ];
+        const recHits = map.queryRenderedFeatures(box, { layers: recLayers });
+        const recHit = recHits[0];
+        if (recHit && recHit.properties?.recordId) {
+          const coords =
+            recHit.geometry.type === 'Point'
+              ? ([recHit.geometry.coordinates[0], recHit.geometry.coordinates[1]] as [number, number])
+              : ([e.lngLat.lng, e.lngLat.lat] as [number, number]);
+          setSelectedFeature({
+            layerId: 'records-overlay',
+            layerName: 'Field & Tax Records',
+            id: String(recHit.properties.recordId),
+            coordinates: coords,
+            properties: {
+              name: String(recHit.properties.label || 'Field Record'),
+              recordId: String(recHit.properties.recordId),
+              targetId: String(recHit.properties.targetId || ''),
+            },
+          });
+          return;
+        }
+      }
+
+      const wsState = getWaterState();
+      if (wsState.damDrawMode) {
+        addDamAxisPoint([e.lngLat.lng, e.lngLat.lat]);
+        return;
+      }
+      if (wsState.hydroPickMode) {
+        handleHydroMapClick([e.lngLat.lng, e.lngLat.lat]);
+        return;
+      }
+      if (wsState.loaded && map.getLayer(WATERSHED_STREAMS_LINE_ID)) {
+        const wsLayers = [WATERSHED_CANDIDATES_ID, WATERSHED_STREAMS_LINE_ID].filter((id) => map.getLayer(id));
+        if (wsLayers.length > 0) {
+          const nearest = pickMapFeature(map, e.point, wsLayers, NO_BACKGROUND_LAYERS);
+          const hit =
+            nearest && (typeof nearest.properties?.reach_id === 'number' || typeof nearest.properties?.id === 'number')
+              ? nearest
+              : undefined;
+          if (hit) {
+            const rid =
+              typeof hit.properties?.reach_id === 'number'
+                ? hit.properties.reach_id
+                : (hit.properties?.id as number);
+            selectWaterReach(rid);
+            if (wsState.tab === 'screener') setWaterTab('catchment');
+            return;
+          }
+        }
+      }
+
+      try {
+        const deckHit = overlay.pickObject({
+          x: e.point.x,
+          y: e.point.y,
+          radius: 4,
+        });
+        if (deckHit && (deckHit.object || (deckHit.layer && deckHit.index >= 0))) {
+          return;
+        }
+      } catch {
+        // Ignore if deck is mid-transition
+      }
+
+      const activeLayerIds = pickableLayerMetaRef.current
+        .map((m) => m.mapLayerId)
+        .filter((id) => Boolean(map.getLayer(id)));
+
+      if (activeLayerIds.length === 0) {
+        setSelectedFeature(null);
+        setSelectedBarangayName(null);
+        return;
+      }
+
+      // Nearby roads, junctions, streams and points win over the area under the cursor; the barangay
+      // fill is chosen only when nothing else is within reach (see utils/mapPick.ts).
+      const preferred = pickMapFeature(map, e.point, activeLayerIds, BACKGROUND_PICK_LAYERS);
+
+      if (!preferred) {
+        setSelectedFeature(null);
+        setSelectedBarangayName(null);
+        return;
+      }
+
+      const meta = pickableLayerMetaRef.current.find(
+        (m) => m.mapLayerId === preferred.layer?.id
+      );
+
+      const props = (preferred.properties ?? {}) as Record<string, unknown>;
+      const isBuildingOrLabel =
+        isBuildingLayerId(preferred.layer?.id) ||
+        preferred.layer?.id === BUILDINGS_LABELS_LAYER_ID;
+      const featureId =
+        (typeof props.id === 'string' || typeof props.id === 'number'
+          ? props.id
+          : undefined) ?? preferred.id;
+
+      if (
+        preferred.layer?.id === BOUNDARIES_FILL_ID &&
+        props.level === 'barangay' &&
+        typeof props.name === 'string' &&
+        props.name.trim()
+      ) {
+        setSelectedBarangayName(props.name.trim());
+      }
+
+      const nextFeature: SelectedFeature = {
+        layerId: isBuildingOrLabel
+          ? 'buildings'
+          : meta?.def.id ?? preferred.layer?.id ?? 'unknown',
+        layerName: isBuildingOrLabel
+          ? '3D Buildings'
+          : meta?.def.name ?? preferred.layer?.id ?? 'Layer',
+        id: featureId,
+        coordinates: [e.lngLat.lng, e.lngLat.lat],
+        properties: props,
+      };
+      setSelectedFeature(nextFeature);
+    };
+
+    map.on('style.load', handleStyleLoad);
+    map.on('moveend', handleMoveEnd);
+    map.on('mousedown', handleMouseDown);
+    map.on('mouseup', handleMouseUp);
+    map.on('contextmenu', handleContextMenu);
+    map.on('dblclick', handleDblClick);
+    map.on('mousemove', handleMouseMove);
+    map.on('click', handleClick);
+
+    return () => {
+      styleReadyRef.current = false;
+      if (cursorRafRef.current !== null) {
+        window.cancelAnimationFrame(cursorRafRef.current);
+        cursorRafRef.current = null;
+      }
+      map.off('style.load', handleStyleLoad);
+      map.off('moveend', handleMoveEnd);
+      map.off('mousedown', handleMouseDown);
+      map.off('mouseup', handleMouseUp);
+      map.off('contextmenu', handleContextMenu);
+      map.off('dblclick', handleDblClick);
+      map.off('mousemove', handleMouseMove);
+      map.off('click', handleClick);
+      onMapReady(null);
+      mapRef.current = null;
+      overlayRef.current = null;
+      map.remove();
+    };
+  }, [
+    applyMapLibreScene,
+    buildAllDeckLayers,
+    initialUrlState.bearing,
+    initialUrlState.center,
+    initialUrlState.pitch,
+    initialUrlState.zoom,
+    onAddMeasurePoint,
+    onMapReady,
+    onPickSite,
+    setSelectedBarangayName,
+    setSelectedFeature,
+    syncUrlHash,
+  ]);
+}

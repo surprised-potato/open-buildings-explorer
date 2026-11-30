@@ -43,7 +43,7 @@ class FileTests(unittest.TestCase):
             got_ids, res, bidx = ebs.read_bpop(p)
         self.assertEqual(list(res), [1.5, 0.0, 4.0])
         self.assertEqual(list(bidx), [0, 0, 1])
-        vals = ebs.lookup(ids[[0, 2]], np.array([10.0, 30.0]), got_ids)
+        vals = ebs.lookup((ids[[0, 2]], np.array([10.0, 30.0])), got_ids)
         self.assertEqual(list(vals), [10.0, 0.0, 30.0])
 
 

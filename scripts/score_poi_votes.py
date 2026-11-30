@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import normalize_phone  # noqa: E402
 from place import add_place_argument, current_place  # noqa: E402
 
 PLACE = current_place()
@@ -81,15 +82,6 @@ def streets_in_address(addr: str, road_keys: set[tuple[str, ...]]) -> list[tuple
     """Known OSM road keys whose every token appears in the address (single tokens need 5+ chars)."""
     toks = address_tokens(addr)
     return [k for k in road_keys if k and all(t in toks for t in k) and (len(k) > 1 or len(k[0]) >= 5)]
-
-
-def normalize_phone(phone: str | None) -> str:
-    first = re.split(r"[;,/]", str(phone or ""), maxsplit=1)[0]
-    digits = re.sub(r"\D", "", first)
-    if digits.startswith("63"):
-        digits = digits[2:]
-    digits = digits.lstrip("0")
-    return "" if len(digits) < 7 or digits.startswith("2") else digits
 
 
 def street_vote(distances_m: list[float]) -> int:

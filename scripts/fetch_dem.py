@@ -32,6 +32,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import run_cmd  # noqa: E402
 from place import add_place_argument, current_place  # noqa: E402
 
 PLACE = current_place()
@@ -79,16 +80,6 @@ if PLACE.setting("shared_terrain") and SHARED is None:
 MASTER_DEM_DIR = OUT_DIR if PLACE.setting("dem_tif_public", True) else ROOT / "build" / PLACE.slug
 NODATA_F32 = -9999.0
 NODATA_I16 = -32768
-
-
-def run_cmd(cmd: list[str]) -> str:
-    """Run a subprocess command and raise with stderr on failure."""
-    res = subprocess.run(cmd, check=False, capture_output=True, text=True)
-    if res.returncode != 0:
-        raise RuntimeError(
-            f"Command failed ({res.returncode}): {' '.join(cmd)}\n{res.stderr.strip()}"
-        )
-    return res.stdout
 
 
 def lonlat_to_tile(lon: float, lat: float, zoom: int) -> tuple[int, int]:

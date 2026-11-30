@@ -30,6 +30,7 @@ from typing import Any
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from building_tables import MAGIC_BFSN as MAGIC  # noqa: E402
 from fetch_open_buildings_temporal import utm51  # noqa: E402
 from place import REPO_ROOT, add_place_argument, current_place  # noqa: E402
 
@@ -37,7 +38,6 @@ PLACE = current_place()
 OUT_DIR = PLACE.out_dir
 OBT = REPO_ROOT / "data" / "obt"
 YEARS = list(range(2016, 2024))
-MAGIC = 0x4E534642  # 'BFSN'
 PIX = 4.0
 PRESENT = 0.5 * 250  # clearly built: confidence >= 0.5 (stored x250)
 WEAK = 0.25 * 250  # at least weakly there; below it counts as absent

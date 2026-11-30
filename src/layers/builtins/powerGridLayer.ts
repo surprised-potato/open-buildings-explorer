@@ -1,6 +1,7 @@
 import type { ExpressionSpecification } from 'maplibre-gl';
 import { POWER_COLORS } from '../../theme/palette';
 import type { PowerGridFilterKey, PowerGridFilters, TwinLayerDefinition } from '../types';
+import { APP_BASE } from '../../utils/appBase';
 
 export const POWER_GRID_SOURCE_ID = 'region-power-grid';
 export const POWER_PLANTS_FILL_ID = 'power-plants-fill';
@@ -107,7 +108,7 @@ export const powerGridLayer: TwinLayerDefinition = {
   ],
   maplibre(ctx) {
     const { map, visible, opacity, powerGridFilters, theme } = ctx;
-    const base = import.meta.env?.BASE_URL ?? '/';
+    const base = APP_BASE;
     const filters = powerGridFilters ?? DEFAULT_POWER_GRID_FILTERS;
     const activeTiers = buildActiveTiers(filters);
 

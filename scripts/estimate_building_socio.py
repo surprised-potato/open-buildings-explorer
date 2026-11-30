@@ -38,13 +38,11 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from building_tables import MAGIC_BPOP, MAGIC_BSOC, MAGIC_BZVL, lookup, read_sorted_table  # noqa: E402
 from place import REPO_ROOT  # noqa: E402
 
 NOSEPT = REPO_ROOT / "config" / "demographics" / "nosept_2022.json"
 DATA = REPO_ROOT / "public" / "data"
-MAGIC_BPOP = 0x504F5042
-MAGIC_ZONAL = 0x4C565A42
-MAGIC_BSOC = 0x434F5342  # 'BSOC'
 ZONAL_UNIT = 5.0
 
 POV_SLOPE = 3.0  # logit change across the LGU's income range
@@ -127,29 +125,6 @@ def read_bpop(path: Path):
     return ids, res, bidx
 
 
-def read_zonal(path: Path):
-    if not path.exists():
-        return None, None
-    b = path.read_bytes()
-    magic, _ver, n, _ns = struct.unpack_from("<4I", b, 0)
-    assert magic == MAGIC_ZONAL, path
-    ids = np.frombuffer(b, dtype="V16", count=n, offset=16)
-    vals = np.frombuffer(b, dtype="<u2", count=n, offset=16 + 16 * n).astype(np.float64) * ZONAL_UNIT
-    return ids, vals
-
-
-def lookup(sorted_ids: np.ndarray | None, values: np.ndarray | None, ids: np.ndarray) -> np.ndarray:
-    out = np.zeros(len(ids))
-    if sorted_ids is None or len(sorted_ids) == 0:
-        return out
-    a = sorted_ids.view(np.dtype((np.void, 16)))
-    pos = np.searchsorted(a, ids)
-    pos = np.clip(pos, 0, len(a) - 1)
-    hit = a[pos] == ids
-    out[hit] = values[pos[hit]]
-    return out
-
-
 def private_fleet(veh: dict) -> tuple[float, float]:
     """(private 4-wheel passenger vehicles, private motorcycles) from the province registration tables."""
     t = veh["by_type"]
@@ -167,8 +142,7 @@ def load_place(slug: str, density: dict[str, float]):
     ids, res, bidx = read_bpop(bp)
     meta = json.loads((pdir / "building_population.json").read_text())
     names = meta["barangays"]
-    zid, zval = read_zonal(pdir / "building_zonal.bin")
-    z = lookup(zid, zval, ids)
+    z = lookup(read_sorted_table(pdir / "building_zonal.bin", MAGIC_BZVL, "<u2"), ids) * ZONAL_UNIT
     dens = np.array([density.get((slug, names[i]) if i < len(names) else None, np.nan) for i in bidx], dtype=float)
     return {"ids": ids, "res": res, "bidx": bidx, "names": names, "zonal": z, "dens": dens}
 

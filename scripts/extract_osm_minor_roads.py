@@ -21,18 +21,11 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import GEOFABRIK_DIR, newest_pbf  # noqa: E402
 from place import REPO_ROOT, load_region  # noqa: E402
 
-GEOFABRIK_DIR = REPO_ROOT / "data" / "osm" / "geofabrik"
 MINOR_CLASSES = ("track", "service")
 OUT_NAME = "minor_roads.json"
-
-
-def newest_pbf(folder: Path = GEOFABRIK_DIR) -> Path:
-    files = sorted(folder.glob("philippines-*.osm.pbf"))
-    if not files:
-        raise SystemExit(f"No philippines-*.osm.pbf in {folder}.")
-    return files[-1]
 
 
 def extract(pbf: Path, bbox: tuple[float, float, float, float]) -> dict[str, Any]:

@@ -40,6 +40,7 @@ from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import run_cmd  # noqa: E402
 from place import REPO_ROOT, load_region  # noqa: E402
 
 NODATA_F32 = -9999.0
@@ -61,13 +62,6 @@ D8_OFFSETS: dict[int, tuple[int, int]] = {
 }
 
 DAYS_IN_MONTH = np.array([31, 28.25, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], dtype=np.float64)
-
-
-def run_cmd(cmd: list[str]) -> str:
-    res = subprocess.run(cmd, check=False, capture_output=True, text=True)
-    if res.returncode != 0:
-        raise RuntimeError(f"Command failed ({res.returncode}): {' '.join(cmd)}\n{res.stderr.strip()}")
-    return res.stdout
 
 
 def build_90m_grid(src_tif: Path, out_bin: Path, bbox: tuple[float, float, float, float], tmp_dir: Path) -> None:
