@@ -1,12 +1,10 @@
-import { BarChart3, ClipboardCheck, Compass, FileText, Layers, Play, TrafficCone } from 'lucide-react';
+import { BarChart3, ClipboardCheck, FileText, Layers, TrafficCone } from 'lucide-react';
 import { useTwinStore } from '../layers/registry';
 import type { AppView } from '../layers/types';
 
-const TABS: { view: AppView; label: string; icon: typeof Compass }[] = [
+const TABS: { view: AppView; label: string; icon: typeof Layers }[] = [
   { view: 'questions', label: 'Questions', icon: ClipboardCheck },
-  { view: 'explore', label: 'Explore', icon: Compass },
   { view: 'analyze', label: 'Analyze', icon: BarChart3 },
-  { view: 'simulate', label: 'Simulate', icon: Play },
   { view: 'reports', label: 'Reports', icon: FileText },
   { view: 'plan', label: 'Plan', icon: TrafficCone },
 ];
@@ -29,7 +27,7 @@ export function MobileNav({ layersOpen, onToggleLayers, onSelectView }: MobileNa
           className={`mobile-tab ${activeView === view && !layersOpen ? 'active' : ''}`}
           aria-current={activeView === view ? 'page' : undefined}
           onClick={() => {
-            setActiveView(view);
+            setActiveView(activeView === view ? 'explore' : view);
             onSelectView();
           }}
         >

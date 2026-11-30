@@ -1,11 +1,11 @@
 import type maplibregl from 'maplibre-gl';
-import { ChevronLeft, ChevronRight, ClipboardCheck, Eye, Layers, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ClipboardCheck, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AddLayerModal } from './components/AddLayerModal';
 import { AnalyticsPanel } from './components/AnalyticsPanel';
 import { BuildingDrawToolbar } from './components/BuildingDrawToolbar';
 import { FeatureInspector } from './components/FeatureInspector';
-import { LayerDock } from './components/LayerDock';
+import { MapPalette } from './components/MapPalette';
 import { LegendBar } from './components/LegendBar';
 import { MeasureControl, type MeasureMode } from './components/MeasureControl';
 import { MobileNav } from './components/MobileNav';
@@ -18,7 +18,7 @@ import { SpectralViewsDock } from './components/SpectralViewsDock';
 import { WaterPanel } from './components/WaterPanel';
 import { cancelBuildingDraw, loadRecordsForPlace, setPlaceBuildingMode } from './records/store';
 import { getSpectralLens } from './spectral/catalog';
-import { setSpectralDockOpen, toggleSpectralDock, useSpectralState } from './spectral/store';
+import { toggleSpectralDock, useSpectralState } from './spectral/store';
 import { setTool } from './scenario/store';
 import { setDamDrawMode, setHydroPickMode } from './watershed/store';
 import { TopBar } from './components/TopBar';
@@ -29,16 +29,14 @@ import { TwinStoreProvider, useTwinStore } from './layers/registry';
 function TwinWorkspace() {
   const { theme, layerState, activeView, setActiveView, toggleLayer, setMobilityPlaying, setSelectedFeature } =
     useTwinStore();
-  const { activeLensId, dockOpen: spectralDockOpen } = useSpectralState();
+  const { activeLensId } = useSpectralState();
   const activeSpectralLens = getSpectralLens(activeLensId);
   const mobilityVisible = Boolean(layerState.mobility?.visible);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   const [layersOpen, setLayersOpen] = useState(false);
-  const [leftTab, setLeftTab] = useState<'questions' | 'layers' | 'spectral'>(() =>
-    activeView === 'questions' ? 'questions' : 'layers'
-  );
+  const [questionsOpenMobile, setQuestionsOpenMobile] = useState(true);
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [mapInstance, setMapInstance] = useState<maplibregl.Map | null>(null);
   const [measureMode, setMeasureMode] = useState<MeasureMode>('off');
@@ -58,17 +56,19 @@ function TwinWorkspace() {
     document.documentElement.style.colorScheme = resolvedTheme;
   }, [theme]);
 
-  // The mobility layer belongs to the Simulate view: on when entering, off when leaving.
+  // Simulation is the mobility layer: playback follows it, and it starts off on every load.
   useEffect(() => {
-    const simulating = activeView === 'simulate';
-    toggleLayer('mobility', simulating);
-    setMobilityPlaying(simulating);
-  }, [activeView, toggleLayer, setMobilityPlaying]);
+    toggleLayer('mobility', false);
+  }, [toggleLayer]);
+  useEffect(() => {
+    setMobilityPlaying(mobilityVisible);
+  }, [mobilityVisible, setMobilityPlaying]);
 
   // Plan view: show the road inventory (to pick roads) and the scenario drawing; map tools end with the view.
   useEffect(() => {
     if (activeView === 'plan') {
       toggleLayer('road-inventory', true);
+      toggleLayer('roads', false);
       toggleLayer('scenario', true);
     } else {
       setTool('none');
@@ -82,30 +82,15 @@ function TwinWorkspace() {
     if (activeView === 'questions') {
       toggleLayer('records-overlay', true);
       void loadRecordsForPlace();
-      setLeftTab('questions');
       setLeftCollapsed(false);
-      setSpectralDockOpen(false);
+      setQuestionsOpenMobile(true);
     } else {
       setPlaceBuildingMode(false);
-      setLeftTab((prev) => (prev === 'questions' ? 'layers' : prev));
     }
     if (activeView !== 'questions' && activeView !== 'explore') {
       cancelBuildingDraw();
     }
   }, [activeView, toggleLayer]);
-
-  // Sync TopBar Spectral button / 'I' shortcut with the unified Left Rail's Spectral tab
-  useEffect(() => {
-    if (spectralDockOpen) {
-      setLeftTab('spectral');
-      setLeftCollapsed(false);
-      setLayersOpen(true);
-    } else {
-      setLeftTab((prev) =>
-        prev === 'spectral' ? (activeView === 'questions' ? 'questions' : 'layers') : prev
-      );
-    }
-  }, [spectralDockOpen, activeView]);
 
   // Site picking and measuring only make sense next to the Analyze view.
   useEffect(() => {
@@ -260,105 +245,54 @@ function TwinWorkspace() {
         onNotify={notify}
       />
 
-      {/* Unified Left Rail (Col 1, Row 2): Questions | Layers | Spectral — zero overlap */}
+      {/* Left column: icon-only map palette (Spectral + Layers), plus the Questions rail in that view */}
       {activeView !== 'reports' && (
-        <aside
-          className={`hud-left-rail glass-panel ${leftCollapsed ? 'collapsed' : ''} ${
-            layersOpen ? 'mobile-open' : ''
-          }`}
-          aria-label="Workspace left rail"
-        >
-          <div className="hud-left-rail-header">
-            {!leftCollapsed && (
-              <div className="hud-left-tabs" role="tablist" aria-label="Left panel">
+        <div className="hud-left-stack">
+          <MapPalette
+            onNotify={notify}
+            onOpenAddModal={() => setAddModalOpen(true)}
+            mobileOpen={layersOpen}
+          />
+          {activeView === 'questions' && (
+            <aside
+              className={`hud-left-rail glass-panel ${leftCollapsed ? 'collapsed' : ''} ${
+                questionsOpenMobile && !layersOpen ? 'mobile-open' : ''
+              }`}
+              aria-label="Questions"
+            >
+              <div className="hud-left-rail-header">
+                {!leftCollapsed && (
+                  <div className="hud-left-title">
+                    <ClipboardCheck size={14} aria-hidden="true" />
+                    <span>Questions</span>
+                  </div>
+                )}
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={leftTab === 'questions'}
-                  className={`hud-left-tab ${leftTab === 'questions' ? 'active' : ''}`}
-                  onClick={() => {
-                    setLeftTab('questions');
-                    setSpectralDockOpen(false);
-                    if (activeView !== 'questions') setActiveView('questions');
-                  }}
+                  className="btn btn-icon btn-ghost mobile-only"
+                  onClick={() => setQuestionsOpenMobile(false)}
+                  aria-label="Close panel"
                 >
-                  <ClipboardCheck size={13} />
-                  <span>Questions</span>
+                  <X size={16} />
                 </button>
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={leftTab === 'layers'}
-                  className={`hud-left-tab ${leftTab === 'layers' ? 'active' : ''}`}
-                  onClick={() => {
-                    setLeftTab('layers');
-                    setSpectralDockOpen(false);
-                  }}
+                  className="btn btn-icon btn-ghost desktop-only"
+                  onClick={() => setLeftCollapsed((c) => !c)}
+                  aria-label={leftCollapsed ? 'Expand questions' : 'Collapse questions'}
+                  title={leftCollapsed ? 'Expand' : 'Collapse'}
                 >
-                  <Layers size={13} />
-                  <span>Layers</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={leftTab === 'spectral'}
-                  className={`hud-left-tab ${leftTab === 'spectral' ? 'active' : ''}`}
-                  onClick={() => {
-                    setLeftTab('spectral');
-                    setSpectralDockOpen(true);
-                  }}
-                >
-                  <Eye size={13} />
-                  <span>Spectral</span>
+                  {leftCollapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
                 </button>
               </div>
-            )}
-            <button
-              type="button"
-              className="btn btn-icon btn-ghost mobile-only"
-              onClick={() => {
-                setLayersOpen(false);
-                if (leftTab === 'spectral') setSpectralDockOpen(false);
-              }}
-              aria-label="Close panel"
-            >
-              <X size={16} />
-            </button>
-            <button
-              type="button"
-              className="btn btn-icon btn-ghost desktop-only"
-              onClick={() => setLeftCollapsed((c) => !c)}
-              aria-label={leftCollapsed ? 'Expand left rail' : 'Collapse left rail'}
-              title={leftCollapsed ? 'Expand rail' : 'Collapse rail'}
-            >
-              {leftCollapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
-            </button>
-          </div>
-
-          {!leftCollapsed && (
-            <div className="hud-left-rail-body">
-              {leftTab === 'questions' && (
-                <QuestionsPanel
-                  open
-                  embedded
-                  onClose={() => setLeftTab('layers')}
-                  onNotify={notify}
-                />
+              {!leftCollapsed && (
+                <div className="hud-left-rail-body">
+                  <QuestionsPanel open embedded onClose={() => setActiveView('explore')} onNotify={notify} />
+                </div>
               )}
-              {leftTab === 'layers' && (
-                <LayerDock
-                  embedded
-                  onOpenAddModal={() => setAddModalOpen(true)}
-                  mobileOpen={layersOpen}
-                  onMobileClose={() => setLayersOpen(false)}
-                />
-              )}
-              {leftTab === 'spectral' && (
-                <SpectralViewsDock variant="panel" onNotify={notify} />
-              )}
-            </div>
+            </aside>
           )}
-        </aside>
+        </div>
       )}
 
       {/* Center Stage (Col 2, Row 2): 3D Draw Toolbar (top) & Records Drawer (bottom) */}
@@ -394,10 +328,11 @@ function TwinWorkspace() {
 
       <div className="hud-right-rail">
         <AnalyticsPanel
-          open={activeView === 'analyze' || activeView === 'simulate'}
-          view={activeView === 'simulate' ? 'simulate' : 'analyze'}
+          open={activeView === 'analyze' || (mobilityVisible && (activeView === 'explore' || activeView === 'questions'))}
+          view={activeView === 'analyze' ? 'analyze' : 'simulate'}
           onClose={() => {
-            setActiveView('explore');
+            if (activeView === 'analyze') setActiveView('explore');
+            else toggleLayer('mobility', false);
             setSitePickMode(false);
           }}
           sitePickMode={sitePickMode}
@@ -410,7 +345,10 @@ function TwinWorkspace() {
           onFitBounds={handleFitBounds}
         />
         {activeView === 'plan' && (
-          <ScenarioPanel onClose={() => setActiveView('explore')} onGoSimulate={() => setActiveView('simulate')} />
+          <ScenarioPanel onClose={() => setActiveView('explore')} onGoSimulate={() => {
+              toggleLayer('mobility', true);
+              setActiveView('explore');
+            }} />
         )}
         <WaterPanel
           open={activeView === 'water'}
@@ -449,7 +387,7 @@ function TwinWorkspace() {
       />
 
       {activeSpectralLens ? (
-        <SpectralViewsDock variant="hud" onNotify={notify} />
+        <SpectralViewsDock onNotify={notify} />
       ) : (
         <LegendBar />
       )}

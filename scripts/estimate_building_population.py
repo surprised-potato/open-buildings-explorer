@@ -3,6 +3,9 @@
 Method (dasymetric): residents_b = population(barangay) x home_weight_b / sum(home_weight in barangay).
 home_weight is the simulation's home weight (export_trafficsim_network.building_role_weights): residential
 floor area in full, mixed use about half, unclassified a little, scaled by the WorldPop 100 m density grid.
+Buildings holding a government office, market, mall, bank, school, church etc. (POI inside, or an OSM POI within 3 m),
+mixed-use footprints of 1,000 m2 or more and other non-apartment footprints of 3,000 m2 or more get no home weight
+(export_trafficsim_network.home_allowed), unless that would leave a barangay with no homes at all.
 It is computed here for every building in the tiles (the simulation's own table only keeps buildings inside
 its zone outlines, which leave gaps).
 Buildings are placed in barangays by the current boundary polygons (so Bacolod's Bata fix applies).
@@ -17,7 +20,9 @@ Outputs: building_population.bin   sorted 16-byte building ids, residents u16 (x
            (no rescaling to the census; cells with people but no building are reported as unplaced)
          building_population.json  barangay names, age shares, totals, residents reached by storm surge
          population fields merged into barangay_analytics.json and boundaries.geojson
-           (population, pop_density_per_km2, children_pct (0-14), seniors_pct (60+))
+           (population, pop_density_per_km2, pop_density_built_per_km2, children_pct (0-14), seniors_pct (60+))
+           pop_density_per_km2 divides by the whole barangay polygon; pop_density_built_per_km2 divides by the
+           area of the ~100 m grid cells that hold residents, so empty land does not dilute it
 Run: uv run python scripts/estimate_building_population.py [--place slug]
 """
 from __future__ import annotations
@@ -116,13 +121,20 @@ def all_buildings() -> dict[str, Any]:
         "lon": np.array([r["lon"] for r in keep]),
         "lat": np.array([r["lat"] for r in keep]),
         "w_home": np.array([building_role_weights(r)[0] for r in keep], dtype=np.float64),
+        # Home weight before the POI/footprint rules: used only in a barangay where those rules leave
+        # no building with a home weight, so its census residents are still placed.
+        "w_home_any": np.array([building_role_weights(r, respect_use=False)[0] for r in keep], dtype=np.float64),
         "ids": np.vstack(ids) if ids else np.zeros((0, 16), dtype="u1"),
     }
 
 
-def distribute(brgy_of: np.ndarray, weights: np.ndarray, pops: list[float]) -> np.ndarray:
+def distribute(
+    brgy_of: np.ndarray, weights: np.ndarray, pops: list[float], fallback: np.ndarray | None = None
+) -> np.ndarray:
     """Residents per building: each barangay's population split strictly in proportion to habitable
-    home weight (residential + mixed_use + unknown). Non-residential buildings (w == 0) always get 0."""
+    home weight (residential + mixed_use + unknown, minus buildings whose POIs or size rule out homes).
+    Buildings with w == 0 get 0, except in a barangay where every building has w == 0: there the
+    `fallback` weights (home weight before the POI/footprint rules) are used so the census total is kept."""
     res = np.zeros(len(weights))
     for b, pop in enumerate(pops):
         idx = np.flatnonzero(brgy_of == b)
@@ -130,9 +142,30 @@ def distribute(brgy_of: np.ndarray, weights: np.ndarray, pops: list[float]) -> n
             continue
         w = np.maximum(weights[idx], 0.0)
         total = w.sum()
+        if total <= 0 and fallback is not None:
+            w = np.maximum(fallback[idx], 0.0)
+            total = w.sum()
         if total > 0:
             res[idx] = pop * (w / total)
     return res
+
+
+BUILT_CELL_DEG = 0.0009  # ~100 m
+
+
+def built_up_area_km2(lon: np.ndarray, lat: np.ndarray, residents: np.ndarray, brgy_of: np.ndarray, n_brgy: int) -> np.ndarray:
+    """Area (km2) of the ~100 m grid cells that hold at least one resident, per barangay."""
+    import math
+
+    area = np.zeros(n_brgy)
+    live = (residents >= 0.05) & (brgy_of >= 0)
+    cx = np.floor(lon[live] / BUILT_CELL_DEG).astype(np.int64)
+    cy = np.floor(lat[live] / BUILT_CELL_DEG).astype(np.int64)
+    b = brgy_of[live]
+    for key in set(zip(b.tolist(), cx.tolist(), cy.tolist())):
+        lat_c = (key[2] + 0.5) * BUILT_CELL_DEG
+        area[key[0]] += (BUILT_CELL_DEG * 111_320.0 * math.cos(math.radians(lat_c))) * (BUILT_CELL_DEG * 110_540.0) / 1e6
+    return area
 
 
 def distribute_by_cell(cell_of: np.ndarray, weights: np.ndarray, cell_pop: np.ndarray) -> np.ndarray:
@@ -245,7 +278,7 @@ def main() -> int:
     brgy_of[pairs[0]] = pairs[1]
     pops = [float(demo.get(n, {}).get("population", 0)) for n in names]
     weights = mb["w_home"]
-    residents = distribute(brgy_of, weights, pops)
+    residents = distribute(brgy_of, weights, pops, mb["w_home_any"])
 
     # Pack sorted by id (binary search in the app). Buildings outside every barangay of this place (the
     # tiles cover a box that reaches into neighbouring LGUs) are left out: they have residents in the
@@ -303,6 +336,8 @@ def main() -> int:
     (OUT_DIR / "building_population.json").write_text(json.dumps(meta, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 
     # Barangay fields for choropleths and reports (merged in place, like the land-cover stage).
+    built_km2 = built_up_area_km2(mb["lon"].astype(float), mb["lat"].astype(float), residents, brgy_of, len(names))
+    built_by_name = dict(zip(names, built_km2))
     fields: dict[str, dict[str, Any]] = {}
     for name in names:
         rec = demo.get(name)
@@ -313,6 +348,7 @@ def main() -> int:
         fields[name] = {
             "population": int(rec["population"]),
             "pop_density_per_km2": round(rec["population"] / km2, 1) if km2 > 0 else None,
+            "pop_density_built_per_km2": round(float(residents[brgy_of == names.index(name)].sum()) / built_by_name[name], 1) if built_by_name.get(name, 0) > 0 else None,
             "children_pct": round(100 * (rec["age_0_4"] + rec["age_5_14"]) / tot, 1),
             "seniors_pct": round(100 * rec["age_60_plus"] / tot, 1),
         }

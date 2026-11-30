@@ -1,6 +1,6 @@
 import type { TwinLayerDefinition } from '../types';
 import { baseLayer } from './baseLayer';
-import { boundariesLayer } from './boundariesLayer';
+import { boundariesLayer, lguBoundaryLayer } from './boundariesLayer';
 import { buildingsLayer, getBuildingLegend } from './buildingsLayer';
 import { contoursLayer } from './contoursLayer';
 import { demReliefLayer } from './demReliefLayer';
@@ -35,6 +35,7 @@ export const BUILTIN_LAYERS: TwinLayerDefinition[] = [
   powerGridLayer,
   unelectrifiedLayer,
   boundariesLayer,
+  lguBoundaryLayer,
   poiHeatmapLayer,
   socioHeatmapLayer,
   buildingsLayer,
@@ -49,6 +50,7 @@ export {
   placeLandmarks,
   baseLayer,
   boundariesLayer,
+  lguBoundaryLayer,
   buildingsLayer,
   contoursLayer,
   demReliefLayer,

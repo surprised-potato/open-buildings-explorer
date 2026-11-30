@@ -19,6 +19,10 @@ export const BOUNDARIES_SOURCE_ID = 'bacolod-boundaries';
 export const BOUNDARIES_FILL_ID = 'boundaries-fill';
 export const BOUNDARIES_BARANGAY_LINE_ID = 'boundaries-barangay-line';
 export const BOUNDARIES_CITY_LINE_ID = 'boundaries-city-line';
+export const BOUNDARIES_CITY_CASING_ID = 'boundaries-city-casing';
+/** Invisible fill over the whole LGU: a click anywhere inside opens the LGU inspector when no barangay is picked. */
+export const BOUNDARIES_CITY_FILL_ID = 'boundaries-city-fill';
+export const BOUNDARIES_BARANGAY_CASING_ID = 'boundaries-barangay-casing';
 export const BOUNDARIES_SELECTED_FILL_ID = 'boundaries-selected-fill';
 export const BOUNDARIES_SELECTED_GLOW_ID = 'boundaries-selected-glow';
 export const BOUNDARIES_SELECTED_LINE_ID = 'boundaries-selected-line';
@@ -81,6 +85,15 @@ export const CHOROPLETH_CONFIG: Record<
     shortLabel: 'Green %',
     unit: '%',
     breaks: [0, 2, 8, 20, 40],
+  },
+  pop_density_built_per_km2: {
+    metric: 'pop_density_built_per_km2',
+    label: 'Built-up Density (residents/km² of inhabited area, log-SD scale)',
+    shortLabel: 'Built-up /km²',
+    unit: '/km²',
+    // Province-wide log10 mean ± SD stops (-1.2σ … +2.0σ across 617 barangays), rounded
+    breaks: [800, 1700, 3400, 7000, 14000],
+    logScale: true,
   },
   pop_density_per_km2: {
     metric: 'pop_density_per_km2',
@@ -202,16 +215,13 @@ export const boundariesLayer: TwinLayerDefinition = {
   id: 'boundaries',
   name: 'Barangay Boundaries',
   description:
-    'Bacolod City administrative limits and 61 barangay boundaries with choropleth analytics.',
+    'Barangay borders, names and choropleth analytics. The city or municipal limit is its own layer.',
   category: 'civic',
   engine: 'maplibre',
   defaultVisible: true,
   defaultOpacity: 0.8,
   pickableLayerIds: [BOUNDARIES_FILL_ID],
-  legend: [
-    { label: 'City Boundary', color: '#f59e0b', shape: 'line' },
-    { label: 'Barangay Border', color: '#38bdf8', shape: 'line' },
-  ],
+  legend: [{ label: 'Barangay Border', color: '#7dd3fc', shape: 'line' }],
   maplibre(ctx) {
     const {
       map,
@@ -231,8 +241,7 @@ export const boundariesLayer: TwinLayerDefinition = {
     }
 
     const visibility = visible ? 'visible' : 'none';
-    const barangayColor = theme === 'light' ? '#0284c7' : '#38bdf8';
-    const cityColor = theme === 'light' ? '#d97706' : '#fbbf24';
+    const barangayColor = theme === 'light' ? '#0369a1' : '#7dd3fc';
     const labelColor = theme === 'light' ? '#0f172a' : '#e2e8f0';
     const labelHalo = theme === 'light' ? '#ffffff' : '#090d16';
 
@@ -255,7 +264,6 @@ export const boundariesLayer: TwinLayerDefinition = {
         ] as unknown as ExpressionSpecification)
       : barangayColor;
     const fillOpacity = activeMetric ? 0.48 * opacity : 0.02 * opacity;
-    const lineOpacity = activeMetric ? 0.9 * opacity : 0.72 * opacity;
 
     if (!map.getLayer(BOUNDARIES_FILL_ID)) {
       map.addLayer({
@@ -275,47 +283,45 @@ export const boundariesLayer: TwinLayerDefinition = {
       map.setPaintProperty(BOUNDARIES_FILL_ID, 'fill-opacity', fillOpacity);
     }
 
+    // A dark/light casing under a solid line keeps borders readable over any fill, imagery or terrain.
+    const casingColor = theme === 'light' ? '#ffffff' : '#020617';
+    const casingOpacity = 0.7 * opacity;
+    const barangayWidth = ['interpolate', ['linear'], ['zoom'], 9, 1.2, 12, 2.2, 16, 3.6] as ExpressionSpecification;
+    const casingWidth = ['interpolate', ['linear'], ['zoom'], 9, 2.8, 12, 4.4, 16, 6.4] as ExpressionSpecification;
+    const barangayLineOpacity = Math.min(1, (activeMetric ? 1 : 0.95) * opacity + 0.05);
+
+    if (!map.getLayer(BOUNDARIES_BARANGAY_CASING_ID)) {
+      map.addLayer({
+        id: BOUNDARIES_BARANGAY_CASING_ID,
+        type: 'line',
+        source: BOUNDARIES_SOURCE_ID,
+        filter: ['==', ['get', 'level'], 'barangay'],
+        layout: { visibility, 'line-join': 'round' },
+        paint: { 'line-color': casingColor, 'line-width': casingWidth, 'line-opacity': casingOpacity },
+      });
+    } else {
+      map.setLayoutProperty(BOUNDARIES_BARANGAY_CASING_ID, 'visibility', visibility);
+      map.setPaintProperty(BOUNDARIES_BARANGAY_CASING_ID, 'line-color', casingColor);
+      map.setPaintProperty(BOUNDARIES_BARANGAY_CASING_ID, 'line-opacity', casingOpacity);
+    }
+
     if (!map.getLayer(BOUNDARIES_BARANGAY_LINE_ID)) {
       map.addLayer({
         id: BOUNDARIES_BARANGAY_LINE_ID,
         type: 'line',
         source: BOUNDARIES_SOURCE_ID,
         filter: ['==', ['get', 'level'], 'barangay'],
-        layout: { visibility },
+        layout: { visibility, 'line-join': 'round' },
         paint: {
           'line-color': barangayColor,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 15, 1.8],
-          'line-dasharray': [3, 2],
-          'line-opacity': lineOpacity,
+          'line-width': barangayWidth,
+          'line-opacity': barangayLineOpacity,
         },
       });
     } else {
       map.setLayoutProperty(BOUNDARIES_BARANGAY_LINE_ID, 'visibility', visibility);
       map.setPaintProperty(BOUNDARIES_BARANGAY_LINE_ID, 'line-color', barangayColor);
-      map.setPaintProperty(BOUNDARIES_BARANGAY_LINE_ID, 'line-opacity', lineOpacity);
-    }
-
-    if (!map.getLayer(BOUNDARIES_CITY_LINE_ID)) {
-      map.addLayer({
-        id: BOUNDARIES_CITY_LINE_ID,
-        type: 'line',
-        source: BOUNDARIES_SOURCE_ID,
-        filter: ['==', ['get', 'level'], 'city'],
-        layout: { visibility },
-        paint: {
-          'line-color': cityColor,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.8, 15, 3.0],
-          'line-opacity': 0.9 * opacity,
-        },
-      });
-    } else {
-      map.setLayoutProperty(BOUNDARIES_CITY_LINE_ID, 'visibility', visibility);
-      map.setPaintProperty(BOUNDARIES_CITY_LINE_ID, 'line-color', cityColor);
-      map.setPaintProperty(
-        BOUNDARIES_CITY_LINE_ID,
-        'line-opacity',
-        0.9 * opacity
-      );
+      map.setPaintProperty(BOUNDARIES_BARANGAY_LINE_ID, 'line-opacity', barangayLineOpacity);
     }
 
     const hasSelection = Boolean(selectedBarangayName);
@@ -515,5 +521,68 @@ export const boundariesLayer: TwinLayerDefinition = {
     }
 
     return [BOUNDARIES_FILL_ID];
+  },
+};
+
+/** The city / municipal limit, split out so it can be shown or hidden on its own. */
+export const lguBoundaryLayer: TwinLayerDefinition = {
+  id: 'lgu-boundary',
+  name: 'City / Municipal Boundary',
+  description: 'The outer limit of each city or municipality, drawn as a bold line.',
+  category: 'civic',
+  engine: 'maplibre',
+  defaultVisible: true,
+  defaultOpacity: 1,
+  // Click the limit line, or anywhere inside the LGU while barangay borders are off, to open the LGU inspector.
+  pickableLayerIds: [BOUNDARIES_CITY_LINE_ID, BOUNDARIES_CITY_FILL_ID],
+  legend: [{ label: 'City Boundary', color: '#fbbf24', shape: 'line' }],
+  maplibre(ctx) {
+    const { map, visible, opacity, theme } = ctx;
+    if (!map.getSource(BOUNDARIES_SOURCE_ID)) {
+      map.addSource(BOUNDARIES_SOURCE_ID, { type: 'geojson', data: getBoundariesUrl(), generateId: true });
+    }
+    const visibility = visible ? 'visible' : 'none';
+    const color = theme === 'light' ? '#b45309' : '#fbbf24';
+    const casing = theme === 'light' ? '#ffffff' : '#020617';
+    const width = ['interpolate', ['linear'], ['zoom'], 8, 2.4, 12, 4, 16, 6] as ExpressionSpecification;
+    const casingWidth = ['interpolate', ['linear'], ['zoom'], 8, 5, 12, 7.5, 16, 10] as ExpressionSpecification;
+    const filter = ['==', ['get', 'level'], 'city'] as ExpressionSpecification;
+
+    const ensure = (id: string, lineColor: string, lineWidth: ExpressionSpecification, lineOpacity: number) => {
+      if (!map.getLayer(id)) {
+        map.addLayer({
+          id,
+          type: 'line',
+          source: BOUNDARIES_SOURCE_ID,
+          filter,
+          layout: { visibility, 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': lineColor, 'line-width': lineWidth, 'line-opacity': lineOpacity },
+        });
+      } else {
+        map.setLayoutProperty(id, 'visibility', visibility);
+        map.setPaintProperty(id, 'line-color', lineColor);
+        map.setPaintProperty(id, 'line-opacity', lineOpacity);
+      }
+    };
+    // Under the barangay fill, so a barangay click still wins when that layer is on. Opacity is near zero but not
+    // zero: it only has to be there to be clicked.
+    if (!map.getLayer(BOUNDARIES_CITY_FILL_ID)) {
+      map.addLayer(
+        {
+          id: BOUNDARIES_CITY_FILL_ID,
+          type: 'fill',
+          source: BOUNDARIES_SOURCE_ID,
+          filter,
+          layout: { visibility },
+          paint: { 'fill-color': color, 'fill-opacity': 0.01 },
+        },
+        map.getLayer(BOUNDARIES_FILL_ID) ? BOUNDARIES_FILL_ID : undefined
+      );
+    } else {
+      map.setLayoutProperty(BOUNDARIES_CITY_FILL_ID, 'visibility', visibility);
+    }
+    ensure(BOUNDARIES_CITY_CASING_ID, casing, casingWidth, 0.65 * opacity);
+    ensure(BOUNDARIES_CITY_LINE_ID, color, width, opacity);
+    return [];
   },
 };

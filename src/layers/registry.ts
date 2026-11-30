@@ -874,8 +874,11 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       if (layerId === 'terrain') {
         setTerrainEnabledState(nextVisible);
       }
+      // The road inventory draws every road itself, so it replaces the plain network instead of doubling it.
+      const swapOutNetwork = layerId === 'road-inventory' && nextVisible && prev.roads?.visible;
       return {
         ...prev,
+        ...(swapOutNetwork ? { roads: { ...prev.roads, visible: false } } : {}),
         [layerId]: {
           ...current,
           visible: nextVisible,

@@ -25,7 +25,9 @@ from export_trafficsim_network import (  # noqa: E402
     population_home_factors,
     read_ascii_grid,
     attach_zone_demand,
+    building_role_weights,
     compute_largest_scc,
+    has_non_residential_poi,
     ensure_lon_lat_coords,
     export_trafficsim_network,
 )
@@ -418,6 +420,59 @@ class PopulationGrid(unittest.TestCase):
             arr, west, north, cs = read_ascii_grid(p)
         self.assertEqual((west, north, cs), (10.0, 21.0, 0.5))
         self.assertEqual(arr.tolist(), [[1.0, 2.0], [0.0, 4.0]])
+
+
+class NonResidentialHomeWeightTests(unittest.TestCase):
+    """Buildings whose POIs or size rule out homes get no home weight (they would otherwise receive
+    census residents, e.g. the SSS office and Libertad Public Market in Bacolod, both mixed_use)."""
+
+    @staticmethod
+    def rec(bclass: str, area: float, pois: list[dict] | None = None) -> dict:
+        pois = pois or []
+        return {
+            "bclass": bclass,
+            "weight": 10.0,
+            "area_m2": area,
+            "poi_cats": {p["category"] for p in pois},
+            "non_residential_poi": has_non_residential_poi(pois),
+        }
+
+    def test_government_office_and_market_get_no_home_weight(self) -> None:
+        sss = [
+            {"category": "civic", "poi_value": "government", "match_method": "inside", "source": "osm"},
+            {"category": "office", "poi_value": "financial_service", "match_method": "inside", "source": "overture", "confidence": 0.8},
+        ]
+        market = [
+            {"category": "commercial", "poi_value": "marketplace", "match_method": "inside", "source": "osm"},
+            {"category": "food", "poi_value": "cafe", "match_method": "inside", "source": "osm"},
+        ]
+        self.assertEqual(building_role_weights(self.rec("mixed_use", 900.0, sss))[0], 0.0)
+        self.assertEqual(building_role_weights(self.rec("mixed_use", 500.0, market))[0], 0.0)
+        # Work weight is untouched.
+        self.assertGreater(building_role_weights(self.rec("mixed_use", 900.0, sss))[1], 0.0)
+        # The fallback (rules off) still has a home weight.
+        self.assertGreater(building_role_weights(self.rec("mixed_use", 900.0, sss), respect_use=False)[0], 0.0)
+
+    def test_small_shophouse_and_house_with_sari_sari_store_keep_homes(self) -> None:
+        shop = [{"category": "retail", "poi_value": "convenience", "match_method": "inside", "source": "osm"}]
+        self.assertGreater(building_role_weights(self.rec("mixed_use", 120.0, shop))[0], 0.0)
+        self.assertGreater(building_role_weights(self.rec("residential", 80.0, shop))[0], 0.0)
+
+    def test_poi_match_distance_source_and_confidence(self) -> None:
+        church = {"category": "religious", "poi_value": "christian_place_of_worship"}
+        self.assertTrue(has_non_residential_poi([{**church, "match_method": "nearest", "match_distance_m": 2.0, "source": "osm"}]))
+        self.assertFalse(has_non_residential_poi([{**church, "match_method": "nearest", "match_distance_m": 8.0, "source": "osm"}]))
+        # Overture address points snapped to a neighbouring house do not count; inside ones do.
+        self.assertFalse(has_non_residential_poi([{**church, "match_method": "nearest", "match_distance_m": 1.0, "source": "overture", "confidence": 0.9}]))
+        self.assertTrue(has_non_residential_poi([{**church, "match_method": "inside", "source": "overture", "confidence": 0.9}]))
+        self.assertFalse(has_non_residential_poi([{**church, "match_method": "inside", "source": "overture", "confidence": 0.4}]))
+
+    def test_large_footprints(self) -> None:
+        self.assertEqual(building_role_weights(self.rec("mixed_use", 1500.0))[0], 0.0)
+        self.assertEqual(building_role_weights(self.rec("residential", 4000.0))[0], 0.0)
+        self.assertEqual(building_role_weights(self.rec("unknown", 4000.0))[0], 0.0)
+        self.assertGreater(building_role_weights(self.rec("apartments", 4000.0))[0], 0.0)
+        self.assertGreater(building_role_weights(self.rec("residential", 2000.0))[0], 0.0)
 
 
 if __name__ == "__main__":

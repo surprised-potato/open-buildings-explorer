@@ -99,7 +99,8 @@ export const landmarksLayer: TwinLayerDefinition = {
 
     const textLayer = new TextLayer<LandmarkItem>({
       id: 'landmarks-labels',
-      data: placeLandmarks(),
+      // Names stay off the default map: only the selected landmark is labelled.
+      data: placeLandmarks().filter((d) => d.id === selectedId),
       pickable: true,
       characterSet: 'auto',
       fontFamily: 'Inter, system-ui, sans-serif',

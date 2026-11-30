@@ -28,7 +28,7 @@ export interface SpectralState {
 
 let state: SpectralState = {
   activeLensId: null,
-  dockOpen: false,
+  dockOpen: true,
   savedSnapshot: null,
 };
 

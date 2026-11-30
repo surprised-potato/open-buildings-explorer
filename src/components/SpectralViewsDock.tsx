@@ -1,6 +1,6 @@
 /**
- * Cities: Skylines-inspired Spectral Vision (Info Views) 2-column Icon Grid
- * and floating Spectral HUD Legend + Live Health KPI Card.
+ * Spectral Vision (Info Views): lens actions shared with the map palette, and the bottom-row
+ * Spectral HUD legend + live KPI strip. The lens picker itself lives in MapPalette.
  */
 import {
   AlertTriangle,
@@ -8,11 +8,9 @@ import {
   Building2,
   Car,
   Droplets,
-  Eye,
   HeartPulse,
   Landmark,
   Mountain,
-  RotateCcw,
   TrendingUp,
   Users,
   X,
@@ -29,7 +27,6 @@ import {
   summarizeInfraRecords,
 } from '../records/trackCalculators';
 import {
-  SPECTRAL_LENSES,
   getSpectralLens,
   type SpectralLensDefinition,
   type SpectralLensId,
@@ -37,17 +34,14 @@ import {
 import {
   activateSpectralLens,
   exitSpectralView,
-  setSpectralDockOpen,
   useSpectralState,
 } from '../spectral/store';
 
 interface SpectralViewsDockProps {
-  /** 'panel' renders the 2-column icon grid inside the Left Rail; 'hud' renders the bottom-row legend strip. */
-  variant?: 'panel' | 'hud' | 'both';
   onNotify: (msg: string) => void;
 }
 
-const LENS_ICONS: Record<SpectralLensId, LucideIcon> = {
+export const LENS_ICONS: Record<SpectralLensId, LucideIcon> = {
   electricity: Zap,
   water: Droplets,
   'land-value': Landmark,
@@ -74,7 +68,8 @@ function fmtPeso(n: number): string {
   return `₱${Math.round(n).toLocaleString()}`;
 }
 
-export function SpectralViewsDock({ variant = 'both', onNotify }: SpectralViewsDockProps) {
+/** Enter / exit a Spectral lens, snapshotting and restoring the user's normal map state. */
+export function useSpectralLensActions(onNotify: (msg: string) => void) {
   const {
     layerState,
     toggleLayer,
@@ -84,14 +79,7 @@ export function SpectralViewsDock({ variant = 'both', onNotify }: SpectralViewsD
     setBarangayChoropleth,
     roadInventoryColorBy,
     setRoadInventoryColorBy,
-    barangayAnalytics,
-    setActiveView,
   } = useTwinStore();
-
-  const { activeLensId, dockOpen } = useSpectralState();
-  const { records, rptConfig } = useRecordsState();
-
-  const activeLens = useMemo(() => getSpectralLens(activeLensId), [activeLensId]);
 
   const applyLens = useCallback(
     (lens: SpectralLensDefinition) => {
@@ -139,6 +127,16 @@ export function SpectralViewsDock({ variant = 'both', onNotify }: SpectralViewsD
     }
     onNotify('Returned to Normal View');
   }, [setBuildingColorMode, setBarangayChoropleth, setRoadInventoryColorBy, toggleLayer, onNotify]);
+
+  return { applyLens, handleExit };
+}
+
+export function SpectralViewsDock({ onNotify }: SpectralViewsDockProps) {
+  const { barangayAnalytics, setActiveView } = useTwinStore();
+  const { activeLensId } = useSpectralState();
+  const { records, rptConfig } = useRecordsState();
+  const activeLens = useMemo(() => getSpectralLens(activeLensId), [activeLensId]);
+  const { handleExit } = useSpectralLensActions(onNotify);
 
   // Live LGU metrics for the active Spectral HUD Card
   const hudMetrics = useMemo<Array<{ label: string; value: string; pct?: number }>>(() => {
@@ -245,77 +243,10 @@ export function SpectralViewsDock({ variant = 'both', onNotify }: SpectralViewsD
     }
   }, [activeLens, barangayAnalytics, records, rptConfig]);
 
-  const showPanel = variant === 'panel' || (variant === 'both' && dockOpen);
-  const showHud = (variant === 'hud' || variant === 'both') && Boolean(activeLens);
-
   return (
     <>
-      {/* Cities: Skylines-style 2-column Info Views Icon Grid (Left Rail embedded when variant='panel') */}
-      {showPanel && (
-        <div
-          className={variant === 'panel' ? 'spectral-panel-embedded' : 'spectral-dock glass-panel'}
-          aria-label="Spectral Vision Info Views"
-        >
-          <div className="spectral-dock-head">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Eye size={14} style={{ color: 'var(--accent, #38bdf8)' }} />
-              <strong>Spectral Views</strong>
-              <span className="spectral-kbd">I</span>
-            </div>
-            <div style={{ display: 'flex', gap: 4 }}>
-              {activeLens && (
-                <button
-                  type="button"
-                  className="q-btn-xs"
-                  onClick={handleExit}
-                  title="Exit Spectral Vision and restore normal map"
-                >
-                  <RotateCcw size={11} /> Normal
-                </button>
-              )}
-              {variant !== 'panel' && (
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setSpectralDockOpen(false)}
-                  title="Close Spectral Views"
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-          </div>
-
-          <p className="spectral-panel-hint">
-            Pick a diagnostic lens to highlight one urban system across the 3D map. Your previous layers restore on exit.
-          </p>
-
-          <div className="spectral-grid">
-            {SPECTRAL_LENSES.map((lens) => {
-              const Icon = LENS_ICONS[lens.id];
-              const isActive = activeLensId === lens.id;
-              return (
-                <button
-                  key={lens.id}
-                  type="button"
-                  className={`spectral-tile ${isActive ? 'active' : ''}`}
-                  style={{ '--lens-accent': lens.accent } as React.CSSProperties}
-                  title={lens.description}
-                  onClick={() => (isActive ? handleExit() : applyLens(lens))}
-                >
-                  <span className="spectral-tile-icon">
-                    <Icon size={16} />
-                  </span>
-                  <span className="spectral-tile-label">{lens.shortLabel}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
       {/* Bottom-Row Spectral Legend & Health Strip (never overlaps Right Rail Inspectors!) */}
-      {showHud && activeLens && (
+      {activeLens && (
         <section
           className="spectral-hud-strip glass-panel"
           style={{ '--lens-accent': activeLens.accent } as React.CSSProperties}

@@ -167,14 +167,14 @@ export const SPECTRAL_LENSES: SpectralLensDefinition[] = [
     dimBasemap: true,
     preset: {
       buildingColorMode: 'population',
-      choropleth: 'pop_density_per_km2',
+      choropleth: 'pop_density_built_per_km2',
       ...only([]),
     },
     legend: {
       kind: 'gradient',
-      lowLabel: 'Sparse (≤70/km²)',
+      lowLabel: 'Sparse (≤800/km² built-up)',
       highLabel: 'Dense (14K+/km² · 15+/bldg)',
-      gradientCss: 'linear-gradient(90deg, #312e81, #6366f1, #a855f7, #ec4899, #fde047)',
+      gradientCss: 'linear-gradient(90deg, #6366f1, #a855f7, #ec4899, #f97316, #fde047)',
     },
     linkedQuestion: {
       track: 'business',
@@ -193,7 +193,7 @@ export const SPECTRAL_LENSES: SpectralLensDefinition[] = [
       buildingColorMode: 'clay',
       choropleth: 'off',
       roadColorBy: 'speed',
-      ...only(['road-inventory', 'transit', 'roads']),
+      ...only(['road-inventory', 'transit']),
     },
     legend: {
       kind: 'gradient',

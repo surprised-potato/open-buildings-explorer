@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from estimate_building_population import distribute, distribute_by_cell
+from estimate_building_population import built_up_area_km2, distribute, distribute_by_cell
 
 
 class DistributeTests(unittest.TestCase):
@@ -20,6 +20,24 @@ class DistributeTests(unittest.TestCase):
         res = distribute(np.array([0, 0]), np.array([0.0, 0.0]), [10.0])
         self.assertEqual(list(res), [0.0, 0.0])
 
+    def test_fallback_weights_only_where_no_building_has_a_home_weight(self):
+        brgy = np.array([0, 0, 1, 1])
+        w = np.array([0.0, 0.0, 1.0, 0.0])
+        fallback = np.array([1.0, 3.0, 1.0, 5.0])
+        res = distribute(brgy, w, [40.0, 10.0], fallback)
+        self.assertAlmostEqual(res[0], 10.0)   # barangay 0: all buildings ruled out -> fallback split
+        self.assertAlmostEqual(res[1], 30.0)
+        self.assertEqual(list(res[2:]), [10.0, 0.0])   # barangay 1 has a home: fallback ignored
+
+
+class BuiltUpAreaTests(unittest.TestCase):
+    def test_counts_each_inhabited_cell_once_and_skips_empty_ones(self):
+        lon = np.array([123.0001, 123.0002, 123.0100, 123.0300])
+        lat = np.array([10.5001, 10.5002, 10.5001, 10.5001])
+        res = np.array([3.0, 4.0, 5.0, 0.0])       # first two share a cell; the last is empty
+        area = built_up_area_km2(lon, lat, res, np.array([0, 0, 0, 0]), 2)
+        self.assertAlmostEqual(area[0], 2 * 0.0098, delta=0.0006)
+        self.assertEqual(area[1], 0.0)
 
 
 class DistributeByCellTests(unittest.TestCase):

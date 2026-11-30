@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { getBuildingLegend, getRoadInventoryLegend } from '../layers/builtins';
+import { getBuildingLegend, getRoadInventoryLegend, getSocioHeatmapLegend } from '../layers/builtins';
 import { getChoroplethLegend } from '../layers/builtins/boundariesLayer';
 import { CAT, POI_COLORS } from '../theme/palette';
 import { useTwinStore } from '../layers/registry';
@@ -14,6 +14,7 @@ export function LegendBar() {
     barangayChoropleth,
     poiCategoryFilter,
     roadInventoryColorBy,
+    socioHeatmapMetric,
     theme,
   } = useTwinStore();
 
@@ -45,6 +46,8 @@ export function LegendBar() {
 
       if (layer.id === 'road-inventory') {
         result.push(...getRoadInventoryLegend(roadInventoryColorBy, theme));
+      } else if (layer.id === 'socio-heatmap') {
+        result.push(...getSocioHeatmapLegend(socioHeatmapMetric, theme));
       } else if (layer.category === 'custom') {
         const color = state.style?.fillColor ?? layer.defaultStyle?.fillColor ?? '#0ea5e9';
         result.push({
@@ -65,6 +68,7 @@ export function LegendBar() {
     barangayChoropleth,
     poiCategoryFilter,
     roadInventoryColorBy,
+    socioHeatmapMetric,
     theme,
   ]);
 

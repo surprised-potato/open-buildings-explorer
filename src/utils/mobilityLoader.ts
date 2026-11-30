@@ -345,12 +345,13 @@ export function parseMobilityDataset(
  */
 export async function loadMobilityDataset(
   baseUrl = '/',
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  slug?: string
 ): Promise<MobilityDataset> {
   const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
   const [zonesRes, binRes] = await Promise.all([
-    fetch(`${normalizedBase}${placeFile('mobility_zones.json')}`, { signal }),
-    fetch(`${normalizedBase}${placeFile('mobility_network.bin')}`, { signal }),
+    fetch(`${normalizedBase}${placeFile('mobility_zones.json', slug)}`, { signal }),
+    fetch(`${normalizedBase}${placeFile('mobility_network.bin', slug)}`, { signal }),
   ]);
 
   if (!zonesRes.ok) {
@@ -376,8 +377,8 @@ export async function loadMobilityDataset(
     (async () => {
       try {
         const [bBinRes, bJsonRes] = await Promise.all([
-          fetch(`${normalizedBase}${placeFile('mobility_buildings.bin')}`, { signal }),
-          fetch(`${normalizedBase}${placeFile('mobility_buildings.json')}`, { signal }),
+          fetch(`${normalizedBase}${placeFile('mobility_buildings.bin', slug)}`, { signal }),
+          fetch(`${normalizedBase}${placeFile('mobility_buildings.json', slug)}`, { signal }),
         ]);
         if (bBinRes.ok && bJsonRes.ok) {
           const [bBuf, bJson] = await Promise.all([bBinRes.arrayBuffer(), bJsonRes.json()]);
@@ -390,8 +391,8 @@ export async function loadMobilityDataset(
     })(),
     (async () => {
       const dm = await loadDemandMatrix(
-        `${normalizedBase}${placeFile('demand_od.bin')}`,
-        `${normalizedBase}${placeFile('demand_od.json')}`,
+        `${normalizedBase}${placeFile('demand_od.bin', slug)}`,
+        `${normalizedBase}${placeFile('demand_od.json', slug)}`,
         signal
       );
       if (dm && dm.nZones === dataset.nZones) dataset.demand = dm;
@@ -399,7 +400,7 @@ export async function loadMobilityDataset(
     })(),
     (async () => {
       try {
-        const tRes = await fetch(`${normalizedBase}${placeFile('transport_osm.json')}`, { signal });
+        const tRes = await fetch(`${normalizedBase}${placeFile('transport_osm.json', slug)}`, { signal });
         if (tRes.ok) {
           const tJson = (await tRes.json()) as { signals?: unknown };
           if (Array.isArray(tJson.signals)) {

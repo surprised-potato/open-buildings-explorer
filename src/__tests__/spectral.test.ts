@@ -36,8 +36,11 @@ describe('Spectral Vision (Info Views)', () => {
       roadInventoryColorBy: 'class',
     };
 
-    toggleSpectralDock();
+    // The palette's lens group starts expanded; the toggle collapses it.
     expect(getSpectralState().dockOpen).toBe(true);
+    toggleSpectralDock();
+    expect(getSpectralState().dockOpen).toBe(false);
+    toggleSpectralDock();
 
     activateSpectralLens('electricity', initial);
     expect(getSpectralState().activeLensId).toBe('electricity');

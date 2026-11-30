@@ -27,8 +27,8 @@ interface BuildingDrawToolbarProps {
   onNotify: (msg: string) => void;
 }
 
-const TOOLS: Array<{ id: Exclude<BuildingDrawTool, 'none'>; label: string; hint: string; icon: typeof Pentagon }> = [
-  { id: 'draw', label: 'Draw 3D', hint: 'Click 3+ corners on the map to draw a new 3D building', icon: Pentagon },
+export const BUILDING_TOOLS: Array<{ id: Exclude<BuildingDrawTool, 'none'>; label: string; hint: string; icon: typeof Pentagon }> = [
+  { id: 'draw', label: 'Draw 3D building', hint: 'Click 3+ corners on the map to draw a new 3D building', icon: Pentagon },
   { id: 'edit', label: 'Edit', hint: 'Click any 3D building to drag corners, add midpoints, or change height', icon: Pencil },
   { id: 'split', label: 'Split', hint: 'Click a 3D building, then click 2 points across it to split into 2', icon: Scissors },
   { id: 'delete', label: 'Delete', hint: 'Click any 3D building on the map to demolish / hide it', icon: Trash2 },
@@ -44,18 +44,10 @@ const CLASSES = [
   'religious',
 ];
 
-export function BuildingDrawToolbar({ visible, onNotify }: BuildingDrawToolbarProps) {
-  const { toggleLayer, barangayAnalytics } = useTwinStore();
+/** The four tools live in the map palette; this hook is how it starts and stops them. */
+export function useBuildingTools() {
+  const { toggleLayer } = useTwinStore();
   const { buildingDraw: d } = useRecordsState();
-
-  const draftAreaM2 = useMemo(() => ringAreaM2(d.draftVertices), [d.draftVertices]);
-  const splitAreas = useMemo(() => {
-    if (!d.splitPreview) return null;
-    return [ringAreaM2(d.splitPreview[0]), ringAreaM2(d.splitPreview[1])] as const;
-  }, [d.splitPreview]);
-
-  if (!visible) return null;
-
   const toggleTool = (tool: Exclude<BuildingDrawTool, 'none'>) => {
     if (d.tool === tool) {
       cancelBuildingDraw();
@@ -65,6 +57,20 @@ export function BuildingDrawToolbar({ visible, onNotify }: BuildingDrawToolbarPr
     toggleLayer('buildings', true);
     setBuildingDrawTool(tool);
   };
+  return { tool: d.tool, toggleTool };
+}
+
+export function BuildingDrawToolbar({ visible, onNotify }: BuildingDrawToolbarProps) {
+  const { barangayAnalytics } = useTwinStore();
+  const { buildingDraw: d } = useRecordsState();
+
+  const draftAreaM2 = useMemo(() => ringAreaM2(d.draftVertices), [d.draftVertices]);
+  const splitAreas = useMemo(() => {
+    if (!d.splitPreview) return null;
+    return [ringAreaM2(d.splitPreview[0]), ringAreaM2(d.splitPreview[1])] as const;
+  }, [d.splitPreview]);
+
+  if (!visible || d.tool === 'none') return null;
 
   const detectNearestBarangay = (): string | undefined => {
     if (d.targetBarangay) return d.targetBarangay;
@@ -139,24 +145,8 @@ export function BuildingDrawToolbar({ visible, onNotify }: BuildingDrawToolbarPr
     (d.tool === 'split' && Boolean(d.splitPreview));
 
   return (
-    <div className="bldg-draw-wrap" aria-label="3D Building Drawing Tools">
-      <div className="bldg-draw-bar glass-panel" role="toolbar">
-        <span className="bldg-draw-brand">3D Buildings</span>
-        {TOOLS.map(({ id, label, hint, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            className={`bldg-tool-btn ${d.tool === id ? 'active' : ''} ${id === 'delete' ? 'danger' : ''}`}
-            title={hint}
-            onClick={() => toggleTool(id)}
-          >
-            <Icon size={13} />
-            <span>{label}</span>
-          </button>
-        ))}
-      </div>
-
-      {d.tool !== 'none' && (
+    <div className="bldg-draw-wrap" aria-label="3D building tool options">
+      {(
         <div className="bldg-draw-context glass-panel">
           <div className="bldg-draw-hint">{instruction}</div>
 

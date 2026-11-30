@@ -67,6 +67,47 @@ export function lguAt(list: Outline[], lon: number, lat: number): string | null 
   return null;
 }
 
+function containsPoint(o: Outline, lon: number, lat: number): boolean {
+  const [x0, y0, x1, y1] = o.bbox;
+  if (lon < x0 || lon > x1 || lat < y0 || lat > y1) return false;
+  return o.polygons.some(
+    (poly) => inRing(lon, lat, poly[0]) && !poly.slice(1).some((hole) => inRing(lon, lat, hole))
+  );
+}
+
+/**
+ * Slugs of LGUs whose bounding box intersects `bounds` ([west, south, east, north]),
+ * sorted closest-first to `center` (with the LGU containing `center` first) and optionally capped at `limit`.
+ */
+export function lgusInBounds(
+  list: Outline[],
+  bounds: [number, number, number, number],
+  center?: [number, number],
+  limit?: number
+): string[] {
+  const [west, south, east, north] = bounds;
+  const [cx, cy] = center ?? [(west + east) / 2, (south + north) / 2];
+  const matched: Array<{ slug: string; score: number }> = [];
+
+  for (const o of list) {
+    const [x0, y0, x1, y1] = o.bbox;
+    if (x1 < west || x0 > east || y1 < south || y0 > north) continue;
+    let score: number;
+    if (containsPoint(o, cx, cy)) {
+      score = -1;
+    } else {
+      const dx = Math.max(x0 - cx, 0, cx - x1);
+      const dy = Math.max(y0 - cy, 0, cy - y1);
+      score = dx * dx + dy * dy;
+    }
+    matched.push({ slug: o.slug, score });
+  }
+
+  matched.sort((a, b) => a.score - b.score);
+  const slugs = matched.map((m) => m.slug);
+  return limit !== undefined && limit > 0 ? slugs.slice(0, limit) : slugs;
+}
+
 /** Load the outlines once (null without province-wide files). */
 export function loadLguOutlines(base: string): Promise<Outline[]> | null {
   const file = regionFile('boundaries');

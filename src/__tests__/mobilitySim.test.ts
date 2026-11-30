@@ -8,6 +8,7 @@ import {
   parseMobilityDataset,
 } from '../utils/mobilityLoader';
 import {
+  aggregateMobilityStats,
   getDiurnalState,
   MAX_AGENTS,
   MobilitySimulation,
@@ -757,5 +758,64 @@ describe('mobilityLoader, diurnal curve & MobilitySimulation', () => {
         selectedFeature: null,
       })
     ).toBeNull();
+  });
+
+  it('aggregates MobilitySimStats across multiple visible LGUs', () => {
+    const base = {
+      phaseLabel: 'AM Rush' as const,
+      modeCounts: { puv: 10, motorcycle: 20, car: 30, tricycle: 5, walk: 5 },
+      modeTravellers: { puv: 100, motorcycle: 25, car: 40, tricycle: 8, walk: 5 },
+      purposeCounts: { hbw: 30, hbe: 20, hbo: 20 },
+      selectedBarangayOutbound: 2,
+      selectedBarangayInbound: 1,
+      selectedBarangayPurposes: { hbw: 1, hbe: 1, hbo: 0 },
+      loaded: true,
+    };
+    const combined = aggregateMobilityStats([
+      {
+        ...base,
+        activeAgents: 100,
+        targetAgents: 100,
+        totalTravellers: 200,
+        avgTripMin: 10,
+        avgTripKm: 4,
+        stepMs: 1.5,
+        spawnsPerStep: 2,
+        intraZoneShare: 0.2,
+        avgSpeedRatio: 0.8,
+        travelTimeIndex: 1.2,
+        congestedEdgeCount: 3,
+        peakVcRatio: 0.9,
+        signalizedJunctionCount: 4,
+        queuedAgentsAtSignals: 5,
+        avgSignalDelaySec: 10,
+      },
+      {
+        ...base,
+        activeAgents: 300,
+        targetAgents: 300,
+        totalTravellers: 600,
+        avgTripMin: 20,
+        avgTripKm: 8,
+        stepMs: 2.5,
+        spawnsPerStep: 6,
+        intraZoneShare: 0.4,
+        avgSpeedRatio: 0.4,
+        travelTimeIndex: 2.0,
+        congestedEdgeCount: 7,
+        peakVcRatio: 1.4,
+        signalizedJunctionCount: 6,
+        queuedAgentsAtSignals: 15,
+        avgSignalDelaySec: 30,
+      },
+    ]);
+    expect(combined.activeAgents).toBe(400);
+    expect(combined.totalTravellers).toBe(800);
+    expect(combined.congestedEdgeCount).toBe(10);
+    expect(combined.peakVcRatio).toBe(1.4);
+    expect(combined.avgTripMin).toBeCloseTo(17.5, 5);
+    expect(combined.avgSpeedRatio).toBeCloseTo(0.5, 5);
+    expect(combined.modeCounts.car).toBe(60);
+    expect(combined.loaded).toBe(true);
   });
 });

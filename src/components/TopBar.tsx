@@ -2,28 +2,21 @@ import {
   Building2,
   Check,
   Compass,
-  Eye,
   MapPin,
-  Moon,
   Ruler,
-  Satellite,
   Search,
   Share2,
-  Sun,
   X,
-  type LucideIcon,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { placeLandmarks } from '../layers/builtins';
 import { getPlaceMeta, type CameraPreset } from '../utils/place';
 import { useTwinStore } from '../layers/registry';
-import type { BasemapTheme, SearchablePlaceItem } from '../layers/types';
+import type { SearchablePlaceItem } from '../layers/types';
 import type { MeasureMode } from './MeasureControl';
 import { PlaceSwitcher } from './PlaceSwitcher';
 import { ViewSwitcher } from './ViewSwitcher';
 import { Tooltip } from './Tooltip';
-import { getSpectralLens } from '../spectral/catalog';
-import { toggleSpectralDock, useSpectralState } from '../spectral/store';
 
 export type { CameraPreset } from '../utils/place';
 
@@ -50,11 +43,6 @@ interface SearchOption {
   place?: SearchablePlaceItem;
 }
 
-const THEMES: Array<{ value: BasemapTheme; label: string; hint: string; Icon: LucideIcon }> = [
-  { value: 'dark', label: 'Dark', hint: 'Dark street map (CARTO)', Icon: Moon },
-  { value: 'light', label: 'Light', hint: 'Light street map (CARTO)', Icon: Sun },
-  { value: 'satellite', label: 'Satellite', hint: 'Satellite imagery (Google, Google Hybrid or Esri; pick in the layer panel)', Icon: Satellite },
-];
 
 export function TopBar({
   measureMode,
@@ -69,8 +57,6 @@ export function TopBar({
     barangayAnalytics,
     buildingPois,
     searchablePlaces,
-    theme,
-    setTheme,
     selectedFeature,
     setSelectedFeature,
     selectedBarangayName,
@@ -81,8 +67,6 @@ export function TopBar({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
-  const { activeLensId, dockOpen: spectralDockOpen } = useSpectralState();
-  const activeSpectralLens = getSpectralLens(activeLensId);
 
   const searchOptions = useMemo<SearchOption[]>(() => {
     const q = query.trim().toLowerCase();
@@ -494,48 +478,6 @@ export function TopBar({
 
       <div className="hud-topbar-right">
         <ViewSwitcher />
-        <div className="segmented-control basemap-switcher" role="group" aria-label="Basemap theme">
-          {THEMES.map(({ value, label, hint, Icon }) => (
-            <Tooltip
-              key={value}
-              side="bottom"
-              content={
-                <>
-                  <strong>{label}</strong>
-                  {hint}
-                </>
-              }
-              style={{ display: 'flex' }}
-            >
-              <button
-                type="button"
-                className={`segmented-btn basemap-btn ${theme === value ? 'active' : ''}`}
-                onClick={() => setTheme(value)}
-                aria-pressed={theme === value}
-                aria-label={`${label} basemap`}
-              >
-                <Icon size={14} aria-hidden="true" />
-              </button>
-            </Tooltip>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          className={`btn ${spectralDockOpen || activeSpectralLens ? 'active' : ''}`}
-          onClick={toggleSpectralDock}
-          aria-pressed={spectralDockOpen || Boolean(activeSpectralLens)}
-          title="Spectral Vision Info Views (Shortcut: I)"
-          style={
-            activeSpectralLens
-              ? { borderColor: activeSpectralLens.accent, color: activeSpectralLens.accent }
-              : undefined
-          }
-        >
-          <Eye size={13} />
-          {activeSpectralLens ? activeSpectralLens.shortLabel : 'Spectral'}
-        </button>
-
         <button
           type="button"
           className={`btn ${measureMode !== 'off' ? 'active' : ''}`}

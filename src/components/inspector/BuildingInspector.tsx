@@ -2,9 +2,20 @@
  * Building inspector: key numbers, status chips and small charts in Overview; every value and the
  * property-value computation as tables in Details.
  */
-import { Check, Copy, ExternalLink, Store } from 'lucide-react';
+import { Check, Copy, ExternalLink, Pencil, Plus, Scissors, Store, Tag, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTwinStore } from '../../layers/registry';
+import { setBuildingLabeled, useLabeledBuildingIds } from '../../layers/mapLabels';
+import {
+  beginEditBuilding,
+  beginSplitBuilding,
+  quickDeleteBuilding,
+  revertRecord,
+  setBuildingDrawTool,
+  setPlaceBuildingMode,
+} from '../../records/store';
+import type { RecordEnvelope } from '../../records/types';
+import { Tooltip } from '../Tooltip';
 import type { BuildingPoiItem } from '../../layers/types';
 import { buildGersIndex, gersKey } from '../../reports/tripGeneration';
 import { barangayView, buildingVsBarangay, loadBarangayBundle, type BarangayBundle } from '../../utils/barangayData';
@@ -88,10 +99,172 @@ export interface BuildingInspectorProps {
   coords: [number, number] | null;
   groundElevation: number | null;
   highlightedPoiId?: string | null;
+  /** The saved record for a new or edited building (absent for an untouched baseline building). */
+  record?: RecordEnvelope | null;
+  /** A building about to be placed: the form creates it, there is nothing to show yet. */
+  createMode?: boolean;
+  barangay?: string;
+  onSaved?: (record: RecordEnvelope) => void;
+  /** After the building is deleted or reverted. */
+  onDeleted?: () => void;
 }
 
-export function BuildingInspector({ mode, props, gersId, place, coords, groundElevation, highlightedPoiId }: BuildingInspectorProps) {
-  const { buildingPois, populationSource } = useTwinStore();
+
+interface BuildingActionsProps {
+  gersId: string | null;
+  record: RecordEnvelope | null;
+  props: Record<string, unknown>;
+  coords: [number, number] | null;
+  barangay?: string;
+  bclass: string | null;
+  floors: number | null;
+  heightM: number | null;
+  footprintM2: number | null;
+  onDeleted?: () => void;
+  enableEditing: () => void;
+}
+
+/**
+ * Create / edit shape / split / delete for the building on show, as icon buttons. Buildings that have a
+ * saved footprint start the tool on that shape at once; baseline buildings ask for a click on the map, since
+ * their outline is not carried in the inspector.
+ */
+function BuildingActions({
+  gersId,
+  record,
+  coords,
+  barangay,
+  bclass,
+  floors,
+  heightM,
+  footprintM2,
+  onDeleted,
+  enableEditing,
+}: BuildingActionsProps) {
+  const [note, setNote] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<'revert' | 'delete' | null>(null);
+  const footprint = record?.footprint && record.footprint.length >= 4 ? record.footprint : null;
+  const isCustom = record?.entityType === 'custom_building';
+  const baselineId = record?.targetId ?? gersId;
+  // A building you added is deleted. A baseline building is demolished (hidden); if you have edited it you can
+  // also undo those edits and get the original back.
+  const deleteLabel = isCustom ? 'Delete building' : 'Demolish (hide) building';
+  const revertLabel = 'Undo edits';
+
+  useEffect(() => {
+    setConfirming(null);
+    setNote(null);
+  }, [gersId, record?.id]);
+
+  const startShape = (tool: 'edit' | 'split') => {
+    enableEditing();
+    if (footprint) {
+      const ring = footprint.slice(0, -1);
+      const input = {
+        recordId: record?.id ?? null,
+        baselineId: record?.targetId ?? gersId,
+        ring,
+        bclass: record?.payload.actualClass ?? bclass ?? undefined,
+        floors: record?.payload.actualFloors ?? floors ?? undefined,
+        heightM: record?.payload.actualHeightM ?? heightM ?? undefined,
+        barangay,
+        label: record?.payload.label,
+      };
+      if (tool === 'edit') beginEditBuilding(input);
+      else beginSplitBuilding(input);
+      setNote(tool === 'edit' ? 'Drag the corners, then Save Shape at the top of the map.' : 'Click two points across the building.');
+    } else {
+      setBuildingDrawTool(tool);
+      setNote(
+        record && isCustom
+          ? 'This building was placed as a point, so it has no outline. Draw one with the Draw tool.'
+          : `Click the building on the map to ${tool === 'edit' ? 'reshape' : 'split'} it.`
+      );
+    }
+  };
+
+  const doConfirmed = async () => {
+    const action = confirming;
+    setConfirming(null);
+    if (action === 'revert' || (action === 'delete' && isCustom)) {
+      if (record) await revertRecord(record.id);
+    } else if (baselineId && coords) {
+      await quickDeleteBuilding({
+        baselineId,
+        coords,
+        barangay,
+        bclass: bclass ?? undefined,
+        floors: floors ?? undefined,
+        heightM: heightM ?? undefined,
+        footprintM2: footprintM2 ?? undefined,
+      });
+    }
+    onDeleted?.();
+  };
+
+  const btn = (label: string, hint: string, Icon: typeof Pencil, onClick: () => void, danger = false, disabled = false) => (
+    <Tooltip content={<><strong>{label}</strong>{hint}</>} side="bottom">
+      <button
+        type="button"
+        className={`insp-action-btn ${danger ? 'danger' : ''}`}
+        aria-label={label}
+        disabled={disabled}
+        onClick={onClick}
+      >
+        <Icon size={15} aria-hidden="true" />
+      </button>
+    </Tooltip>
+  );
+
+  return (
+    <div className="insp-actions" role="toolbar" aria-label="Building actions">
+      <div className="insp-actions-row">
+        {btn('Edit shape', 'Drag the corners, add midpoints and set height.', Pencil, () => startShape('edit'))}
+        {btn('Split', 'Cut this building in two along a line.', Scissors, () => startShape('split'))}
+        {btn(
+          'Add a building',
+          'Click the map to place a new building. You can also use the draw tool in the palette.',
+          Plus,
+          () => {
+            enableEditing();
+            setPlaceBuildingMode(true);
+            setNote('Click the map where the new building goes.');
+          }
+        )}
+        {record && !isCustom && btn(revertLabel, 'Remove your saved changes and show the original building.', Undo2, () => setConfirming('revert'))}
+        {btn(deleteLabel, isCustom ? 'Removes this building you added.' : 'Hides it from the map. You can bring it back from the Records table.', Trash2, () => setConfirming('delete'), true)}
+      </div>
+      {confirming && (
+        <div className="insp-confirm" role="alert">
+          <span>{confirming === 'revert' ? revertLabel : deleteLabel}?</span>
+          <button type="button" className="btn btn-danger" onClick={() => void doConfirmed()}>
+            Yes
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => setConfirming(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {note && <p className="insp-actions-note">{note}</p>}
+    </div>
+  );
+}
+
+export function BuildingInspector({
+  mode,
+  props,
+  gersId,
+  place,
+  coords,
+  groundElevation,
+  highlightedPoiId,
+  record = null,
+  createMode = false,
+  barangay,
+  onSaved,
+  onDeleted,
+}: BuildingInspectorProps) {
+  const { buildingPois, populationSource, toggleLayer } = useTwinStore();
   const { byTargetId } = useRecordsState();
   const existingOverlay = gersId ? byTargetId[gersId] ?? null : null;
   const [zonal, setZonal] = useState<BuildingZonalEstimate | null>(null);
@@ -179,13 +352,32 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
   }, [pois, poisExpanded, highlightedPoiId]);
 
   const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-  const bclass = typeof props.bclass === 'string' && props.bclass.trim() ? props.bclass : host?.bclass ?? null;
-  const height = num(props.effective_height) ?? num(props.height) ?? host?.effective_height ?? null;
-  const floors = num(props.num_floors) ?? host?.num_floors ?? null;
-  const area = num(props.area_m2) ?? host?.area_m2 ?? null;
-  const heightSource = (props.height_source ?? host?.height_source) as string | undefined;
+  // Original (baseline) values, then your saved edits on top: the whole inspector shows the edited building.
+  const savedRecord = record ?? existingOverlay;
+  const edit = savedRecord && savedRecord.op !== 'delete' ? savedRecord.payload : null;
+  const baseClass = typeof props.bclass === 'string' && props.bclass.trim() ? props.bclass : host?.bclass ?? null;
+  const baseHeight = num(props.effective_height) ?? num(props.height) ?? host?.effective_height ?? null;
+  const baseFloors = num(props.num_floors) ?? host?.num_floors ?? null;
+  const baseArea = num(props.area_m2) ?? host?.area_m2 ?? null;
+  const baseFloorsUsed = baseFloors ?? (baseHeight !== null ? Math.max(1, Math.round(baseHeight / 3.2)) : null);
+
+  const bclass = edit?.actualClass ?? baseClass;
+  const floors = edit?.actualFloors ?? baseFloors;
+  const height = edit?.actualHeightM ?? (edit?.actualFloors != null ? edit.actualFloors * 3.2 : baseHeight);
+  const area = edit?.footprintM2 ?? baseArea;
+  const heightSource = (edit?.actualHeightM != null || edit?.actualFloors != null
+    ? 'edited'
+    : (props.height_source ?? host?.height_source)) as string | undefined;
   const floorsUsed = floors ?? (height !== null ? Math.max(1, Math.round(height / 3.2)) : null);
-  const valueEst = zonal && area !== null ? estimateBuildingValue(zonal, bclass, area, floorsUsed) : null;
+  const zonalEff = zonal && edit?.smvPerM2 != null ? { ...zonal, value: edit.smvPerM2, tierLabel: 'Your zonal value', street: null } : zonal;
+  const valueEst = zonalEff && area !== null ? estimateBuildingValue(zonalEff, bclass, area, floorsUsed) : null;
+  /** " (edited, was X)" for a field you changed from the original. */
+  const wasNote = (changed: boolean, was: string) => (changed ? ` · edited, was ${was}` : '');
+  const classEdited = Boolean(edit?.actualClass && edit.actualClass !== baseClass);
+  const heightEdited = height !== null && baseHeight !== null && Math.abs(height - baseHeight) > 0.05;
+  const floorsEdited = edit?.actualFloors != null && edit.actualFloors !== baseFloorsUsed;
+  const areaEdited = edit?.footprintM2 != null && baseArea !== null && Math.abs(edit.footprintM2 - baseArea) > 0.5;
+  const zonalEdited = Boolean(zonal && edit?.smvPerM2 != null && edit.smvPerM2 !== zonal.value);
 
   const habitable = isHabitableBuildingClass(bclass);
   const usePsa = populationSource !== 'worldpop' || !populationWp;
@@ -201,10 +393,20 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
     ? buildingVsBarangay(view, {
         residents: population?.residents ?? null,
         height,
-        zonal: zonal?.value ?? null,
+        zonal: zonalEff?.value ?? null,
         commercial: landUseGroup(bclass) === 'commercial',
       })
     : [];
+
+  const buildingNameBase =
+    (typeof props.name === 'string' && props.name.trim()) || host?.name || null;
+  const labeledIds = useLabeledBuildingIds();
+  const nameShown = Boolean(gersId && labeledIds.includes(gersId));
+  const buildingName =
+    (typeof props.name === 'string' && props.name.trim()) ||
+    (typeof props.label === 'string' && props.label.trim()) ||
+    host?.name ||
+    '';
 
   const handleCopyId = async () => {
     if (!gersId) return;
@@ -240,21 +442,57 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
     const residentRatio = residents !== null && residents >= 0.5 && view?.residentsPerHome ? residents / view.residentsPerHome : null;
     return (
       <>
-        {gersId && (
+        {gersId && buildingName && (
+          <label className="insp-label-toggle">
+            <span>
+              <Tag size={12} aria-hidden="true" /> Show name on map
+            </span>
+            <input
+              type="checkbox"
+              switch=""
+              checked={nameShown}
+              aria-label={`Show the name "${buildingName}" on the map`}
+              onChange={(e) => setBuildingLabeled(gersId, e.target.checked)}
+            />
+          </label>
+        )}
+        {!createMode && (gersId || record) && (
+          <BuildingActions
+            gersId={gersId}
+            record={record}
+            props={props}
+            coords={coords}
+            barangay={barangay ?? (typeof props.barangay === 'string' ? props.barangay : undefined)}
+            bclass={bclass}
+            floors={floorsUsed}
+            heightM={height}
+            footprintM2={area}
+            onDeleted={onDeleted}
+            enableEditing={() => {
+              toggleLayer('records-overlay', true);
+              toggleLayer('buildings', true);
+            }}
+          />
+        )}
+        {(gersId || record || createMode) && (
           <BuildingCrudForm
-            mode="overlay"
+            mode={createMode ? 'create' : record?.entityType === 'custom_building' ? 'custom' : 'overlay'}
             place={place}
-            barangay={population?.barangay ?? (typeof props.barangay === 'string' ? props.barangay : undefined)}
+            barangay={barangay ?? population?.barangay ?? (typeof props.barangay === 'string' ? props.barangay : undefined)}
             targetId={gersId}
             coords={coords}
             baseline={{
-              bclass,
-              floors: floorsUsed,
-              heightM: height,
-              footprintM2: area,
+              name: buildingNameBase,
+              bclass: baseClass,
+              floors: baseFloorsUsed,
+              heightM: baseHeight,
+              footprintM2: baseArea,
               zonalPerM2: zonal?.value ?? null,
             }}
-            existingRecord={existingOverlay}
+            existingRecord={record ?? existingOverlay}
+            defaultExpanded={Boolean(record) || createMode}
+            onSaved={onSaved}
+            onReverted={onDeleted}
           />
         )}
         <div className="insp-tiles">
@@ -277,14 +515,18 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
           <StatTile
             label="Height"
             value={height === null ? '–' : `${height.toFixed(1)} m`}
-            sub={[floors !== null ? `${floors} floors` : floorsUsed !== null ? `≈ ${floorsUsed} floors` : null, area !== null ? formatArea(area) : null]
+            sub={[
+              floors !== null ? `${floors} floors` : floorsUsed !== null ? `≈ ${floorsUsed} floors` : null,
+              area !== null ? formatArea(area) : null,
+              heightEdited || floorsEdited || areaEdited ? 'edited' : null,
+            ]
               .filter(Boolean)
               .join(' · ')}
           />
           <StatTile
             label="Est. value"
             value={valueEst ? formatPhp(valueEst.total) : '–'}
-            sub={zonal ? `₱${zonal.value.toLocaleString('en-PH')}/m² land` : 'No zonal value here'}
+            sub={zonalEff ? `₱${zonalEff.value.toLocaleString('en-PH')}/m² land${zonalEdited ? ' · edited' : ''}` : 'No zonal value here'}
             title="Land (lot area × BIR zonal value) plus structure (floor area × build cost). A rough estimate, not a market price."
           />
           {facility?.school ? (
@@ -488,13 +730,42 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
   const v = zonal?.valuation;
   return (
     <>
+      {(gersId || record) && (
+        <DetailSection title="Edit building record">
+          <p className="insp-chart-note" style={{ marginTop: 0 }}>
+            Change what the map shows for this building: name, class, floors, height, footprint, zonal value, owner, tax and
+            permit status. Calculated figures below (residents, value, hazard) update from your edits. The original is kept,
+            so you can always undo.
+          </p>
+          <BuildingCrudForm
+            mode={record?.entityType === 'custom_building' ? 'custom' : 'overlay'}
+            place={place}
+            barangay={barangay ?? population?.barangay ?? (typeof props.barangay === 'string' ? props.barangay : undefined)}
+            targetId={gersId}
+            coords={coords}
+            baseline={{
+              name: buildingNameBase,
+              bclass: baseClass,
+              floors: baseFloorsUsed,
+              heightM: baseHeight,
+              footprintM2: baseArea,
+              zonalPerM2: zonal?.value ?? null,
+            }}
+            existingRecord={savedRecord}
+            defaultExpanded
+            onSaved={onSaved}
+            onReverted={onDeleted}
+          />
+        </DetailSection>
+      )}
+
       <DetailSection title="Physical">
         <KvTable
           rows={[
-            ['Class', bclass ? formatClassLabel(bclass) : '–'],
-            ['Height', height !== null ? `${height.toFixed(1)} m (${heightSource ?? 'unknown source'})` : '–'],
-            ['Floors', floors !== null ? String(floors) : floorsUsed !== null ? `≈ ${floorsUsed} (height ÷ 3.2 m)` : '–'],
-            ['Footprint', area !== null ? formatArea(area) : '–'],
+            ['Class', `${bclass ? formatClassLabel(bclass) : '–'}${wasNote(classEdited, baseClass ? formatClassLabel(baseClass) : '–')}`],
+            ['Height', height !== null ? `${height.toFixed(1)} m (${heightSource ?? 'unknown source'})${wasNote(heightEdited, `${baseHeight?.toFixed(1)} m`)}` : '–'],
+            ['Floors', `${floors !== null ? String(floors) : floorsUsed !== null ? `≈ ${floorsUsed} (height ÷ 3.2 m)` : '–'}${wasNote(floorsEdited, String(baseFloorsUsed ?? '–'))}`],
+            ['Footprint', `${area !== null ? formatArea(area) : '–'}${wasNote(areaEdited, baseArea !== null ? formatArea(baseArea) : '–')}`],
             ['Floor area (est.)', area !== null && floorsUsed !== null ? formatArea(area * floorsUsed) : '–'],
             ['Ground elevation', groundElevation !== null ? formatElevation(groundElevation) : '–'],
             ['Roof above sea level', groundElevation !== null && height !== null ? `≈ ${(groundElevation + height).toFixed(1)} m` : '–'],
@@ -533,17 +804,17 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
         </DetailSection>
       )}
 
-      {zonal && (
+      {zonalEff && (
         <DetailSection title="Property value (estimate)">
           <KvTable
             rows={[
-              ['Zonal value', `${formatPhpFull(zonal.value)}/m²`],
-              ['Matched to', `${zonal.tierLabel}${zonal.street ? ` (${zonal.street})` : ''}`],
+              ['Zonal value', `${formatPhpFull(zonalEff.value)}/m²`],
+              ['Matched to', `${zonalEff.tierLabel}${zonalEff.street ? ` (${zonalEff.street})` : ''}`],
               ['Land use group', g],
               ...(valueEst && v
                 ? [
                     ['Lot area', `${Math.round(area ?? 0).toLocaleString('en-PH')} m² ÷ ${v.coverage[g]} coverage = ${Math.round(valueEst.lotAreaM2).toLocaleString('en-PH')} m²`],
-                    ['Land', `${Math.round(valueEst.lotAreaM2).toLocaleString('en-PH')} m² × ${formatPhpFull(zonal.value)} = ${formatPhpFull(valueEst.landValue)}`],
+                    ['Land', `${Math.round(valueEst.lotAreaM2).toLocaleString('en-PH')} m² × ${formatPhpFull(zonalEff.value)} = ${formatPhpFull(valueEst.landValue)}`],
                     ['Structure', `${Math.round(area ?? 0).toLocaleString('en-PH')} m² × ${valueEst.floors} floors × ${formatPhpFull(v.costPerM2[g])}/m² = ${formatPhpFull(valueEst.structureValue)}`],
                     ['Total', formatPhpFull(valueEst.total)],
                   ]

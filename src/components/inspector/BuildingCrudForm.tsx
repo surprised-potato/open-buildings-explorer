@@ -76,6 +76,7 @@ export function BuildingCrudForm({
   const [label, setLabel] = useState('');
   const [actualClass, setActualClass] = useState('');
   const [actualFloors, setActualFloors] = useState('');
+  const [actualHeightM, setActualHeightM] = useState('');
   const [footprintM2, setFootprintM2] = useState('');
   const [lotAreaM2, setLotAreaM2] = useState('');
   const [occupancyStatus, setOccupancyStatus] = useState<OccupancyStatus>('occupied');
@@ -96,6 +97,7 @@ export function BuildingCrudForm({
     setLabel(p?.label ?? '');
     setActualClass(p?.actualClass ?? '');
     setActualFloors(p?.actualFloors != null ? String(p.actualFloors) : '');
+    setActualHeightM(p?.actualHeightM != null ? String(Number(p.actualHeightM.toFixed(1))) : '');
     setFootprintM2(p?.footprintM2 != null ? String(Math.round(p.footprintM2)) : '');
     setLotAreaM2(p?.lotAreaM2 != null ? String(Math.round(p.lotAreaM2)) : '');
     setOccupancyStatus(p?.occupancyStatus ?? (existingRecord?.op === 'delete' ? 'demolished' : 'occupied'));
@@ -123,6 +125,7 @@ export function BuildingCrudForm({
       label: label.trim() || undefined,
       actualClass: actualClass || undefined,
       actualFloors: num(actualFloors),
+      actualHeightM: num(actualHeightM),
       footprintM2: num(footprintM2),
       lotAreaM2: num(lotAreaM2),
       occupancyStatus,
@@ -142,6 +145,7 @@ export function BuildingCrudForm({
     label,
     actualClass,
     actualFloors,
+    actualHeightM,
     footprintM2,
     lotAreaM2,
     occupancyStatus,
@@ -300,17 +304,15 @@ export function BuildingCrudForm({
 
       {expanded && (
         <div className="crud-form">
-          {mode !== 'overlay' && (
-            <label className="q-field">
-              <span>Building / Structure Name</span>
-              <input
-                type="text"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="e.g. New Commercial Arcade"
-              />
-            </label>
-          )}
+          <label className="q-field">
+            <span>Building / Structure Name</span>
+            <input
+              type="text"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder={baseline?.name ?? 'e.g. New Commercial Arcade'}
+            />
+          </label>
 
           {/* Section 1: Physical Verification */}
           <div className="crud-sec-title">1. Physical Verification</div>
@@ -337,6 +339,18 @@ export function BuildingCrudForm({
                 value={actualFloors}
                 onChange={(e) => setActualFloors(e.target.value)}
                 placeholder={String(baseline?.floors ?? 1)}
+              />
+            </label>
+            <label className="q-field">
+              <span>Height (m)</span>
+              <input
+                type="number"
+                min={2.5}
+                max={250}
+                step={0.5}
+                value={actualHeightM}
+                onChange={(e) => setActualHeightM(e.target.value)}
+                placeholder={baseline?.heightM ? baseline.heightM.toFixed(1) : '3.2 per floor'}
               />
             </label>
           </div>
@@ -366,18 +380,16 @@ export function BuildingCrudForm({
               />
             </label>
           </div>
-          {mode !== 'overlay' && (
-            <label className="q-field">
-              <span>Estimated Footprint (m²)</span>
-              <input
-                type="number"
-                min={5}
-                value={footprintM2}
-                onChange={(e) => setFootprintM2(e.target.value)}
-                placeholder="80"
-              />
-            </label>
-          )}
+          <label className="q-field">
+            <span>Footprint (m²)</span>
+            <input
+              type="number"
+              min={5}
+              value={footprintM2}
+              onChange={(e) => setFootprintM2(e.target.value)}
+              placeholder={baseline?.footprintM2 ? String(Math.round(baseline.footprintM2)) : '80'}
+            />
+          </label>
 
           {/* Section 2: RPT & Tax Roll */}
           <div className="crud-sec-title">2. Real Property Tax (RPT) Roll</div>

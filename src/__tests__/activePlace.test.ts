@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lguAt, parseOutlines } from '../utils/activePlace';
+import { lguAt, lgusInBounds, parseOutlines } from '../utils/activePlace';
 import { cachedByPlace, PLACE_CACHE_LIMIT } from '../utils/placeCache';
 
 const square = (x0: number, y0: number, s: number) => [
@@ -42,6 +42,17 @@ describe('LGU at the view centre', () => {
     expect(lguAt(list, 15, 5)).toBe('b');
     expect(lguAt(list, 30.5, 30.5)).toBe('b');
     expect(lguAt(list, 50, 50)).toBeNull();
+  });
+
+  it('returns all LGUs intersecting the viewport bounds sorted by centre proximity', () => {
+    // Viewport spans both "a" ([0..10]) and "b" ([10..31]); centre at (15, 5) is inside "b"
+    expect(lgusInBounds(list, [8, 2, 18, 8], [15, 5])).toEqual(['b', 'a']);
+    // Centre at (2, 2) is inside "a"
+    expect(lgusInBounds(list, [0, 0, 12, 8], [2, 2])).toEqual(['a', 'b']);
+    // Respects limit
+    expect(lgusInBounds(list, [0, 0, 12, 8], [2, 2], 1)).toEqual(['a']);
+    // Outside all LGUs
+    expect(lgusInBounds(list, [40, 40, 50, 50])).toEqual([]);
   });
 });
 

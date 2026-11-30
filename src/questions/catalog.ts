@@ -178,7 +178,7 @@ export const GOVERNANCE_QUESTIONS: GovernanceQuestion[] = [
     actionHint: 'Click "+ Shortlist Site" to drop a pin on a candidate location and encode rent, CAPEX, and field score.',
     preset: {
       buildingColorMode: 'class',
-      choropleth: 'pop_density_per_km2',
+      choropleth: 'pop_density_built_per_km2',
       enableLayers: ['buildings', 'boundaries', 'poi-heatmap', 'records-overlay'],
       disableLayers: ['hazard-surge', 'watershed'],
     },
@@ -346,7 +346,7 @@ export const GOVERNANCE_QUESTIONS: GovernanceQuestion[] = [
     preset: {
       buildingColorMode: 'class',
       choropleth: 'off',
-      enableLayers: ['road-inventory', 'roads', 'boundaries', 'records-overlay'],
+      enableLayers: ['road-inventory', 'boundaries', 'records-overlay'],
       disableLayers: ['watershed', 'unelectrified-clusters'],
     },
     quickAdd: { entityType: 'infra_project', buttonLabel: '+ Add Infra Project', pinLabel: 'Infrastructure Project' },

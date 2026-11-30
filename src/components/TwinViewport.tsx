@@ -11,7 +11,8 @@ import maplibregl, { type StyleSpecification } from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import { Mountain } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
-import { BOUNDARIES_FILL_ID } from '../layers/builtins/boundariesLayer';
+import { BOUNDARIES_CITY_FILL_ID, BOUNDARIES_FILL_ID } from '../layers/builtins/boundariesLayer';
+import { buildingLabelFilter, useLabeledBuildingIds } from '../layers/mapLabels';
 import { POWER_GRID_SOURCE_ID } from '../layers/builtins/powerGridLayer';
 import { TERRAIN_SOURCE_ID } from '../layers/builtins/terrainLayer';
 import { DEM_RELIEF_LAYER_ID, DEM_RELIEF_SOURCE_ID } from '../layers/builtins/demReliefLayer';
@@ -51,7 +52,12 @@ import {
 import { buildGoogleKeylessStyle, useSatelliteSource } from '../utils/satelliteSource';
 import { pickMapFeature } from '../utils/mapPick';
 import { loadMobilityDataset } from '../utils/mobilityLoader';
-import { MobilitySimulation, setActiveSimulation } from '../utils/mobilitySim';
+import {
+  MobilitySimulation,
+  aggregateMobilityStats,
+  getActiveSimulation,
+  setActiveSimulation,
+} from '../utils/mobilitySim';
 import type {
   SignalApproachHighlightItem,
   SignalCountdownArcRenderItem,
@@ -63,12 +69,13 @@ import type {
   CongestedEdgeSegment,
   MobilityDataset,
   MobilitySimParams,
+  MobilitySimStats,
   SelectedAgentInfo,
 } from '../utils/mobilityTypes';
 import { decodeUrlState, encodeUrlState } from '../utils/urlState';
 import { buildNightStyle, loadNightLightsMeta } from '../utils/nightBasemap';
 import { regionFile } from '../utils/regionTiles';
-import { FOLLOW_DEBOUNCE_MS, FOLLOW_MIN_ZOOM, lguAt, loadLguOutlines } from '../utils/activePlace';
+import { FOLLOW_DEBOUNCE_MS, FOLLOW_MIN_ZOOM, lguAt, lgusInBounds, loadLguOutlines } from '../utils/activePlace';
 import type { MeasureMode } from './MeasureControl';
 import { PLACE_SLUG, getPlaceMeta, setActivePlace } from '../utils/place';
 import { idAt, loadBuildingPopulation, residentsAt } from '../utils/buildingPopulation';
@@ -121,7 +128,16 @@ import {
   setWaterTab,
   subscribeWater,
 } from '../watershed/store';
-import { ROAD_INV_JUNCTION_ID, ROAD_INV_JUNCTION_MINOR_ID, ROAD_INV_LINE_ID } from '../layers/builtins/roadInventoryLayer';
+import {
+  ROAD_INV_BRIDGE_ID,
+  ROAD_INV_JUNCTION_ID,
+  ROAD_INV_JUNCTION_MINOR_ID,
+  ROAD_INV_JUNCTION_SOURCE_ID,
+  ROAD_INV_LINE_ID,
+  ROAD_INV_MINOR_ID,
+  ROAD_INV_SELECTED_ID,
+  ROAD_INV_SOURCE_ID,
+} from '../layers/builtins/roadInventoryLayer';
 
 
 const TRAFFIC_LIGHT_SPRITE_SVG = (() => {
@@ -169,8 +185,20 @@ const PLACE_SCOPED_LAYERS = [
   CONTOURS_LABEL_LAYER_ID,
   CONTOURS_MAJOR_LAYER_ID,
   CONTOURS_MINOR_LAYER_ID,
+  ROAD_INV_BRIDGE_ID,
+  ROAD_INV_MINOR_ID,
+  ROAD_INV_LINE_ID,
+  ROAD_INV_SELECTED_ID,
+  ROAD_INV_JUNCTION_MINOR_ID,
+  ROAD_INV_JUNCTION_ID,
 ];
-const PLACE_SCOPED_SOURCES = [DEM_RELIEF_SOURCE_ID, DEM_SLOPE_SOURCE_ID, CONTOURS_SOURCE_ID];
+const PLACE_SCOPED_SOURCES = [
+  DEM_RELIEF_SOURCE_ID,
+  DEM_SLOPE_SOURCE_ID,
+  CONTOURS_SOURCE_ID,
+  ROAD_INV_SOURCE_ID,
+  ROAD_INV_JUNCTION_SOURCE_ID,
+];
 /** Congestion and queue colours: the shared status palette as RGB for deck.gl. */
 const LOS_RGB = {
   good: hexToRgb(STATUS.good),
@@ -182,7 +210,7 @@ const LOS_RGB = {
 /** Share of the gap to a followed traveller closed each frame (smooth tracking, quick catch-up after a gesture). */
 const FOLLOW_GLIDE = 0.3;
 /** Area layers a click selects only when no road, junction, stream or other feature is within reach. */
-const BACKGROUND_PICK_LAYERS: ReadonlySet<string> = new Set([BOUNDARIES_FILL_ID]);
+const BACKGROUND_PICK_LAYERS: ReadonlySet<string> = new Set([BOUNDARIES_FILL_ID, BOUNDARIES_CITY_FILL_ID]);
 const NO_BACKGROUND_LAYERS: ReadonlySet<string> = new Set();
 
 const ESRI_SATELLITE_STYLE: StyleSpecification = {
@@ -553,7 +581,6 @@ export function TwinViewport({
     initialUrlState,
     registerLayer,
     mobilityPlaying,
-    setMobilityPlaying,
     placeVersion,
     followView,
     mobilityTimeHours,
@@ -583,6 +610,7 @@ export function TwinViewport({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const selectedAgentRef = useRef<{
+    slug: string;
     index: number;
     serial: number;
     origin: [number, number];
@@ -601,11 +629,20 @@ export function TwinViewport({
     Array<{ mapLayerId: string; def: TwinLayerDefinition }>
   >([]);
 
-  const mobilityDatasetRef = useRef<MobilityDataset | null>(null);
-  /** Today's network as loaded; mobilityDatasetRef holds the scenario network while one runs. */
-  const mobilityBaseDatasetRef = useRef<MobilityDataset | null>(null);
+  interface LguSimEntry {
+    slug: string;
+    baseDataset: MobilityDataset;
+    dataset: MobilityDataset;
+    sim: MobilitySimulation;
+    congestedRoads: CongestedEdgeSegment[];
+    lastUsedMs: number;
+  }
+  const MAX_VISIBLE_SIM_LGUS = 6;
+  const MAX_CACHED_SIM_LGUS = 8;
+
+  const mobilitySimsRef = useRef<Map<string, LguSimEntry>>(new Map());
+  const mobilityVisibleSlugsRef = useRef<string[]>([]);
   const mobilitySimLiveVersionRef = useRef(0);
-  const mobilitySimRef = useRef<MobilitySimulation | null>(null);
 
   // While following a traveller, the wheel and pinch zoom around the screen centre (the traveller), not the cursor.
   useEffect(() => {
@@ -751,6 +788,13 @@ export function TwinViewport({
 
   // "Land Value & RPT" colour mode: per-building BIR zonal price/m² (building_zonal.bin) as feature-state 'zv'
   // plus a live building-seeded Voronoi land surface underneath the 3D buildings.
+  // Building names: only the ones switched on from the inspector (see layers/mapLabels).
+  const labeledBuildingIds = useLabeledBuildingIds();
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map?.getLayer(BUILDINGS_LABELS_LAYER_ID)) map.setFilter(BUILDINGS_LABELS_LAYER_ID, buildingLabelFilter(labeledBuildingIds));
+  }, [labeledBuildingIds]);
+
   useEffect(() => {
     const map = mapRef.current;
     if (buildingColorMode !== 'landValue') {
@@ -853,9 +897,8 @@ export function TwinViewport({
     groundTimerRef.current = window.setTimeout(() => {
       groundTimerRef.current = null;
       const map = mapRef.current;
-      const sim = mobilitySimRef.current;
       const snap = latestRef.current;
-      if (!map || !sim || !snap.terrainEnabled) return;
+      if (!map || !snap.terrainEnabled) return;
       const terrain = (map as unknown as {
         terrain?: { getElevationForLngLatZoom(lnglat: maplibregl.LngLat, zoom: number): number } | null;
       }).terrain;
@@ -863,26 +906,32 @@ export function TwinViewport({
       const b = map.getBounds();
       const padX = (b.getEast() - b.getWest()) * 0.25;
       const padY = (b.getNorth() - b.getSouth()) * 0.25;
+      const sampleElev = (lon: number, lat: number) =>
+        terrain.getElevationForLngLatZoom(new maplibregl.LngLat(lon, lat), 13);
+      const bounds: [number, number, number, number] = [
+        b.getWest() - padX,
+        b.getSouth() - padY,
+        b.getEast() + padX,
+        b.getNorth() + padY,
+      ];
       // Zoom 13 = the terrain tiles' max zoom; MapLibre falls back to the loaded parent tile when needed.
-      sim.updateGroundHeights(
-        (lon, lat) => terrain.getElevationForLngLatZoom(new maplibregl.LngLat(lon, lat), 13),
-        snap.terrainExaggeration,
-        [b.getWest() - padX, b.getSouth() - padY, b.getEast() + padX, b.getNorth() + padY]
-      );
+      for (const entry of mobilitySimsRef.current.values()) {
+        entry.sim.updateGroundHeights(sampleElev, snap.terrainExaggeration, bounds);
+      }
     }, 250);
   }, []);
 
   useEffect(() => {
     scheduleGroundRefresh();
   }, [terrainEnabled, terrainExaggeration, demSource, scheduleGroundRefresh]);
-  const mobilityLoadingRef = useRef(false);
-  const mobilityFailedRef = useRef(false);
+  const mobilityLoadingSlugsRef = useRef<Set<string>>(new Set());
+  const mobilityFailedSlugsRef = useRef<Set<string>>(new Set());
+  const mobilityAbortControllersRef = useRef<Map<string, AbortController>>(new Map());
   const mobilityFrameTickRef = useRef(0);
   const mobilitySimTimeRef = useRef(mobilityTimeHours);
   const mobilityLastSyncedTimeRef = useRef(mobilityTimeHours);
   const mobilityLastUiSyncMsRef = useRef(0);
   const mobilityLastRibbonMsRef = useRef(0);
-  const mobilityCongestedRoadsRef = useRef<CongestedEdgeSegment[]>([]);
   const [mobilityLoadedTick, setMobilityLoadedTick] = useState(0);
 
   const [dragOver, setDragOver] = useState(false);
@@ -1168,216 +1217,39 @@ export function TwinViewport({
     const mobilityEntry = snap.layerState.mobility;
     const mobilityVisible = Boolean(mobilityEntry?.visible);
     const mobilityOpacity = mobilityEntry?.opacity ?? 0.95;
-    const sim = mobilitySimRef.current;
 
-    if (mobilityVisible && sim) {
+    if (mobilityVisible) {
       const zoom = mapRef.current?.getZoom() ?? 13.5;
       const isStreetZoom = zoom >= 14.3;
+      const tick = mobilityFrameTickRef.current;
+      const selJunctionSlug =
+        (snap.selectedFeature?.properties?.lguSlug as string | undefined) ?? PLACE_SLUG;
 
-      if (
-        snap.mobilityShowCongestedRoads &&
-        snap.mobilityCongestionEnabled &&
-        mobilityCongestedRoadsRef.current.length > 0
-      ) {
-        const jammed = mobilityCongestedRoadsRef.current.filter((d) => d.vc >= 0.85);
-        if (jammed.length > 0) {
-          mobilityLayers.push(
-            new PathLayer<CongestedEdgeSegment>({
-              id: 'mobility-congested-glow',
-              data: jammed,
-              getPath: (d) => d.path,
-              getColor: (d): [number, number, number, number] =>
-                d.vc >= 1.25
-                  ? [...LOS_RGB.severe, 70]
-                  : d.vc >= 1.05
-                    ? [...LOS_RGB.critical, 68]
-                    : [...LOS_RGB.serious, 55],
-              getWidth: (d) =>
-                (3.5 + Math.min(7, Math.sqrt(Math.max(1, d.pcu)) * 0.55)) * 2.1,
-              widthUnits: 'pixels',
-              capRounded: true,
-              jointRounded: true,
-              pickable: false,
-              opacity: mobilityOpacity,
-            })
-          );
-        }
-        mobilityLayers.push(
-          new PathLayer<CongestedEdgeSegment>({
-            id: 'mobility-congested-roads',
-            data: mobilityCongestedRoadsRef.current,
-            getPath: (d) => d.path,
-            getColor: (d): [number, number, number, number] =>
-              // Level of service in the shared status colours: B-C good, D warning, E serious, F critical, F+ severe.
-              d.vc >= 1.25
-                ? [...LOS_RGB.severe, 235]
-                : d.vc >= 1.05
-                  ? [...LOS_RGB.critical, 230]
-                  : d.vc >= 0.85
-                    ? [...LOS_RGB.serious, 210]
-                    : d.vc >= 0.6
-                      ? [...LOS_RGB.warning, 165]
-                      : [...LOS_RGB.good, 115],
-            getWidth: (d) =>
-              1.6 + Math.min(5.5, Math.sqrt(Math.max(1, d.pcu)) * 0.48) + Math.min(2, d.vc),
-            widthUnits: 'pixels',
-            capRounded: true,
-            jointRounded: true,
-            pickable: false,
-            opacity: mobilityOpacity,
-          })
-        );
-      }
+      for (const slug of mobilityVisibleSlugsRef.current) {
+        const entry = mobilitySimsRef.current.get(slug);
+        if (!entry) continue;
+        const sim = entry.sim;
 
-      const slice = sim.getRenderSlice();
-      if (slice.count > 0) {
-        const tick = mobilityFrameTickRef.current;
-        const handleAgentClick = (info: { index?: number }) => {
-          const cur = latestRef.current;
-          if (cur.measureMode !== 'off' || cur.sitePickMode) return false;
-          const activeSim = mobilitySimRef.current;
-          if (
-            !activeSim ||
-            typeof info.index !== 'number' ||
-            info.index < 0
-          ) {
-            return false;
-          }
-          const agentInfo = activeSim.getAgentInfo(
-            info.index,
-            cur.terrainEnabled,
-            cur.terrainExaggeration,
-            cur.mobilityCongestionEnabled
-          );
-          if (!agentInfo) return false;
-
-          setSelectedAgentRoute(agentInfo.routePath);
-          setTripBuildingHighlights(
-            agentInfo.originBuilding?.id ?? null,
-            agentInfo.destBuilding?.id ?? null
-          );
-          selectedAgentRef.current = {
-            index: agentInfo.agentId,
-            serial: agentInfo.tripSerial,
-            origin: agentInfo.originCoords,
-            dest: agentInfo.destCoords,
-          };
-          setSelectedFeature({
-            layerId: 'mobility',
-            layerName: 'Mobility Traveller',
-            id: agentInfo.agentId,
-            coordinates: agentInfo.coordinates,
-            properties: buildAgentFeatureProps(agentInfo, false),
-          });
-          return true;
-        };
-
-        if (isStreetZoom) {
-          mobilityLayers.push(
-            new LineLayer({
-              id: 'mobility-swarm-capsules',
-              data: {
-                length: slice.count,
-                attributes: {
-                  getSourcePosition: { value: slice.tailPositions, size: 3 },
-                  getTargetPosition: { value: slice.positions, size: 3 },
-                  getColor: { value: slice.colors, size: 4, normalized: true },
-                  getWidth: { value: slice.widths, size: 1 },
-                },
-              },
-              widthUnits: 'meters',
-              widthMinPixels: 2.0,
-              widthMaxPixels: 14.0,
-              opacity: mobilityOpacity,
-              pickable: true,
-              autoHighlight: true,
-              highlightColor: [255, 255, 255, 220],
-              updateTriggers: {
-                getSourcePosition: tick,
-                getTargetPosition: tick,
-                getColor: tick,
-                getWidth: tick,
-              },
-              onClick: handleAgentClick,
-            })
-          );
-          if (slice.brakeCount > 0) {
+        if (
+          snap.mobilityShowCongestedRoads &&
+          snap.mobilityCongestionEnabled &&
+          entry.congestedRoads.length > 0
+        ) {
+          const jammed = entry.congestedRoads.filter((d) => d.vc >= 0.85);
+          if (jammed.length > 0) {
             mobilityLayers.push(
-              new ScatterplotLayer({
-                id: 'mobility-brake-lights',
-                data: {
-                  length: slice.brakeCount,
-                  attributes: {
-                    getPosition: { value: slice.brakePositions, size: 3 },
-                  },
-                },
-                getFillColor: [...LOS_RGB.critical, 235],
-                getRadius: 1.0,
-                radiusUnits: 'meters',
-                radiusMinPixels: 1.8,
-                radiusMaxPixels: 4.5,
-                opacity: mobilityOpacity,
-                pickable: false,
-                updateTriggers: {
-                  getPosition: tick,
-                },
-              })
-            );
-          }
-        } else {
-          mobilityLayers.push(
-            new ScatterplotLayer({
-              id: 'mobility-swarm-dots',
-              data: {
-                length: slice.count,
-                attributes: {
-                  getPosition: { value: slice.positions, size: 3 },
-                  getFillColor: { value: slice.colors, size: 4, normalized: true },
-                  getRadius: { value: slice.radii, size: 1 },
-                },
-              },
-              radiusUnits: 'pixels',
-              radiusMinPixels: 1.6,
-              radiusMaxPixels: 5.5,
-              opacity: mobilityOpacity,
-              pickable: true,
-              autoHighlight: true,
-              highlightColor: [255, 255, 255, 220],
-              updateTriggers: {
-                getPosition: tick,
-                getFillColor: tick,
-                getRadius: tick,
-              },
-              onClick: handleAgentClick,
-            })
-          );
-        }
-      }
-
-      if (snap.mobilitySignalsEnabled && snap.mobilityShowSignals) {
-        const sigItems = sim.getSignalRenderItems(
-          snap.terrainEnabled,
-          snap.terrainExaggeration
-        );
-        const selJunctionId =
-          snap.selectedFeature?.layerId === 'junction-signal'
-            ? Number(snap.selectedFeature.id)
-            : -1;
-
-        if (selJunctionId >= 0) {
-          const selApproaches = sim.getSelectedJunctionApproaches(
-            selJunctionId,
-            snap.terrainEnabled,
-            snap.terrainExaggeration
-          );
-          if (selApproaches.length > 0) {
-            mobilityLayers.push(
-              new PathLayer<SignalApproachHighlightItem>({
-                id: 'mobility-signal-approaches',
-                data: selApproaches,
+              new PathLayer<CongestedEdgeSegment>({
+                id: `mobility-congested-glow-${slug}`,
+                data: jammed,
                 getPath: (d) => d.path,
-                getColor: (d) => d.color,
-                getWidth: 5,
+                getColor: (d): [number, number, number, number] =>
+                  d.vc >= 1.25
+                    ? [...LOS_RGB.severe, 70]
+                    : d.vc >= 1.05
+                      ? [...LOS_RGB.critical, 68]
+                      : [...LOS_RGB.serious, 55],
+                getWidth: (d) =>
+                  (3.5 + Math.min(7, Math.sqrt(Math.max(1, d.pcu)) * 0.55)) * 2.1,
                 widthUnits: 'pixels',
                 capRounded: true,
                 jointRounded: true,
@@ -1386,174 +1258,360 @@ export function TwinViewport({
               })
             );
           }
-        }
-
-        const queuedJunctions = sigItems.junctions.filter((j) => j.enabled && j.queuePcu > 2);
-        if (queuedJunctions.length > 0) {
           mobilityLayers.push(
-            new ScatterplotLayer<SignalJunctionRenderItem>({
-              id: 'mobility-signal-queue-halos',
-              data: queuedJunctions,
-              getPosition: (d) => d.position,
-              getFillColor: (d) =>
-                d.queuePcu >= 20 ? [...LOS_RGB.critical, 52] : [...LOS_RGB.warning, 44],
-              getLineColor: (d) =>
-                d.queuePcu >= 20 ? [...LOS_RGB.critical, 175] : [...LOS_RGB.warning, 145],
-              getRadius: (d) => Math.min(42, 10 + Math.sqrt(d.queuePcu) * 4.5),
-              radiusUnits: 'meters',
-              radiusMinPixels: 8,
-              radiusMaxPixels: 28,
-              stroked: true,
-              lineWidthUnits: 'pixels',
-              getLineWidth: 1.5,
-              opacity: mobilityOpacity,
-              pickable: false,
-            })
-          );
-        }
-
-        const handleJunctionPick = (junctionId: number) => {
-          const cur = latestRef.current;
-          if (cur.measureMode !== 'off' || cur.sitePickMode) return false;
-          const activeSim = mobilitySimRef.current;
-          if (!activeSim) return false;
-          const jSnap = activeSim.getJunctionSnapshot(junctionId);
-          if (!jSnap) return false;
-          selectedAgentRef.current = null;
-          setSelectedAgentRoute(null);
-          setFollowAgent(false);
-          setSelectedFeature({
-            layerId: 'junction-signal',
-            layerName: 'Signalized Junction',
-            id: jSnap.id,
-            coordinates: [jSnap.lon, jSnap.lat],
-            properties: jSnap as unknown as Record<string, unknown>,
-          });
-          return true;
-        };
-
-        if (zoom >= 13.5 && sigItems.stopBars.length > 0) {
-          mobilityLayers.push(
-            new PathLayer<SignalStopBarRenderItem>({
-              id: 'mobility-signal-stopbars',
-              data: sigItems.stopBars,
+            new PathLayer<CongestedEdgeSegment>({
+              id: `mobility-congested-roads-${slug}`,
+              data: entry.congestedRoads,
               getPath: (d) => d.path,
-              getColor: (d) => d.color,
-              getWidth: 1.4,
-              widthUnits: 'meters',
-              widthMinPixels: 2.5,
-              widthMaxPixels: 6.5,
-              capRounded: true,
-              opacity: mobilityOpacity,
-              pickable: false,
-            })
-          );
-        }
-
-        if (zoom >= 13.5 && sigItems.heads.length > 0) {
-          mobilityLayers.push(
-            new IconLayer<SignalHeadRenderItem>({
-              id: 'mobility-signal-sprites',
-              data: sigItems.heads,
-              iconAtlas: TRAFFIC_LIGHT_SPRITE_SVG,
-              iconMapping: TRAFFIC_LIGHT_ICON_MAPPING,
-              getIcon: (d) => d.aspect,
-              getPosition: (d) => d.position,
-              getSize: zoom >= 15.8 ? 30 : zoom >= 14.5 ? 24 : 18,
-              sizeUnits: 'pixels',
-              billboard: true,
-              opacity: mobilityOpacity,
-              pickable: true,
-              onClick: (info) => {
-                const item = info.object as SignalHeadRenderItem | undefined;
-                return item ? handleJunctionPick(item.junctionId) : false;
-              },
-            })
-          );
-        } else if (sigItems.heads.length > 0) {
-          mobilityLayers.push(
-            new ScatterplotLayer<SignalHeadRenderItem>({
-              id: 'mobility-signal-heads',
-              data: sigItems.heads,
-              getPosition: (d) => d.position,
-              getFillColor: (d) => d.color,
-              getLineColor: [15, 23, 42, 230],
-              getRadius: 3.5,
-              radiusUnits: 'pixels',
-              radiusMinPixels: 2.5,
-              radiusMaxPixels: 5,
-              stroked: true,
-              lineWidthUnits: 'pixels',
-              getLineWidth: 1,
-              opacity: mobilityOpacity,
-              pickable: false,
-            })
-          );
-        }
-
-        const visibleArcs =
-          zoom >= 14.2
-            ? sigItems.countdownArcs
-            : selJunctionId >= 0
-              ? sigItems.countdownArcs.filter((a) => a.junctionId === selJunctionId)
-              : [];
-        if (visibleArcs.length > 0) {
-          mobilityLayers.push(
-            new PathLayer<SignalCountdownArcRenderItem>({
-              id: 'mobility-signal-countdowns',
-              data: visibleArcs,
-              getPath: (d) => d.path,
-              getColor: (d) => d.color,
-              getWidth: 2.5,
+              getColor: (d): [number, number, number, number] =>
+                // Level of service in the shared status colours: B-C good, D warning, E serious, F critical, F+ severe.
+                d.vc >= 1.25
+                  ? [...LOS_RGB.severe, 235]
+                  : d.vc >= 1.05
+                    ? [...LOS_RGB.critical, 230]
+                    : d.vc >= 0.85
+                      ? [...LOS_RGB.serious, 210]
+                      : d.vc >= 0.6
+                        ? [...LOS_RGB.warning, 165]
+                        : [...LOS_RGB.good, 115],
+              getWidth: (d) =>
+                1.6 + Math.min(5.5, Math.sqrt(Math.max(1, d.pcu)) * 0.48) + Math.min(2, d.vc),
               widthUnits: 'pixels',
               capRounded: true,
               jointRounded: true,
-              opacity: mobilityOpacity,
               pickable: false,
+              opacity: mobilityOpacity,
             })
           );
         }
 
-        if (sigItems.junctions.length > 0) {
-          mobilityLayers.push(
-            new ScatterplotLayer<SignalJunctionRenderItem>({
-              id: 'mobility-signal-junctions',
-              data: sigItems.junctions,
-              getPosition: (d) => d.position,
-              getFillColor: (d) =>
-                d.junctionId === selJunctionId
-                  ? [56, 189, 248, 220]
-                  : d.enabled
-                    ? [15, 23, 42, 185]
-                    : [100, 116, 139, 130],
-              getLineColor: (d) =>
-                d.junctionId === selJunctionId
-                  ? [255, 255, 255, 255]
-                  : d.enabled
-                    ? [226, 232, 240, 210]
-                    : [148, 163, 184, 150],
-              getRadius: (d) => (d.junctionId === selJunctionId ? 8 : 5.5),
-              radiusUnits: 'pixels',
-              stroked: true,
-              lineWidthUnits: 'pixels',
-              getLineWidth: (d) => (d.junctionId === selJunctionId ? 2.5 : 1.5),
-              opacity: mobilityOpacity,
-              pickable: true,
-              autoHighlight: true,
-              highlightColor: [56, 189, 248, 220],
-              onClick: (info) => {
-                const item = info.object as SignalJunctionRenderItem | undefined;
-                return item ? handleJunctionPick(item.junctionId) : false;
-              },
-            })
+        const slice = sim.getRenderSlice();
+        if (slice.count > 0) {
+          const handleAgentClick = (info: { index?: number }) => {
+            const cur = latestRef.current;
+            if (cur.measureMode !== 'off' || cur.sitePickMode) return false;
+            const activeSim = mobilitySimsRef.current.get(slug)?.sim;
+            if (
+              !activeSim ||
+              typeof info.index !== 'number' ||
+              info.index < 0
+            ) {
+              return false;
+            }
+            const agentInfo = activeSim.getAgentInfo(
+              info.index,
+              cur.terrainEnabled,
+              cur.terrainExaggeration,
+              cur.mobilityCongestionEnabled
+            );
+            if (!agentInfo) return false;
+
+            setSelectedAgentRoute(agentInfo.routePath);
+            setTripBuildingHighlights(
+              agentInfo.originBuilding?.id ?? null,
+              agentInfo.destBuilding?.id ?? null
+            );
+            selectedAgentRef.current = {
+              slug,
+              index: agentInfo.agentId,
+              serial: agentInfo.tripSerial,
+              origin: agentInfo.originCoords,
+              dest: agentInfo.destCoords,
+            };
+            setSelectedFeature({
+              layerId: 'mobility',
+              layerName: 'Mobility Traveller',
+              id: agentInfo.agentId,
+              coordinates: agentInfo.coordinates,
+              properties: buildAgentFeatureProps(agentInfo, false),
+            });
+            return true;
+          };
+
+          if (isStreetZoom) {
+            mobilityLayers.push(
+              new LineLayer({
+                id: `mobility-swarm-capsules-${slug}`,
+                data: {
+                  length: slice.count,
+                  attributes: {
+                    getSourcePosition: { value: slice.tailPositions, size: 3 },
+                    getTargetPosition: { value: slice.positions, size: 3 },
+                    getColor: { value: slice.colors, size: 4, normalized: true },
+                    getWidth: { value: slice.widths, size: 1 },
+                  },
+                },
+                widthUnits: 'meters',
+                widthMinPixels: 2.0,
+                widthMaxPixels: 14.0,
+                opacity: mobilityOpacity,
+                pickable: true,
+                autoHighlight: true,
+                highlightColor: [255, 255, 255, 220],
+                updateTriggers: {
+                  getSourcePosition: tick,
+                  getTargetPosition: tick,
+                  getColor: tick,
+                  getWidth: tick,
+                },
+                onClick: handleAgentClick,
+              })
+            );
+            if (slice.brakeCount > 0) {
+              mobilityLayers.push(
+                new ScatterplotLayer({
+                  id: `mobility-brake-lights-${slug}`,
+                  data: {
+                    length: slice.brakeCount,
+                    attributes: {
+                      getPosition: { value: slice.brakePositions, size: 3 },
+                    },
+                  },
+                  getFillColor: [...LOS_RGB.critical, 235],
+                  getRadius: 1.0,
+                  radiusUnits: 'meters',
+                  radiusMinPixels: 1.8,
+                  radiusMaxPixels: 4.5,
+                  opacity: mobilityOpacity,
+                  pickable: false,
+                  updateTriggers: {
+                    getPosition: tick,
+                  },
+                })
+              );
+            }
+          } else {
+            mobilityLayers.push(
+              new ScatterplotLayer({
+                id: `mobility-swarm-dots-${slug}`,
+                data: {
+                  length: slice.count,
+                  attributes: {
+                    getPosition: { value: slice.positions, size: 3 },
+                    getFillColor: { value: slice.colors, size: 4, normalized: true },
+                    getRadius: { value: slice.radii, size: 1 },
+                  },
+                },
+                radiusUnits: 'pixels',
+                radiusMinPixels: 1.6,
+                radiusMaxPixels: 5.5,
+                opacity: mobilityOpacity,
+                pickable: true,
+                autoHighlight: true,
+                highlightColor: [255, 255, 255, 220],
+                updateTriggers: {
+                  getPosition: tick,
+                  getFillColor: tick,
+                  getRadius: tick,
+                },
+                onClick: handleAgentClick,
+              })
+            );
+          }
+        }
+
+        if (snap.mobilitySignalsEnabled && snap.mobilityShowSignals) {
+          const sigItems = sim.getSignalRenderItems(
+            snap.terrainEnabled,
+            snap.terrainExaggeration
           );
+          const selJunctionId =
+            snap.selectedFeature?.layerId === 'junction-signal' && selJunctionSlug === slug
+              ? Number(snap.selectedFeature.id)
+              : -1;
+
+          if (selJunctionId >= 0) {
+            const selApproaches = sim.getSelectedJunctionApproaches(
+              selJunctionId,
+              snap.terrainEnabled,
+              snap.terrainExaggeration
+            );
+            if (selApproaches.length > 0) {
+              mobilityLayers.push(
+                new PathLayer<SignalApproachHighlightItem>({
+                  id: `mobility-signal-approaches-${slug}`,
+                  data: selApproaches,
+                  getPath: (d) => d.path,
+                  getColor: (d) => d.color,
+                  getWidth: 5,
+                  widthUnits: 'pixels',
+                  capRounded: true,
+                  jointRounded: true,
+                  pickable: false,
+                  opacity: mobilityOpacity,
+                })
+              );
+            }
+          }
+
+          const queuedJunctions = sigItems.junctions.filter((j) => j.enabled && j.queuePcu > 2);
+          if (queuedJunctions.length > 0) {
+            mobilityLayers.push(
+              new ScatterplotLayer<SignalJunctionRenderItem>({
+                id: `mobility-signal-queue-halos-${slug}`,
+                data: queuedJunctions,
+                getPosition: (d) => d.position,
+                getFillColor: (d) =>
+                  d.queuePcu >= 20 ? [...LOS_RGB.critical, 52] : [...LOS_RGB.warning, 44],
+                getLineColor: (d) =>
+                  d.queuePcu >= 20 ? [...LOS_RGB.critical, 175] : [...LOS_RGB.warning, 145],
+                getRadius: (d) => Math.min(42, 10 + Math.sqrt(d.queuePcu) * 4.5),
+                radiusUnits: 'meters',
+                radiusMinPixels: 8,
+                radiusMaxPixels: 28,
+                stroked: true,
+                lineWidthUnits: 'pixels',
+                getLineWidth: 1.5,
+                opacity: mobilityOpacity,
+                pickable: false,
+              })
+            );
+          }
+
+          const handleJunctionPick = (junctionId: number) => {
+            const cur = latestRef.current;
+            if (cur.measureMode !== 'off' || cur.sitePickMode) return false;
+            const activeSim = mobilitySimsRef.current.get(slug)?.sim;
+            if (!activeSim) return false;
+            const jSnap = activeSim.getJunctionSnapshot(junctionId);
+            if (!jSnap) return false;
+            selectedAgentRef.current = null;
+            setSelectedAgentRoute(null);
+            setFollowAgent(false);
+            setSelectedFeature({
+              layerId: 'junction-signal',
+              layerName: 'Signalized Junction',
+              id: jSnap.id,
+              coordinates: [jSnap.lon, jSnap.lat],
+              properties: { ...(jSnap as unknown as Record<string, unknown>), lguSlug: slug },
+            });
+            return true;
+          };
+
+          if (zoom >= 13.5 && sigItems.stopBars.length > 0) {
+            mobilityLayers.push(
+              new PathLayer<SignalStopBarRenderItem>({
+                id: `mobility-signal-stopbars-${slug}`,
+                data: sigItems.stopBars,
+                getPath: (d) => d.path,
+                getColor: (d) => d.color,
+                getWidth: 1.4,
+                widthUnits: 'meters',
+                widthMinPixels: 2.5,
+                widthMaxPixels: 6.5,
+                capRounded: true,
+                opacity: mobilityOpacity,
+                pickable: false,
+              })
+            );
+          }
+
+          if (zoom >= 13.5 && sigItems.heads.length > 0) {
+            mobilityLayers.push(
+              new IconLayer<SignalHeadRenderItem>({
+                id: `mobility-signal-sprites-${slug}`,
+                data: sigItems.heads,
+                iconAtlas: TRAFFIC_LIGHT_SPRITE_SVG,
+                iconMapping: TRAFFIC_LIGHT_ICON_MAPPING,
+                getIcon: (d) => d.aspect,
+                getPosition: (d) => d.position,
+                getSize: zoom >= 15.8 ? 30 : zoom >= 14.5 ? 24 : 18,
+                sizeUnits: 'pixels',
+                billboard: true,
+                opacity: mobilityOpacity,
+                pickable: true,
+                onClick: (info) => {
+                  const item = info.object as SignalHeadRenderItem | undefined;
+                  return item ? handleJunctionPick(item.junctionId) : false;
+                },
+              })
+            );
+          } else if (sigItems.heads.length > 0) {
+            mobilityLayers.push(
+              new ScatterplotLayer<SignalHeadRenderItem>({
+                id: `mobility-signal-heads-${slug}`,
+                data: sigItems.heads,
+                getPosition: (d) => d.position,
+                getFillColor: (d) => d.color,
+                getLineColor: [15, 23, 42, 230],
+                getRadius: 3.5,
+                radiusUnits: 'pixels',
+                radiusMinPixels: 2.5,
+                radiusMaxPixels: 5,
+                stroked: true,
+                lineWidthUnits: 'pixels',
+                getLineWidth: 1,
+                opacity: mobilityOpacity,
+                pickable: false,
+              })
+            );
+          }
+
+          const visibleArcs =
+            zoom >= 14.2
+              ? sigItems.countdownArcs
+              : selJunctionId >= 0
+                ? sigItems.countdownArcs.filter((a) => a.junctionId === selJunctionId)
+                : [];
+          if (visibleArcs.length > 0) {
+            mobilityLayers.push(
+              new PathLayer<SignalCountdownArcRenderItem>({
+                id: `mobility-signal-countdowns-${slug}`,
+                data: visibleArcs,
+                getPath: (d) => d.path,
+                getColor: (d) => d.color,
+                getWidth: 2.5,
+                widthUnits: 'pixels',
+                capRounded: true,
+                jointRounded: true,
+                opacity: mobilityOpacity,
+                pickable: false,
+              })
+            );
+          }
+
+          if (sigItems.junctions.length > 0) {
+            mobilityLayers.push(
+              new ScatterplotLayer<SignalJunctionRenderItem>({
+                id: `mobility-signal-junctions-${slug}`,
+                data: sigItems.junctions,
+                getPosition: (d) => d.position,
+                getFillColor: (d) =>
+                  d.junctionId === selJunctionId
+                    ? [56, 189, 248, 220]
+                    : d.enabled
+                      ? [15, 23, 42, 185]
+                      : [100, 116, 139, 130],
+                getLineColor: (d) =>
+                  d.junctionId === selJunctionId
+                    ? [255, 255, 255, 255]
+                    : d.enabled
+                      ? [226, 232, 240, 210]
+                      : [148, 163, 184, 150],
+                getRadius: (d) => (d.junctionId === selJunctionId ? 8 : 5.5),
+                radiusUnits: 'pixels',
+                stroked: true,
+                lineWidthUnits: 'pixels',
+                getLineWidth: (d) => (d.junctionId === selJunctionId ? 2.5 : 1.5),
+                opacity: mobilityOpacity,
+                pickable: true,
+                autoHighlight: true,
+                highlightColor: [56, 189, 248, 220],
+                onClick: (info) => {
+                  const item = info.object as SignalJunctionRenderItem | undefined;
+                  return item ? handleJunctionPick(item.junctionId) : false;
+                },
+              })
+            );
+          }
         }
       }
     }
 
     const selAgent = selectedAgentRef.current;
-    if (mobilityVisible && selAgent && sim) {
-      const pos = sim.getAgentPosition(selAgent.index, selAgent.serial);
+    const selAgentSim = selAgent ? mobilitySimsRef.current.get(selAgent.slug)?.sim : undefined;
+    if (mobilityVisible && selAgent && selAgentSim) {
+      const pos = selAgentSim.getAgentPosition(selAgent.index, selAgent.serial);
       mobilityLayers.push(
         new ScatterplotLayer({
           id: 'selected-agent-endpoints',
@@ -2468,18 +2526,14 @@ export function TwinViewport({
   const mobilityVisible = Boolean(layerState.mobility?.visible);
   const mobilityOpacity = layerState.mobility?.opacity ?? 0.95;
 
-  // Active LGU switched (place switcher or following the view): drop its simulation and per-LGU map images so
-  // the effects below and the scene rebuild load the new LGU's. Province-wide tiles stay as they are.
+  // Active LGU switched (place switcher or following the view): update the active simulation pointer and
+  // per-LGU map images. Cached LGU simulations stay alive so panning with traffic sim on is seamless.
   const placeVersionSeenRef = useRef(placeVersion);
   useEffect(() => {
     if (placeVersion === placeVersionSeenRef.current) return;
     placeVersionSeenRef.current = placeVersion;
-    setMobilityPlaying(false);
-    mobilityDatasetRef.current = null;
-    mobilityBaseDatasetRef.current = null;
-    mobilitySimRef.current = null;
-    mobilityFailedRef.current = false;
-    setActiveSimulation(null);
+    const activeEntry = mobilitySimsRef.current.get(PLACE_SLUG);
+    setActiveSimulation(activeEntry?.sim ?? null, true);
     overlayRef.current?.setProps({ layers: buildAllDeckLayers() });
     const map = mapRef.current;
     if (!map) return;
@@ -2487,7 +2541,7 @@ export function TwinViewport({
     for (const id of PLACE_SCOPED_SOURCES) if (map.getSource(id)) map.removeSource(id);
     if (styleReadyRef.current) applyMapLibreScene(map);
     syncUrlHash(map);
-  }, [placeVersion, setMobilityPlaying, buildAllDeckLayers, applyMapLibreScene, syncUrlHash]);
+  }, [placeVersion, buildAllDeckLayers, applyMapLibreScene, syncUrlHash]);
 
   // Province-wide tiles: after the map settles, make the LGU at the centre of the view the active one (its
   // simulation, reports and search). Not when zoomed far out, and not while a simulation is playing on screen.
@@ -2521,81 +2575,233 @@ export function TwinViewport({
     };
   }, [followView, onNotify]);
 
-  // Lazily fetch the active LGU's mobility network + zone demand when the mobility layer is visible
+  // Helper to build MobilitySimParams for a specific LGU slug
+  const buildMobilityParams = useCallback((slug: string): MobilitySimParams => {
+    const snap = latestRef.current;
+    return {
+      targetAgents: snap.mobilityAgentCount,
+      betaScale: snap.mobilityBetaScale,
+      enabledModes: snap.mobilityEnabledModes,
+      selectedBarangayName: slug === PLACE_SLUG ? snap.selectedBarangayName : null,
+      barangayFilter: snap.mobilityBarangayFilter,
+      terrainEnabled: snap.terrainEnabled,
+      terrainExaggeration: snap.terrainExaggeration,
+      opacity: snap.layerState.mobility?.opacity ?? 0.95,
+      congestionEnabled: snap.mobilityCongestionEnabled,
+      congestionLoadScale: snap.mobilityCongestionLoad,
+      signalsEnabled: snap.mobilitySignalsEnabled,
+      signalControlMode: snap.mobilitySignalControlMode,
+      gravityLambdaKm: snap.mobilityGravityLambda,
+      attrBlend: snap.mobilityAttrBlend,
+      colorMode: snap.mobilityColorMode,
+    };
+  }, []);
+
+  // Lazily fetch and simulate all LGUs currently in view when the mobility layer is visible
   useEffect(() => {
-    if (!mobilityVisible) return;
-    if (mobilityDatasetRef.current || mobilityLoadingRef.current || mobilityFailedRef.current) {
+    if (!mobilityVisible) {
+      for (const ctrl of mobilityAbortControllersRef.current.values()) ctrl.abort();
+      mobilityAbortControllersRef.current.clear();
+      mobilityLoadingSlugsRef.current.clear();
+      for (const entry of mobilitySimsRef.current.values()) entry.sim.setLive(false);
       return;
     }
 
-    mobilityLoadingRef.current = true;
-    const controller = new AbortController();
     const base = import.meta.env?.BASE_URL ?? '/';
+    const outlinesPromise = loadLguOutlines(base);
+    let disposed = false;
 
-    loadMobilityDataset(base, controller.signal)
-      .then((dataset) => {
-        if (controller.signal.aborted) return;
-        mobilityBaseDatasetRef.current = dataset;
-        const live = liveScenario();
-        const simDataset = live?.dataset ?? dataset;
-        mobilityDatasetRef.current = simDataset;
-        const sim = new MobilitySimulation(simDataset);
-        if (live?.signalTimings.length) applySignalTimings(sim, live.signalTimings);
-        attachHomeVehicles(sim, simDataset);
-        mobilitySimLiveVersionRef.current = getPlanState().liveVersion;
-        mobilitySimRef.current = sim;
-        setActiveSimulation(sim);
-        scheduleGroundRefresh();
-        if (import.meta.env.DEV) {
-          (window as unknown as { __twinDebug?: unknown }).__twinDebug = {
-            sim,
-            getMap: () => mapRef.current,
-          };
-        }
-
-        const snap = latestRef.current;
-        const params: MobilitySimParams = {
-          targetAgents: snap.mobilityAgentCount,
-          betaScale: snap.mobilityBetaScale,
-          enabledModes: snap.mobilityEnabledModes,
-          selectedBarangayName: snap.selectedBarangayName,
-          barangayFilter: snap.mobilityBarangayFilter,
-          terrainEnabled: snap.terrainEnabled,
-          terrainExaggeration: snap.terrainExaggeration,
-          opacity: snap.layerState.mobility?.opacity ?? 0.95,
-          congestionEnabled: snap.mobilityCongestionEnabled,
-          congestionLoadScale: snap.mobilityCongestionLoad,
-          signalsEnabled: snap.mobilitySignalsEnabled,
-          signalControlMode: snap.mobilitySignalControlMode,
-          gravityLambdaKm: snap.mobilityGravityLambda,
-          attrBlend: snap.mobilityAttrBlend,
-          colorMode: snap.mobilityColorMode,
-        };
-        const stats = sim.refreshVisuals(params, mobilitySimTimeRef.current);
-        mobilityCongestedRoadsRef.current =
+    const refreshVisibleStatsAndLayers = () => {
+      const snap = latestRef.current;
+      const statsList: MobilitySimStats[] = [];
+      for (const slug of mobilityVisibleSlugsRef.current) {
+        const entry = mobilitySimsRef.current.get(slug);
+        if (!entry) continue;
+        statsList.push(entry.sim.refreshVisuals(buildMobilityParams(slug), mobilitySimTimeRef.current));
+        entry.congestedRoads =
           snap.mobilityShowCongestedRoads && snap.mobilityCongestionEnabled
-            ? sim.getCongestedEdges(snap.terrainEnabled, snap.terrainExaggeration)
+            ? entry.sim.getCongestedEdges(snap.terrainEnabled, snap.terrainExaggeration)
             : [];
-        mobilityFrameTickRef.current += 1;
-        setMobilityStats(stats);
+      }
+      mobilityFrameTickRef.current += 1;
+      if (statsList.length > 0) setMobilityStats(aggregateMobilityStats(statsList));
+      overlayRef.current?.setProps({ layers: buildAllDeckLayers() });
+    };
+
+    const syncVisibleLgus = async () => {
+      if (disposed) return;
+      const map = mapRef.current;
+      let nextSlugs: string[] = [PLACE_SLUG];
+      if (map && outlinesPromise) {
+        const list = await outlinesPromise;
+        if (disposed) return;
+        if (list.length > 0) {
+          const b = map.getBounds();
+          const c = map.getCenter();
+          const inView = lgusInBounds(
+            list,
+            [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()],
+            [c.lng, c.lat],
+            MAX_VISIBLE_SIM_LGUS
+          );
+          if (inView.length > 0) nextSlugs = inView;
+        }
+      }
+
+      const prevSlugs = mobilityVisibleSlugsRef.current;
+      mobilityVisibleSlugsRef.current = nextSlugs;
+      const nextSet = new Set(nextSlugs);
+      const now = performance.now();
+
+      // Abort fetches for LGUs that left the viewport
+      for (const [slug, ctrl] of mobilityAbortControllersRef.current.entries()) {
+        if (!nextSet.has(slug)) {
+          ctrl.abort();
+          mobilityAbortControllersRef.current.delete(slug);
+          mobilityLoadingSlugsRef.current.delete(slug);
+        }
+      }
+
+      // Pause workers for off-screen LGUs and evict oldest beyond cache limit
+      for (const [slug, entry] of mobilitySimsRef.current.entries()) {
+        if (nextSet.has(slug)) {
+          entry.lastUsedMs = now;
+          entry.sim.setLive(true);
+        } else {
+          entry.sim.setLive(false);
+        }
+      }
+      if (mobilitySimsRef.current.size > MAX_CACHED_SIM_LGUS) {
+        const offscreen = Array.from(mobilitySimsRef.current.values())
+          .filter((e) => !nextSet.has(e.slug))
+          .sort((a, b) => a.lastUsedMs - b.lastUsedMs);
+        while (mobilitySimsRef.current.size > MAX_CACHED_SIM_LGUS && offscreen.length > 0) {
+          const victim = offscreen.shift()!;
+          victim.sim.setLive(false);
+          mobilitySimsRef.current.delete(victim.slug);
+        }
+      }
+
+      // Ensure activeSimulation points to PLACE_SLUG's sim (or primary visible sim)
+      const primaryEntry =
+        mobilitySimsRef.current.get(PLACE_SLUG) ??
+        mobilitySimsRef.current.get(nextSlugs[0]);
+      if (primaryEntry && getActiveSimulation() !== primaryEntry.sim) {
+        setActiveSimulation(primaryEntry.sim, true);
+      }
+
+      let changed =
+        prevSlugs.length !== nextSlugs.length ||
+        prevSlugs.some((s, i) => s !== nextSlugs[i]);
+
+      if (changed) {
+        refreshVisibleStatsAndLayers();
         setMobilityLoadedTick((t) => t + 1);
-        overlayRef.current?.setProps({ layers: buildAllDeckLayers() });
-      })
-      .catch((err) => {
-        if (controller.signal.aborted) return;
-        mobilityFailedRef.current = true;
-        const msg = err instanceof Error ? err.message : 'Network unavailable';
-        onNotify(`Mobility swarm data unavailable (${msg})`);
-      })
-      .finally(() => {
-        mobilityLoadingRef.current = false;
-      });
+      }
+
+      // Fetch any visible LGUs not yet loaded
+      for (const slug of nextSlugs) {
+        if (
+          mobilitySimsRef.current.has(slug) ||
+          mobilityLoadingSlugsRef.current.has(slug) ||
+          mobilityFailedSlugsRef.current.has(slug)
+        ) {
+          continue;
+        }
+        mobilityLoadingSlugsRef.current.add(slug);
+        const controller = new AbortController();
+        mobilityAbortControllersRef.current.set(slug, controller);
+
+        loadMobilityDataset(base, controller.signal, slug)
+          .then((dataset) => {
+            if (disposed || controller.signal.aborted) return;
+            const live = slug === PLACE_SLUG ? liveScenario() : null;
+            const simDataset = live?.dataset ?? dataset;
+            const sim = new MobilitySimulation(simDataset);
+            if (live?.signalTimings.length) applySignalTimings(sim, live.signalTimings);
+            attachHomeVehicles(sim, simDataset);
+            if (slug === PLACE_SLUG) mobilitySimLiveVersionRef.current = getPlanState().liveVersion;
+
+            const isVisibleNow = mobilityVisibleSlugsRef.current.includes(slug);
+            if (isVisibleNow) sim.setLive(true);
+
+            mobilitySimsRef.current.set(slug, {
+              slug,
+              baseDataset: dataset,
+              dataset: simDataset,
+              sim,
+              congestedRoads: [],
+              lastUsedMs: performance.now(),
+            });
+
+            if (slug === PLACE_SLUG || !getActiveSimulation()) {
+              setActiveSimulation(sim, true);
+            }
+            scheduleGroundRefresh();
+
+            if (import.meta.env.DEV && slug === PLACE_SLUG) {
+              (window as unknown as { __twinDebug?: unknown }).__twinDebug = {
+                sim,
+                getMap: () => mapRef.current,
+              };
+            }
+
+            if (isVisibleNow) {
+              refreshVisibleStatsAndLayers();
+              setMobilityLoadedTick((t) => t + 1);
+            }
+          })
+          .catch((err) => {
+            if (disposed || controller.signal.aborted) return;
+            mobilityFailedSlugsRef.current.add(slug);
+            if (slug === PLACE_SLUG || mobilitySimsRef.current.size === 0) {
+              const msg = err instanceof Error ? err.message : 'Network unavailable';
+              onNotify(`Mobility swarm data unavailable (${msg})`);
+            }
+          })
+          .finally(() => {
+            mobilityLoadingSlugsRef.current.delete(slug);
+            mobilityAbortControllersRef.current.delete(slug);
+          });
+      }
+    };
+
+    void syncVisibleLgus();
+
+    const map = mapRef.current;
+    let moveTimer: number | null = null;
+    const onMoveThrottled = () => {
+      if (moveTimer !== null) return;
+      moveTimer = window.setTimeout(() => {
+        moveTimer = null;
+        void syncVisibleLgus();
+      }, 250);
+    };
+    const onMoveEnd = () => {
+      if (moveTimer !== null) {
+        window.clearTimeout(moveTimer);
+        moveTimer = null;
+      }
+      void syncVisibleLgus();
+    };
+
+    if (map) {
+      map.on('move', onMoveThrottled);
+      map.on('moveend', onMoveEnd);
+    }
 
     return () => {
-      controller.abort();
-      mobilityLoadingRef.current = false;
+      disposed = true;
+      if (moveTimer !== null) window.clearTimeout(moveTimer);
+      if (map) {
+        map.off('move', onMoveThrottled);
+        map.off('moveend', onMoveEnd);
+      }
+      for (const ctrl of mobilityAbortControllersRef.current.values()) ctrl.abort();
+      mobilityAbortControllersRef.current.clear();
+      mobilityLoadingSlugsRef.current.clear();
     };
-  }, [mobilityVisible, buildAllDeckLayers, onNotify, setMobilityStats, placeVersion]);
+  }, [mobilityVisible, buildAllDeckLayers, buildMobilityParams, onNotify, scheduleGroundRefresh, setMobilityStats, placeVersion]);
 
   // Sync external time scrub (from slider) into simulation clock and refresh visuals
   useEffect(() => {
@@ -2605,75 +2811,69 @@ export function TwinViewport({
     mobilitySimTimeRef.current = mobilityTimeHours;
     mobilityLastSyncedTimeRef.current = mobilityTimeHours;
 
-    const sim = mobilitySimRef.current;
-    if (!sim || !mobilityVisible) return;
+    if (!mobilityVisible) return;
     const snap = latestRef.current;
-    const stats = sim.refreshVisuals(
-      {
-        targetAgents: snap.mobilityAgentCount,
-        betaScale: snap.mobilityBetaScale,
-        enabledModes: snap.mobilityEnabledModes,
-        selectedBarangayName: snap.selectedBarangayName,
-        barangayFilter: snap.mobilityBarangayFilter,
-        terrainEnabled: snap.terrainEnabled,
-        terrainExaggeration: snap.terrainExaggeration,
-        opacity: mobilityOpacity,
-        congestionEnabled: snap.mobilityCongestionEnabled,
-        congestionLoadScale: snap.mobilityCongestionLoad,
-        signalsEnabled: snap.mobilitySignalsEnabled,
-        signalControlMode: snap.mobilitySignalControlMode,
-        gravityLambdaKm: snap.mobilityGravityLambda,
-        attrBlend: snap.mobilityAttrBlend,
-        colorMode: snap.mobilityColorMode,
-      },
-      mobilityTimeHours
-    );
-    mobilityCongestedRoadsRef.current =
-      snap.mobilityShowCongestedRoads && snap.mobilityCongestionEnabled
-        ? sim.getCongestedEdges(snap.terrainEnabled, snap.terrainExaggeration)
-        : [];
+    const statsList: MobilitySimStats[] = [];
+    for (const slug of mobilityVisibleSlugsRef.current) {
+      const entry = mobilitySimsRef.current.get(slug);
+      if (!entry) continue;
+      statsList.push(entry.sim.refreshVisuals(buildMobilityParams(slug), mobilityTimeHours));
+      entry.congestedRoads =
+        snap.mobilityShowCongestedRoads && snap.mobilityCongestionEnabled
+          ? entry.sim.getCongestedEdges(snap.terrainEnabled, snap.terrainExaggeration)
+          : [];
+    }
+    if (statsList.length === 0) return;
     mobilityFrameTickRef.current += 1;
-    setMobilityStats(stats);
+    setMobilityStats(aggregateMobilityStats(statsList));
     overlayRef.current?.setProps({ layers: buildAllDeckLayers() });
   }, [
     mobilityTimeHours,
     mobilityVisible,
     mobilityOpacity,
     buildAllDeckLayers,
+    buildMobilityParams,
     setMobilityStats,
   ]);
 
   // Refresh visuals immediately when filter/style/terrain parameters change while paused
   useEffect(() => {
-    const sim = mobilitySimRef.current;
-    if (!sim || !mobilityVisible || mobilityPlaying) return;
+    if (!mobilityVisible || mobilityPlaying) return;
 
-    const stats = sim.refreshVisuals(
-      {
-        targetAgents: mobilityAgentCount,
-        betaScale: mobilityBetaScale,
-        enabledModes: mobilityEnabledModes,
-        selectedBarangayName,
-        barangayFilter: mobilityBarangayFilter,
-        terrainEnabled,
-        terrainExaggeration,
-        opacity: mobilityOpacity,
-        congestionEnabled: mobilityCongestionEnabled,
-        congestionLoadScale: mobilityCongestionLoad,
-        signalsEnabled: mobilitySignalsEnabled,
-        signalControlMode: mobilitySignalControlMode,
-        gravityLambdaKm: latestRef.current.mobilityGravityLambda,
-        attrBlend: latestRef.current.mobilityAttrBlend,
-        colorMode: mobilityColorMode,
-      },
-      mobilitySimTimeRef.current
-    );
-    mobilityCongestedRoadsRef.current =
-      mobilityShowCongestedRoads && mobilityCongestionEnabled
-        ? sim.getCongestedEdges(terrainEnabled, terrainExaggeration)
-        : [];
+    const statsList: MobilitySimStats[] = [];
+    for (const slug of mobilityVisibleSlugsRef.current) {
+      const entry = mobilitySimsRef.current.get(slug);
+      if (!entry) continue;
+      statsList.push(
+        entry.sim.refreshVisuals(
+          {
+            targetAgents: mobilityAgentCount,
+            betaScale: mobilityBetaScale,
+            enabledModes: mobilityEnabledModes,
+            selectedBarangayName: slug === PLACE_SLUG ? selectedBarangayName : null,
+            barangayFilter: mobilityBarangayFilter,
+            terrainEnabled,
+            terrainExaggeration,
+            opacity: mobilityOpacity,
+            congestionEnabled: mobilityCongestionEnabled,
+            congestionLoadScale: mobilityCongestionLoad,
+            signalsEnabled: mobilitySignalsEnabled,
+            signalControlMode: mobilitySignalControlMode,
+            gravityLambdaKm: latestRef.current.mobilityGravityLambda,
+            attrBlend: latestRef.current.mobilityAttrBlend,
+            colorMode: mobilityColorMode,
+          },
+          mobilitySimTimeRef.current
+        )
+      );
+      entry.congestedRoads =
+        mobilityShowCongestedRoads && mobilityCongestionEnabled
+          ? entry.sim.getCongestedEdges(terrainEnabled, terrainExaggeration)
+          : [];
+    }
+    if (statsList.length === 0) return;
     mobilityFrameTickRef.current += 1;
-    setMobilityStats(stats);
+    setMobilityStats(aggregateMobilityStats(statsList));
     overlayRef.current?.setProps({ layers: buildAllDeckLayers() });
   }, [
     mobilityVisible,
@@ -2700,7 +2900,10 @@ export function TwinViewport({
 
   // Drive 60 FPS mobility animation loop when visible and playing
   useEffect(() => {
-    if (!mobilityVisible || !mobilityPlaying || !mobilitySimRef.current) {
+    const hasLoadedVisible = mobilityVisibleSlugsRef.current.some((s) =>
+      mobilitySimsRef.current.has(s)
+    );
+    if (!mobilityVisible || !mobilityPlaying || !hasLoadedVisible) {
       return;
     }
 
@@ -2710,9 +2913,6 @@ export function TwinViewport({
     mobilityLastRibbonMsRef.current = lastFrameMs;
 
     const tick = (now: number) => {
-      const sim = mobilitySimRef.current;
-      if (!sim) return;
-
       const dtRealSec = Math.min(0.1, Math.max(0, (now - lastFrameMs) / 1000));
       lastFrameMs = now;
 
@@ -2721,36 +2921,31 @@ export function TwinViewport({
         (mobilitySimTimeRef.current + (dtRealSec * snap.mobilitySpeed) / 3600) % 24;
       mobilitySimTimeRef.current = nextHours;
 
-      const stats = sim.step(dtRealSec, snap.mobilitySpeed, nextHours, {
-        targetAgents: snap.mobilityAgentCount,
-        betaScale: snap.mobilityBetaScale,
-        enabledModes: snap.mobilityEnabledModes,
-        selectedBarangayName: snap.selectedBarangayName,
-        barangayFilter: snap.mobilityBarangayFilter,
-        terrainEnabled: snap.terrainEnabled,
-        terrainExaggeration: snap.terrainExaggeration,
-        opacity: snap.layerState.mobility?.opacity ?? 0.95,
-        congestionEnabled: snap.mobilityCongestionEnabled,
-        congestionLoadScale: snap.mobilityCongestionLoad,
-        signalsEnabled: snap.mobilitySignalsEnabled,
-        signalControlMode: snap.mobilitySignalControlMode,
-        gravityLambdaKm: snap.mobilityGravityLambda,
-        attrBlend: snap.mobilityAttrBlend,
-        colorMode: snap.mobilityColorMode,
-      });
+      const statsList: MobilitySimStats[] = [];
+      const refreshRibbon = now - mobilityLastRibbonMsRef.current >= 500;
+      if (refreshRibbon) mobilityLastRibbonMsRef.current = now;
 
-      if (now - mobilityLastRibbonMsRef.current >= 500) {
-        mobilityLastRibbonMsRef.current = now;
-        mobilityCongestedRoadsRef.current =
-          snap.mobilityShowCongestedRoads && snap.mobilityCongestionEnabled
-            ? sim.getCongestedEdges(snap.terrainEnabled, snap.terrainExaggeration)
-            : [];
+      for (const slug of mobilityVisibleSlugsRef.current) {
+        const entry = mobilitySimsRef.current.get(slug);
+        if (!entry) continue;
+        statsList.push(
+          entry.sim.step(dtRealSec, snap.mobilitySpeed, nextHours, buildMobilityParams(slug))
+        );
+        if (refreshRibbon) {
+          entry.congestedRoads =
+            snap.mobilityShowCongestedRoads && snap.mobilityCongestionEnabled
+              ? entry.sim.getCongestedEdges(snap.terrainEnabled, snap.terrainExaggeration)
+              : [];
+        }
       }
 
+      if (statsList.length === 0) return;
+
       const selAgent = selectedAgentRef.current;
+      const selAgentSim = selAgent ? mobilitySimsRef.current.get(selAgent.slug)?.sim : undefined;
       let agentArrived = false;
-      if (selAgent) {
-        const pos = sim.getAgentPosition(selAgent.index, selAgent.serial);
+      if (selAgent && selAgentSim) {
+        const pos = selAgentSim.getAgentPosition(selAgent.index, selAgent.serial);
         if (!pos) {
           agentArrived = true;
         } else if (snap.followAgent) {
@@ -2792,7 +2987,8 @@ export function TwinViewport({
       if (now - mobilityLastUiSyncMsRef.current >= 250) {
         if (selectedAgentRef.current) {
           const liveSel = selectedAgentRef.current;
-          const liveInfo = sim.getAgentInfo(
+          const liveSim = mobilitySimsRef.current.get(liveSel.slug)?.sim;
+          const liveInfo = liveSim?.getAgentInfo(
             liveSel.index,
             snap.terrainEnabled,
             snap.terrainExaggeration,
@@ -2810,11 +3006,14 @@ export function TwinViewport({
         } else {
           const lastFeature = latestRef.current.selectedFeature;
           if (lastFeature && lastFeature.layerId === 'junction-signal') {
-            const jSnap = sim.getJunctionSnapshot(Number(lastFeature.id));
+            const jSlug = (lastFeature.properties?.lguSlug as string | undefined) ?? PLACE_SLUG;
+            const jSnap = mobilitySimsRef.current
+              .get(jSlug)
+              ?.sim.getJunctionSnapshot(Number(lastFeature.id));
             if (jSnap) {
               setSelectedFeature({
                 ...lastFeature,
-                properties: jSnap as unknown as Record<string, unknown>,
+                properties: { ...(jSnap as unknown as Record<string, unknown>), lguSlug: jSlug },
               });
             }
           }
@@ -2822,7 +3021,7 @@ export function TwinViewport({
         mobilityLastUiSyncMsRef.current = now;
         mobilityLastSyncedTimeRef.current = nextHours;
         setMobilityTimeHours(nextHours);
-        setMobilityStats(stats);
+        setMobilityStats(aggregateMobilityStats(statsList));
       }
 
       rafId = window.requestAnimationFrame(tick);
@@ -2837,6 +3036,7 @@ export function TwinViewport({
     mobilityPlaying,
     mobilityLoadedTick,
     buildAllDeckLayers,
+    buildMobilityParams,
     setMobilityTimeHours,
     setMobilityStats,
   ]);
@@ -2852,17 +3052,19 @@ export function TwinViewport({
         overlaySeen = st.overlayVersion;
         updateScenarioOverlay(map);
       }
-      const base = mobilityBaseDatasetRef.current;
-      if (!base || st.liveVersion === mobilitySimLiveVersionRef.current) return;
+      const entry = mobilitySimsRef.current.get(PLACE_SLUG);
+      if (!entry || st.liveVersion === mobilitySimLiveVersionRef.current) return;
       mobilitySimLiveVersionRef.current = st.liveVersion;
       const live = liveScenario();
-      const ds = live?.dataset ?? base;
-      mobilityDatasetRef.current = ds;
+      const ds = live?.dataset ?? entry.baseDataset;
+      entry.dataset = ds;
       const sim = new MobilitySimulation(ds);
       if (live?.signalTimings.length) applySignalTimings(sim, live.signalTimings);
       attachHomeVehicles(sim, ds);
-      mobilitySimRef.current = sim;
-      setActiveSimulation(sim);
+      if (mobilityVisibleSlugsRef.current.includes(PLACE_SLUG)) sim.setLive(true);
+      entry.sim.setLive(false);
+      entry.sim = sim;
+      setActiveSimulation(sim, true);
       overlayRef.current?.setProps({ layers: buildAllDeckLayers() });
       onNotify(live ? `Simulating scenario “${st.scenario?.name ?? ''}”` : 'Simulating today’s network');
     });

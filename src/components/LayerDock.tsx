@@ -272,7 +272,7 @@ export function LayerDock({
   const qNorm = layerQuery.trim().toLowerCase();
   const grouped = CATEGORY_ORDER.filter((category) => category !== 'mobility')
     .map((category) => {
-      const allInCat = layers.filter((layer) => layer.category === category);
+      const allInCat = layers.filter((layer) => layer.category === category && layer.id !== 'terrain');
       const activeCount = allInCat.filter(
         (l) => (layerState[l.id]?.visible ?? l.defaultVisible)
       ).length;
@@ -483,13 +483,6 @@ export function LayerDock({
                     </Tooltip>
                   );
                 })}
-              </div>
-              <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.35 }}>
-                {demSource === 'copernicus'
-                  ? '30 m surface model (includes buildings & canopy)'
-                  : demSource === 'fabdem'
-                    ? '30 m bare-earth DTM (trees & buildings removed)'
-                    : '30 m bare-earth ensemble DTM (ICESat-2 / GEDI)'}
               </div>
             </div>
 

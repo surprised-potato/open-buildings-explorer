@@ -1,3 +1,4 @@
+import { buildingLabelFilter } from '../mapLabels';
 import type { ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl';
 import type {
   BasemapTheme,
@@ -46,10 +47,9 @@ export function getBuildingLegend(mode: BuildingColorMode, theme: BasemapTheme =
     case 'clay':
       return [sw('Architectural clay', NEUTRAL.clay(theme))];
     case 'population': {
-      const ramp = seqSteps(5, theme);
       return [
-        sw('No residents (est.)', NEUTRAL.none(theme)),
-        ...POPULATION_BREAKS.map((label, i) => sw(label, ramp[i])),
+        sw('No residents (est.)', POPULATION_NONE(theme)),
+        ...POPULATION_BREAKS.map((label, i) => sw(label, POPULATION_RAMP[i])),
         sw('Outside this LGU', NEUTRAL.outside),
       ];
     }
@@ -131,6 +131,16 @@ const POVERTY_BREAKS = ['Under 10% poor', '10–20%', '20–30%', '30–45%', '4
 const POVERTY_STOPS = [10, 20, 30, 45];
 const POVERTY_COLORS = [STATUS.good, STATUS.warning, STATUS.serious, STATUS.critical, STATUS.severe];
 
+/**
+ * Population mode has its own ramp (indigo, violet, pink, orange, yellow: the same hues as the Population
+ * spectral legend) so it can't be confused with the slate "nothing here" greys or the blue height/vehicle
+ * ramps. Buildings with no residents (non-residential or none estimated) share one warm grey; buildings
+ * outside this LGU stay slate.
+ */
+export const POPULATION_RAMP = ['#6366f1', '#a855f7', '#ec4899', '#f97316', '#fde047'];
+export const POPULATION_GRADIENT_CSS = `linear-gradient(90deg, ${POPULATION_RAMP.join(', ')})`;
+const POPULATION_NONE = (theme: BasemapTheme) => (theme === 'light' ? '#b5aca4' : '#79716b');
+
 const POPULATION_BREAKS = ['1–2 residents', '3–4 residents', '5–7 residents', '8–14 residents', '15+ (high-density)'];
 const HEIGHT_BREAKS = ['< 6 m (low-rise)', '6–12 m', '12–24 m', '24–45 m', '45 m+ (high-rise)'];
 const HEIGHT_STOPS = [4, 10, 18, 32, 55];
@@ -201,16 +211,16 @@ function buildBuildingColorExpression(
   } else if (mode === 'population') {
     // Estimated residents per building (WorldPop or PSA); exclude non-residential classes (commercial,
     // industrial, civic, etc.) while keeping residential & mixed_use habitable.
-    const r = seqSteps(5, theme);
+    const r = POPULATION_RAMP;
     baseExpr = [
       'case',
       ['in', ['downcase', ['coalesce', ['get', 'bclass'], 'unknown']], ['literal', NON_RESIDENTIAL_CLASSES]],
-      NEUTRAL.none(theme),
+      POPULATION_NONE(theme),
       [
         'step',
         bakedOrState(populationSource === 'worldpop' ? 'res_wp' : 'res', 'res'),
         NEUTRAL.outside,
-        0, NEUTRAL.none(theme),
+        0, POPULATION_NONE(theme),
         0.5, r[0],
         2.5, r[1],
         4.5, r[2],
@@ -326,7 +336,7 @@ export function buildMassColorExpression(
   if (mode === 'population') {
     return [
       'step', ['get', populationSource === 'worldpop' ? 'res_wp' : 'res'],
-      NEUTRAL.none(theme), 2, r[0], 10, r[1], 35, r[2], 100, r[3], 280, r[4],
+      POPULATION_NONE(theme), 2, POPULATION_RAMP[0], 10, POPULATION_RAMP[1], 35, POPULATION_RAMP[2], 100, POPULATION_RAMP[3], 280, POPULATION_RAMP[4],
     ] as unknown as ExpressionSpecification;
   }
   if (mode === 'vehicles' || mode === 'poverty') {
@@ -531,6 +541,8 @@ export const buildingsLayer: TwinLayerDefinition = {
           ? { source: BUILDINGS_MASS_SOURCE_ID, 'source-layer': 'labels' }
           : { source: BUILDINGS_LABELS_SOURCE_ID }),
         minzoom: 16,
+        // Names stay off the default map; a building's inspector switches its own on.
+        filter: buildingLabelFilter(),
         layout: {
           visibility,
           'text-field': ['get', 'label'],

@@ -73,6 +73,7 @@ export type BarangayChoroplethMetric =
   | 'zonal_com_median'
   | 'tree_cover_pct'
   | 'pop_density_per_km2'
+  | 'pop_density_built_per_km2'
   | 'children_pct'
   | 'seniors_pct'
   | 'car_hh_pct'
@@ -128,6 +129,8 @@ export interface BarangayAnalyticsItem {
   tree_cover_pct?: number;
   population?: number;
   pop_density_per_km2?: number | null;
+  /** Residents per km² of the ~100 m cells that hold residents (scripts/estimate_building_population.py). */
+  pop_density_built_per_km2?: number | null;
   children_pct?: number;
   seniors_pct?: number;
   /** NOSEPT 2022 estimates (scripts/estimate_building_socio.py), summed from buildings. */
@@ -238,9 +241,11 @@ export interface TwinManifest {
   files: Record<string, string>;
 }
 
-export type AppView = 'questions' | 'explore' | 'analyze' | 'simulate' | 'reports' | 'plan' | 'water';
+/** `explore` is the home state: no mode panel open. Simulation is a layer toggle, not a view. */
+export type AppView = 'questions' | 'explore' | 'analyze' | 'reports' | 'plan' | 'water';
 
-export const APP_VIEWS: AppView[] = ['questions', 'explore', 'analyze', 'simulate', 'reports', 'plan', 'water'];
+/** The modes shown as tabs, in order (the number keys follow it). */
+export const APP_VIEWS: AppView[] = ['questions', 'analyze', 'plan', 'water', 'reports'];
 
 export interface BuildingPoiItem {
   osm_id: string;

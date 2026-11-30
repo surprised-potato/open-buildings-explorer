@@ -128,6 +128,62 @@ POI_WORK_CATS = {"commercial", "retail", "office", "industrial", "hotel", "civic
 POI_SCHOOL_CATS = {"education"}
 POI_OTHER_CATS = {"food", "retail", "commercial", "religious", "healthcare", "civic", "hotel", "leisure"}
 
+# POI tags (OSM amenity/shop/office values and Overture categories) that mark a whole building as a
+# place nobody lives in: government offices, markets and malls, banks, fuel stations, hospitals, schools,
+# places of worship, transport terminals. A building holding one of these gets no home weight even when
+# the POI resolver called it mixed_use (several tenants of different kinds) or the morphology classifier
+# called it residential. Small tenants that often sit in a dwelling (sari-sari stores, eateries, salons,
+# clinics, pharmacies) are deliberately not listed.
+NON_RESIDENTIAL_POI_VALUES = frozenset({
+    # government and civic
+    "government", "government_office", "townhall", "courthouse", "police", "police_station",
+    "fire_station", "post_office", "social_or_community_service",
+    "community_center", "community_centre", "embassy", "prison",
+    # markets, malls and large shops
+    "marketplace", "farmers_market", "public_market", "wet_market", "food_court", "mall",
+    "shopping_mall", "shopping_center", "department_store", "supermarket", "wholesale", "warehouse_store",
+    # finance and fuel
+    "bank", "bank_or_credit_union", "fuel", "gas_station",
+    # health and education
+    "hospital", "school", "elementary_school", "high_school", "college", "college_university",
+    "university", "campus_building", "library",
+    # worship, culture and transport
+    "place_of_worship", "christian_place_of_worship", "church_cathedral", "mosque", "museum",
+    "cinema", "movie_theater", "stadium_arena", "bus_station", "airport", "ferry_terminal",
+    "public_transit_facility_or_service",
+})
+# A POI counts for its building when it lies inside the footprint, or (OSM only) within this distance
+# of it. Overture/Foursquare places matched to the nearest building are often address points that land
+# on a neighbouring house, so they count only when inside.
+POI_ANCHOR_MAX_DIST_M = 3.0
+# Overture/Foursquare places below this confidence are ignored for the anchor rule.
+POI_ANCHOR_MIN_CONFIDENCE = 0.6
+# Footprints this large are shops, markets, offices or warehouses, not shophouses or houses.
+# mixed_use (POI-resolved multi-tenant) gets no home weight from MIXED_USE_MAX_HOME_M2; residential and
+# unclassified footprints from LARGE_FOOTPRINT_NO_HOME_M2. Apartments, dormitories and terraced rows keep theirs.
+MIXED_USE_MAX_HOME_M2 = 1000.0
+LARGE_FOOTPRINT_NO_HOME_M2 = 3000.0
+LARGE_FOOTPRINT_EXEMPT = frozenset({"apartments", "dormitory", "terrace"})
+
+
+def has_non_residential_poi(pois: list[dict[str, Any]]) -> bool:
+    """True when a POI from NON_RESIDENTIAL_POI_VALUES is inside the building, or is an OSM feature
+    within POI_ANCHOR_MAX_DIST_M of it (low-confidence Overture/Foursquare places do not count)."""
+    for p in pois:
+        if str(p.get("poi_value") or "").lower() not in NON_RESIDENTIAL_POI_VALUES:
+            continue
+        inside = p.get("match_method") == "inside"
+        dist = p.get("match_distance_m")
+        if not inside and (
+            p.get("source") != "osm" or dist is None or float(dist) > POI_ANCHOR_MAX_DIST_M
+        ):
+            continue
+        conf = p.get("confidence")
+        if conf is not None and float(conf) < POI_ANCHOR_MIN_CONFIDENCE:
+            continue
+        return True
+    return False
+
 
 def compute_largest_scc(n_nodes: int, edge_src: np.ndarray, edge_dst: np.ndarray) -> list[int]:
     """Compute the largest strongly connected component via iterative Tarjan's algorithm."""
@@ -270,6 +326,7 @@ def extract_building_points(
                         "area_m2": area_m2,
                         "name": poi_name,
                         "poi_cats": poi_cats,
+                        "non_residential_poi": has_non_residential_poi(poi_rec.get("pois", []) if poi_rec else []),
                     }
                 )
         return records
@@ -290,13 +347,31 @@ def extract_building_points(
                 "area_m2": float(rec.get("area_m2") or 40.0),
                 "name": str(rec.get("name") or rec.get("label") or ""),
                 "poi_cats": poi_cats,
+                "non_residential_poi": has_non_residential_poi(rec.get("pois", [])),
             }
         )
     return records
 
 
-def building_role_weights(rec: dict[str, Any]) -> tuple[float, float, float, float]:
-    """Return (home, work, school, other) activity weights for a building record."""
+def home_allowed(rec: dict[str, Any]) -> bool:
+    """False for buildings whose class allows homes but whose POIs or size say nobody lives there:
+    a government office, market, mall, bank, school, church etc. inside (has_non_residential_poi),
+    a mixed_use building of MIXED_USE_MAX_HOME_M2 or more, or a residential/unclassified footprint of
+    LARGE_FOOTPRINT_NO_HOME_M2 or more."""
+    if rec.get("non_residential_poi"):
+        return False
+    bclass = rec["bclass"]
+    area = float(rec.get("area_m2") or 0.0)
+    if bclass == "mixed_use" and area >= MIXED_USE_MAX_HOME_M2:
+        return False
+    if bclass not in LARGE_FOOTPRINT_EXEMPT and area >= LARGE_FOOTPRINT_NO_HOME_M2:
+        return False
+    return True
+
+
+def building_role_weights(rec: dict[str, Any], respect_use: bool = True) -> tuple[float, float, float, float]:
+    """Return (home, work, school, other) activity weights for a building record. With respect_use=False
+    the POI/footprint rules of home_allowed are skipped (a fallback for barangays left with no homes)."""
     bclass = rec["bclass"]
     w = float(rec["weight"])
     cats: set[str] = rec["poi_cats"]
@@ -332,6 +407,9 @@ def building_role_weights(rec: dict[str, Any]) -> tuple[float, float, float, flo
 
     if cats & POI_WORK_CATS:
         work += 0.8 * w
+
+    if home > 0.0 and respect_use and not home_allowed(rec):
+        home = 0.0
 
     # Population-grid adjustment (apply_population_grid): where WorldPop puts more residents per unit of
     # building weight than the barangay average, homes there attract more trips. 1.0 when unset.

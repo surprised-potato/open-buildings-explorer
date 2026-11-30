@@ -15,6 +15,8 @@ import {
 } from './types';
 
 export interface BaselineBuildingInput {
+  /** The building's name before any edit (only used as a hint in forms). */
+  name?: string | null;
   bclass?: string | null;
   floors?: number | null;
   heightM?: number | null;

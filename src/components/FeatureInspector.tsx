@@ -22,7 +22,7 @@ import { formatElevation } from '../utils/demSampler';
 import { formatArea } from '../utils/geometry';
 import { MOBILITY_MODE_HEX, type MobilityModeId } from '../utils/mobilityTypes';
 import type { JunctionSnapshot } from '../utils/junctionSignals';
-import { PLACE_SLUG } from '../utils/place';
+import { PLACE_SLUG, getPlaceMeta } from '../utils/place';
 import { CAT, HIGHLIGHT, NEUTRAL, STATUS } from '../theme/palette';
 import {
   PoiCard,
@@ -33,9 +33,9 @@ import {
   formatPropValue,
 } from './inspector/format';
 import { BuildingInspector } from './inspector/BuildingInspector';
-import { BuildingCrudForm } from './inspector/BuildingCrudForm';
 import { TrackRecordForm } from './inspector/TrackRecordForm';
 import { BarangayInspector } from './inspector/BarangayInspector';
+import { LguInspector } from './inspector/LguInspector';
 import { RoadInspector } from './inspector/RoadInspector';
 import { useRecordsState } from '../records/store';
 import type { EntityType, RecordTrack } from '../records/types';
@@ -64,6 +64,8 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
     setFollowAgent,
     sampleElevation,
     buildingPois,
+    layerState,
+    selectedBarangayName,
   } = useTwinStore();
   const { byId: recordsById } = useRecordsState();
   const [copiedId, setCopiedId] = useState(false);
@@ -110,9 +112,59 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
 
   const isBuildingFeature = selectedFeature?.layerId === 'buildings';
   const isRecordOverlay = selectedFeature?.layerId === 'records-overlay';
+  // New and edited buildings (and the "place a building" form) get the full building inspector too.
+  const overlayRecord =
+    isRecordOverlay && typeof props.recordId === 'string' ? recordsById[props.recordId] ?? null : null;
+  const overlayEntity = overlayRecord?.entityType ?? (typeof props.entityType === 'string' ? props.entityType : '');
+  const overlayTrack = overlayRecord?.track ?? (typeof props.track === 'string' ? props.track : 'governance');
+  const isBuildingRecord =
+    isRecordOverlay &&
+    overlayTrack === 'governance' &&
+    (overlayEntity === 'custom_building' || overlayEntity === 'building_assessment');
+  // Props carry the building as it was before your edits (the inspector applies the saved edits on top and
+  // shows "was X" for what you changed). A building you added has no original, so its own values stand in.
+  const buildingRecordProps: Record<string, unknown> = (() => {
+    if (!isBuildingRecord) return props;
+    const pl = overlayRecord?.payload;
+    const snap = overlayRecord?.baselineSnapshot;
+    const pick = <T,>(a: T | undefined, b: T | undefined): T | undefined => a ?? b;
+    const height = pick(snap?.actualHeightM, pl?.actualHeightM);
+    const floors = pick(snap?.actualFloors, pl?.actualFloors);
+    const area = pick(snap?.footprintM2, pl?.footprintM2);
+    return {
+      ...props,
+      ...(overlayRecord && overlayRecord.entityType === 'custom_building' ? { name: pl?.label || pl?.tdn || props.name } : {}),
+      bclass: pick(snap?.actualClass, pl?.actualClass) ?? props.bclass,
+      ...(height ? { effective_height: height } : {}),
+      ...(floors ? { num_floors: floors } : {}),
+      ...(area ? { area_m2: area } : {}),
+      barangay: overlayRecord?.barangay ?? props.barangay,
+    };
+  })();
   // Province-wide tiles tag each building with its LGU; its data tables are loaded from there.
   const buildingPlace = typeof props.lgu === 'string' && props.lgu ? props.lgu : PLACE_SLUG;
   const isBarangay = selectedFeature?.layerId === 'boundaries' && props.level === 'barangay';
+  // The LGU inspector: reached from the LGU boundary line, and only while that layer is shown.
+  const isLgu = selectedFeature?.layerId === 'lgu-boundary';
+  const lguLayerOn = Boolean(layerState['lgu-boundary']?.visible);
+  const lguPlace = typeof props.lgu === 'string' && props.lgu ? props.lgu : PLACE_SLUG;
+  /** Cycle between the two panels: the LGU, and the barangay that is highlighted on the map. */
+  const selectLgu = (place: string) =>
+    setSelectedFeature({
+      layerId: 'lgu-boundary',
+      layerName: 'City / Municipal Boundary',
+      coordinates: selectedFeature?.coordinates,
+      properties: { name: place === PLACE_SLUG ? getPlaceMeta().displayName : place, level: 'city', lgu: place },
+    });
+  const selectBarangay = (name: string, place: string) => {
+    setSelectedBarangayName(name);
+    setSelectedFeature({
+      layerId: 'boundaries',
+      layerName: 'Barangay Boundaries',
+      coordinates: selectedFeature?.coordinates,
+      properties: { name, level: 'barangay', lgu: place },
+    });
+  };
   const barangayName = typeof props.name === 'string' ? props.name.trim() : '';
   const barangayPlace = typeof props.lgu === 'string' && props.lgu ? props.lgu : PLACE_SLUG;
 
@@ -471,7 +523,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
           type="button"
           className="btn btn-icon btn-ghost"
           onClick={() => {
-            if (selectedFeature.layerId === 'boundaries') {
+            if (selectedFeature.layerId === 'boundaries' || selectedFeature.layerId === 'lgu-boundary') {
               setSelectedBarangayName(null);
             }
             if (selectedFeature.layerId === 'mobility') {
@@ -489,7 +541,33 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
       </header>
 
       <div className="hud-inspector-body scrollable-panel">
-        {(isBuildingFeature || isBarangay) && (
+        {(isBarangay || isLgu) && lguLayerOn && (
+          <div className="insp-tabs segmented-control" role="tablist" aria-label="Inspect the LGU or a barangay">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isLgu}
+              className={`segmented-btn ${isLgu ? 'active' : ''}`}
+              onClick={() => !isLgu && selectLgu(barangayPlace)}
+            >
+              LGU
+            </button>
+            <Tooltip content={isLgu && !selectedBarangayName ? 'Click a barangay on the map first.' : null} side="bottom" style={{ flex: 1, display: 'flex' }}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={isBarangay}
+                className={`segmented-btn ${isBarangay ? 'active' : ''}`}
+                disabled={isLgu && !selectedBarangayName}
+                style={{ flex: 1 }}
+                onClick={() => isLgu && selectedBarangayName && selectBarangay(selectedBarangayName, lguPlace)}
+              >
+                Barangay{selectedBarangayName ? `: ${selectedBarangayName}` : ''}
+              </button>
+            </Tooltip>
+          </div>
+        )}
+        {(isBuildingFeature || isBarangay || isLgu || isBuildingRecord) && (
           <div className="insp-tabs segmented-control" role="tablist" aria-label="Inspector view">
             {(['overview', 'details'] as const).map((m) => (
               <button
@@ -546,45 +624,31 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
               );
             }
 
-            const formMode = isCreate
-              ? 'create'
-              : existing?.entityType === 'custom_building'
-                ? 'custom'
-                : 'overlay';
+            const reselect = (saved: { id: string; coords?: [number, number]; targetId?: string | null; payload: { tdn?: string; label?: string } }) =>
+              setSelectedFeature({
+                layerId: 'records-overlay',
+                layerName: 'Field & Tax Records',
+                id: saved.id,
+                coordinates: saved.coords ?? inspectCoords ?? undefined,
+                properties: {
+                  name: saved.payload.tdn || saved.payload.label || 'Field Record',
+                  recordId: saved.id,
+                  targetId: saved.targetId ?? '',
+                },
+              });
             return (
-              <BuildingCrudForm
-                mode={formMode}
+              <BuildingInspector
+                mode={inspectorMode}
+                props={buildingRecordProps}
+                gersId={existing?.targetId ?? (typeof props.targetId === 'string' && props.targetId ? props.targetId : null)}
                 place={existing?.place ?? PLACE_SLUG}
-                barangay={existing?.barangay ?? (typeof props.barangay === 'string' ? props.barangay : undefined)}
-                targetId={existing?.targetId ?? (typeof props.targetId === 'string' ? props.targetId : null)}
                 coords={inspectCoords ?? existing?.coords ?? null}
-                baseline={
-                  existing?.baselineSnapshot
-                    ? {
-                        bclass: existing.baselineSnapshot.actualClass,
-                        floors: existing.baselineSnapshot.actualFloors,
-                        heightM: existing.baselineSnapshot.actualHeightM,
-                        footprintM2: existing.baselineSnapshot.footprintM2,
-                        zonalPerM2: existing.baselineSnapshot.smvPerM2,
-                      }
-                    : undefined
-                }
-                existingRecord={existing}
-                defaultExpanded
-                onSaved={(saved) => {
-                  setSelectedFeature({
-                    layerId: 'records-overlay',
-                    layerName: 'Field & Tax Records',
-                    id: saved.id,
-                    coordinates: saved.coords ?? inspectCoords ?? undefined,
-                    properties: {
-                      name: saved.payload.tdn || saved.payload.label || 'Field Record',
-                      recordId: saved.id,
-                      targetId: saved.targetId ?? '',
-                    },
-                  });
-                }}
-                onReverted={() => setSelectedFeature(null)}
+                groundElevation={groundElevation}
+                record={existing}
+                createMode={isCreate}
+                barangay={existing?.barangay ?? (typeof props.barangay === 'string' ? props.barangay : undefined)}
+                onSaved={reselect}
+                onDeleted={() => setSelectedFeature(null)}
               />
             );
           })()
@@ -602,6 +666,17 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
         )}
         {isBarangay && barangayName && (
           <BarangayInspector mode={inspectorMode} name={barangayName} place={barangayPlace} onFitBounds={onFitBounds} />
+        )}
+        {isLgu && lguLayerOn && (
+          <LguInspector
+            mode={inspectorMode}
+            place={lguPlace}
+            onFitBounds={onFitBounds}
+            onSelectBarangay={(name) => selectBarangay(name, lguPlace)}
+          />
+        )}
+        {isLgu && !lguLayerOn && (
+          <p className="insp-chart-note">Turn the City / Municipal Boundary layer back on to see the LGU inspector.</p>
         )}
         {isJunctionSignal && junctionSnap && (
           <section
@@ -1057,7 +1132,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
 
         {isRoadInventory && <RoadInspector props={props} />}
 
-        {!isMobility && !isBuildingFeature && !isBarangay && !isRoadInventory &&
+        {!isMobility && !isBuildingFeature && !isBarangay && !isLgu && !isRoadInventory &&
           (effectiveHeight !== null ||
           numFloors !== null ||
           areaM2 !== null ||
@@ -1278,7 +1353,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
             </div>
           )}
 
-        {!isMobility && !isBuildingFeature && !isBarangay && !isRecordOverlay && gersId && (
+        {!isMobility && !isBuildingFeature && !isBarangay && !isLgu && !isRecordOverlay && gersId && (
           <div
             style={{
               display: 'flex',
@@ -1319,7 +1394,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
           </div>
         )}
 
-        {!isBuildingFeature && !isBarangay && !isRecordOverlay && <div>
+        {!isBuildingFeature && !isBarangay && !isLgu && !isRecordOverlay && <div>
           <h3 className="section-label">Attributes ({entries.length})</h3>
           {entries.length === 0 ? (
             <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>

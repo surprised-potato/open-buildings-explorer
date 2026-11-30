@@ -1,4 +1,4 @@
-import { BarChart3, ClipboardCheck, Compass, Droplets, FileText, Play, TrafficCone } from 'lucide-react';
+import { BarChart3, ClipboardCheck, Compass, Droplets, FileText, TrafficCone } from 'lucide-react';
 import { useEffect } from 'react';
 import { useTwinStore } from '../layers/registry';
 import { APP_VIEWS, type AppView } from '../layers/types';
@@ -8,7 +8,6 @@ const VIEW_META: Record<AppView, { label: string; hint: string; icon: typeof Com
   questions: { label: 'Questions', hint: 'Business & governance questions, live RPT gap KPIs, and field CRUD', icon: ClipboardCheck },
   explore: { label: 'Explore', hint: 'Layers, search and building details', icon: Compass },
   analyze: { label: 'Analyze', hint: 'Compare barangays and pick sites', icon: BarChart3 },
-  simulate: { label: 'Simulate', hint: 'Run the traffic and mobility simulation', icon: Play },
   reports: { label: 'Reports', hint: 'Preview and export city and barangay reports', icon: FileText },
   plan: { label: 'Plan', hint: 'Road closures, new roads and bridges, signals: compare a scenario with today', icon: TrafficCone },
   water: { label: 'Water', hint: 'Watersheds, mini-hydro, bulk water and interactive dam designer', icon: Droplets },
@@ -44,7 +43,7 @@ export function ViewSwitcher() {
             content={
               <>
                 <strong>{label}</strong>
-                {hint}. Shortcut: {i + 1}
+                {hint}. Shortcut: {i + 1}. Click again to close.
               </>
             }
             style={{ display: 'flex' }}
@@ -55,7 +54,7 @@ export function ViewSwitcher() {
               aria-selected={activeView === v}
               aria-label={label}
               className={`segmented-btn view-btn ${activeView === v ? 'active' : ''}`}
-              onClick={() => setActiveView(v)}
+              onClick={() => setActiveView(activeView === v ? 'explore' : v)}
             >
               <Icon size={14} aria-hidden="true" />
             </button>
