@@ -83,13 +83,13 @@ describe('urlState view', () => {
   });
 
   it('round-trips the electricity mode and the WorldPop estimate, omitting the default estimate', () => {
-    const hash = encodeUrlState({ colorMode: 'electricity', populationSource: 'worldpop' });
+    const hash = encodeUrlState({ colorMode: 'electricity', populationSource: 'psa' });
     expect(hash).toContain('cm=electricity');
-    expect(hash).toContain('ps=wp');
+    expect(hash).toContain('ps=psa');
     const back = decodeUrlState(hash);
     expect(back.colorMode).toBe('electricity');
-    expect(back.populationSource).toBe('worldpop');
-    expect(encodeUrlState({ populationSource: 'psa' })).toBe('');
+    expect(back.populationSource).toBe('psa');
+    expect(encodeUrlState({ populationSource: 'worldpop' })).toBe('');
     expect(decodeUrlState('#ps=bogus').populationSource).toBeUndefined();
   });
 

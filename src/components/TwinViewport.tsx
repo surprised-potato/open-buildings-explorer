@@ -25,6 +25,7 @@ import {
 import {
   BUILDINGS_LABELS_LAYER_ID,
   BUILDINGS_SOURCE_ID,
+  buildingLayerIds,
   isBuildingLayerId,
   setBuildingState,
 } from '../layers/builtins/buildingsLayer';
@@ -70,11 +71,40 @@ import type { MeasureMode } from './MeasureControl';
 import { PLACE_SLUG, getPlaceMeta, setActivePlace } from '../utils/place';
 import { idAt, loadBuildingPopulation, residentsAt } from '../utils/buildingPopulation';
 import { electrificationIdAt, loadBuildingElectrification } from '../utils/buildingElectrification';
+import { loadBuildingZonal, zonalIdAt, zonalValueAt } from '../utils/buildingZonal';
+import { hazardCodeAt, hazardIdAt, loadBuildingHazard } from '../utils/buildingHazard';
+import {
+  clearLandValueVoronoi,
+  updateLandValueVoronoi,
+} from '../layers/builtins/landValueVoronoiLayer';
 import { firstSeenIdAt, loadBuildingFirstSeen } from '../utils/buildingFirstSeen';
 import { STATUS, hexToRgb } from '../theme/palette';
 import { getPlanState, handlePlanClick, liveScenario, subscribePlan } from '../scenario/store';
 import { applySignalTimings } from '../scenario/applyScenario';
 import { updateScenarioOverlay } from '../layers/builtins/scenarioLayer';
+import {
+  RECORDS_3D_EXTRUSION_ID,
+  RECORDS_CIRCLE_LAYER_ID,
+  RECORDS_DRAFT_MIDPOINTS_ID,
+  RECORDS_DRAFT_VERTICES_ID,
+  updateRecordsOverlay,
+  updateSelectedRecordHighlight,
+} from '../layers/builtins/recordsOverlayLayer';
+import { extractPrimaryRing, ringAreaM2 } from '../records/buildingGeometry';
+import {
+  addDrawVertex,
+  addSplitPoint,
+  beginEditBuilding,
+  beginSplitBuilding,
+  commitDrawnBuilding,
+  getRecordsState,
+  insertDrawVertex,
+  moveDrawVertex,
+  quickDeleteBuilding,
+  removeDrawVertex,
+  setPlacePinSpec,
+  subscribeRecords,
+} from '../records/store';
 import {
   WATERSHED_CANDIDATES_ID,
   WATERSHED_STREAMS_LINE_ID,
@@ -491,6 +521,7 @@ export function TwinViewport({
     powerGridFilters,
     roadInventoryColorBy,
     barangayChoropleth,
+    barangayAnalytics,
     selectedBarangayName,
     setSelectedBarangayName,
     poiCategoryFilter,
@@ -669,6 +700,99 @@ export function TwinViewport({
       cancelled = true;
     };
   }, [buildingColorMode, theme]);
+
+  // "Land Value & RPT" colour mode: per-building BIR zonal price/m² (building_zonal.bin) as feature-state 'zv'
+  // plus a live building-seeded Voronoi land surface underneath the 3D buildings.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (buildingColorMode !== 'landValue') {
+      if (map) clearLandValueVoronoi(map);
+      return;
+    }
+    let cancelled = false;
+    const baseUrl = import.meta.env?.BASE_URL ?? '/';
+
+    const refreshVoronoi = () => {
+      const m = mapRef.current;
+      if (!m || cancelled) return;
+      void updateLandValueVoronoi(
+        m,
+        latestRef.current.barangayAnalytics?.barangays ?? [],
+        baseUrl
+      );
+    };
+
+    void loadBuildingZonal(baseUrl).then((table) => {
+      if (!table || cancelled) return;
+      let i = 0;
+      const step = () => {
+        const m = mapRef.current;
+        if (cancelled) return;
+        if (!m || !m.getSource(BUILDINGS_SOURCE_ID)) {
+          window.setTimeout(step, 300);
+          return;
+        }
+        const end = Math.min(table.n, i + 6000);
+        for (; i < end; i += 1) {
+          setBuildingState(m, zonalIdAt(table, i), { zv: zonalValueAt(table, i) });
+        }
+        if (i < table.n) requestAnimationFrame(step);
+      };
+      step();
+      refreshVoronoi();
+    });
+
+    let debounceTimer: number | null = null;
+    const onMove = () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        refreshVoronoi();
+      }, 140);
+    };
+
+    if (map) {
+      map.on('moveend', onMove);
+      refreshVoronoi();
+    }
+
+    return () => {
+      cancelled = true;
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      if (map) {
+        map.off('moveend', onMove);
+        clearLandValueVoronoi(map);
+      }
+    };
+  }, [buildingColorMode, theme, placeVersion]);
+
+  // "Hazards & DRRM" colour mode: per-building storm surge / low-lying exposure (building_hazard.bin) as feature-state 'hz'.
+  useEffect(() => {
+    if (buildingColorMode !== 'hazard') return;
+    let cancelled = false;
+    void loadBuildingHazard(import.meta.env?.BASE_URL ?? '/').then((table) => {
+      if (!table || cancelled) return;
+      let i = 0;
+      const step = () => {
+        const map = mapRef.current;
+        if (cancelled) return;
+        if (!map || !map.getSource(BUILDINGS_SOURCE_ID)) {
+          window.setTimeout(step, 300);
+          return;
+        }
+        const end = Math.min(table.n, i + 6000);
+        for (; i < end; i += 1) {
+          const code = hazardCodeAt(table, i);
+          if (code > 0) setBuildingState(map, hazardIdAt(table, i), { hz: code });
+        }
+        if (i < table.n) requestAnimationFrame(step);
+      };
+      step();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [buildingColorMode, theme, placeVersion]);
   const groundTimerRef = useRef<number | null>(null);
 
   /**
@@ -732,6 +856,7 @@ export function TwinViewport({
     powerGridFilters,
     roadInventoryColorBy,
     barangayChoropleth,
+    barangayAnalytics,
     selectedBarangayName,
     setSelectedBarangayName,
     poiCategoryFilter,
@@ -778,6 +903,7 @@ export function TwinViewport({
     powerGridFilters,
     roadInventoryColorBy,
     barangayChoropleth,
+    barangayAnalytics,
     selectedBarangayName,
     setSelectedBarangayName,
     poiCategoryFilter,
@@ -839,6 +965,16 @@ export function TwinViewport({
   );
 
   const syncBuildingFeatureStates = useCallback((map: maplibregl.Map) => {
+    const selectedRecordId =
+      latestRef.current.selectedFeature?.layerId === 'records-overlay'
+        ? String(
+            latestRef.current.selectedFeature.properties?.recordId ??
+              latestRef.current.selectedFeature.id ??
+              ''
+          )
+        : null;
+    updateSelectedRecordHighlight(map, selectedRecordId || null);
+
     if (!map.getSource(BUILDINGS_SOURCE_ID)) return;
 
     const currentSelectedId =
@@ -901,7 +1037,14 @@ export function TwinViewport({
           style: entry.style ?? layer.defaultStyle,
           selectedFeature: snap.selectedFeature,
           onSelectFeature: (feature) => {
-            if (latestRef.current.measureMode === 'off') {
+            const recSt = getRecordsState();
+            if (
+              latestRef.current.measureMode === 'off' &&
+              !latestRef.current.sitePickMode &&
+              !recSt.placePinSpec &&
+              !recSt.placeBuildingMode &&
+              recSt.buildingDraw.tool === 'none'
+            ) {
               setSelectedFeature(feature);
             }
           },
@@ -1594,7 +1737,64 @@ export function TwinViewport({
       syncUrlHash(map);
     };
 
+    let draggingVertexIdx: number | null = null;
+
+    const handleMouseDown = (e: maplibregl.MapMouseEvent) => {
+      const drawSt = getRecordsState().buildingDraw;
+      if ((drawSt.tool !== 'edit' && drawSt.tool !== 'draw') || e.originalEvent.button !== 0) return;
+      if (!map.getLayer(RECORDS_DRAFT_VERTICES_ID)) return;
+      const box: [[number, number], [number, number]] = [
+        [e.point.x - 9, e.point.y - 9],
+        [e.point.x + 9, e.point.y + 9],
+      ];
+      const vHits = map.queryRenderedFeatures(box, { layers: [RECORDS_DRAFT_VERTICES_ID] });
+      const idx = vHits[0]?.properties?.idx;
+      if (typeof idx === 'number') {
+        draggingVertexIdx = idx;
+        map.dragPan.disable();
+        map.getCanvas().style.cursor = 'grabbing';
+        e.preventDefault();
+      }
+    };
+
+    const handleMouseUp = () => {
+      if (draggingVertexIdx !== null) {
+        draggingVertexIdx = null;
+        map.dragPan.enable();
+      }
+    };
+
+    const handleContextMenu = (e: maplibregl.MapMouseEvent) => {
+      const drawSt = getRecordsState().buildingDraw;
+      if (drawSt.tool !== 'edit' && drawSt.tool !== 'draw') return;
+      if (!map.getLayer(RECORDS_DRAFT_VERTICES_ID)) return;
+      const box: [[number, number], [number, number]] = [
+        [e.point.x - 9, e.point.y - 9],
+        [e.point.x + 9, e.point.y + 9],
+      ];
+      const vHits = map.queryRenderedFeatures(box, { layers: [RECORDS_DRAFT_VERTICES_ID] });
+      const idx = vHits[0]?.properties?.idx;
+      if (typeof idx === 'number') {
+        e.preventDefault();
+        removeDrawVertex(idx);
+      }
+    };
+
+    const handleDblClick = (e: maplibregl.MapMouseEvent) => {
+      const drawSt = getRecordsState().buildingDraw;
+      if (drawSt.tool === 'draw' && drawSt.draftVertices.length >= 3) {
+        e.preventDefault();
+        void commitDrawnBuilding().then((saved) => {
+          if (saved) onNotify(`Created 3D building (${saved.payload.footprintM2} m², ${saved.payload.actualFloors}F)`);
+        });
+      }
+    };
+
     const handleMouseMove = (e: maplibregl.MapMouseEvent) => {
+      if (draggingVertexIdx !== null) {
+        moveDrawVertex(draggingVertexIdx, [e.lngLat.lng, e.lngLat.lat]);
+        return;
+      }
       cursorPendingRef.current = [e.lngLat.lng, e.lngLat.lat];
       if (cursorRafRef.current === null) {
         cursorRafRef.current = window.requestAnimationFrame(() => {
@@ -1607,7 +1807,15 @@ export function TwinViewport({
       }
 
       const canvas = map.getCanvas();
-      if (latestRef.current.measureMode !== 'off' || latestRef.current.sitePickMode || getPlanState().tool !== 'none') {
+      const recMove = getRecordsState();
+      if (
+        latestRef.current.measureMode !== 'off' ||
+        latestRef.current.sitePickMode ||
+        getPlanState().tool !== 'none' ||
+        Boolean(recMove.placePinSpec) ||
+        recMove.placeBuildingMode ||
+        recMove.buildingDraw.tool !== 'none'
+      ) {
         canvas.style.cursor = 'crosshair';
         return;
       }
@@ -1691,6 +1899,221 @@ export function TwinViewport({
           ? map.queryRenderedFeatures(box, { layers: junctionIds }).map((f) => f.properties?.sim_node).find((v) => typeof v === 'number')
           : undefined;
         if (handlePlanClick({ lngLat: [e.lngLat.lng, e.lngLat.lat], segment: seg ?? null, junctionNode: node ?? null })) return;
+      }
+
+      const recState = getRecordsState();
+      const drawSt = recState.buildingDraw;
+
+      // 3D Building Graphical CRUD Tools: Draw, Edit, Split, Delete
+      if (drawSt.tool !== 'none') {
+        const pickBuildingAtPoint = () => {
+          // 1. Check user-drawn / edited 3D buildings first
+          if (map.getLayer(RECORDS_3D_EXTRUSION_ID)) {
+            const hits3d = map.queryRenderedFeatures(e.point, { layers: [RECORDS_3D_EXTRUSION_ID] });
+            const h = hits3d[0];
+            if (h && typeof h.properties?.recordId === 'string') {
+              const rec = recState.byId[h.properties.recordId];
+              if (rec && rec.footprint) {
+                return {
+                  recordId: rec.id,
+                  baselineId: rec.targetId ?? null,
+                  ring: rec.footprint,
+                  bclass: rec.payload.actualClass,
+                  floors: rec.payload.actualFloors,
+                  heightM: rec.payload.actualHeightM,
+                  barangay: rec.barangay,
+                  label: rec.payload.label,
+                };
+              }
+            }
+          }
+          // 2. Check baseline Overture / OSM 3D buildings
+          const bLayers = buildingLayerIds().filter((id) => Boolean(map.getLayer(id)));
+          if (bLayers.length > 0) {
+            const bHits = map.queryRenderedFeatures(e.point, { layers: bLayers });
+            const bh = bHits[0];
+            if (bh) {
+              const ring = extractPrimaryRing(bh.geometry);
+              const bid =
+                bh.properties?.id !== undefined && bh.properties?.id !== null
+                  ? String(bh.properties.id)
+                  : bh.id !== undefined
+                    ? String(bh.id)
+                    : null;
+              if (ring && bid) {
+                const p = bh.properties ?? {};
+                const h = Number(p.effective_height ?? p.height);
+                const fl = Number(p.num_floors);
+                let detectedBrgy = typeof p.barangay === 'string' ? p.barangay : undefined;
+                if (!detectedBrgy && map.getLayer(BOUNDARIES_FILL_ID)) {
+                  const brgyHit = map
+                    .queryRenderedFeatures(e.point, { layers: [BOUNDARIES_FILL_ID] })
+                    .find((f) => f.properties?.level === 'barangay' && typeof f.properties?.name === 'string');
+                  if (brgyHit) detectedBrgy = String(brgyHit.properties.name).trim();
+                }
+                return {
+                  recordId: null,
+                  baselineId: bid,
+                  ring,
+                  bclass: typeof p.bclass === 'string' ? p.bclass : 'residential',
+                  floors: Number.isFinite(fl) && fl > 0 ? fl : undefined,
+                  heightM: Number.isFinite(h) && h > 0 ? h : undefined,
+                  barangay: detectedBrgy,
+                  label: typeof p.name === 'string' ? p.name : undefined,
+                };
+              }
+            }
+          }
+          return null;
+        };
+
+        if (drawSt.tool === 'draw') {
+          addDrawVertex([e.lngLat.lng, e.lngLat.lat]);
+          return;
+        }
+
+        if (drawSt.tool === 'edit') {
+          if (drawSt.draftVertices.length >= 3 && map.getLayer(RECORDS_DRAFT_MIDPOINTS_ID)) {
+            const box: [[number, number], [number, number]] = [
+              [e.point.x - 8, e.point.y - 8],
+              [e.point.x + 8, e.point.y + 8],
+            ];
+            const mHit = map.queryRenderedFeatures(box, { layers: [RECORDS_DRAFT_MIDPOINTS_ID] })[0];
+            const afterIdx = mHit?.properties?.afterIdx;
+            if (typeof afterIdx === 'number') {
+              insertDrawVertex(afterIdx, [e.lngLat.lng, e.lngLat.lat]);
+              return;
+            }
+          }
+          if (drawSt.draftVertices.length === 0) {
+            const picked = pickBuildingAtPoint();
+            if (picked) {
+              beginEditBuilding(picked);
+              onNotify('Drag corners to reshape · Click blue midpoints to add · Press Save Shape');
+            } else {
+              onNotify('Click directly on a 3D building to edit its shape');
+            }
+          }
+          return;
+        }
+
+        if (drawSt.tool === 'split') {
+          if (drawSt.draftVertices.length === 0) {
+            const picked = pickBuildingAtPoint();
+            if (picked) {
+              beginSplitBuilding(picked);
+              onNotify('Now click 2 points across the building to draw the split line');
+            } else {
+              onNotify('Click directly on a 3D building to select it for splitting');
+            }
+          } else {
+            addSplitPoint([e.lngLat.lng, e.lngLat.lat]);
+          }
+          return;
+        }
+
+        if (drawSt.tool === 'delete') {
+          const picked = pickBuildingAtPoint();
+          if (picked) {
+            void quickDeleteBuilding({
+              recordId: picked.recordId,
+              baselineId: picked.baselineId,
+              coords: [e.lngLat.lng, e.lngLat.lat],
+              barangay: picked.barangay,
+              bclass: picked.bclass,
+              floors: picked.floors,
+              heightM: picked.heightM,
+              footprintM2: Math.round(ringAreaM2(picked.ring)),
+            }).then(() => {
+              onNotify(
+                picked.baselineId
+                  ? 'Building demolished / hidden (revert anytime in Records Table)'
+                  : 'Deleted custom 3D building'
+              );
+            });
+          } else {
+            onNotify('Click directly on a 3D building to delete it');
+          }
+          return;
+        }
+      }
+
+      if (recState.placePinSpec || recState.placeBuildingMode) {
+        const spec = recState.placePinSpec ?? {
+          track: 'governance',
+          entityType: 'custom_building',
+          label: 'New Missing Building',
+        };
+        let detectedBarangay = '';
+        let barangayApprox = false;
+        if (map.getLayer(BOUNDARIES_FILL_ID)) {
+          const bHits = map.queryRenderedFeatures(e.point, { layers: [BOUNDARIES_FILL_ID] });
+          const bHit = bHits.find((f) => f.properties?.level === 'barangay' && typeof f.properties?.name === 'string');
+          if (bHit) {
+            detectedBarangay = String(bHit.properties.name).trim();
+            const bSrc = String(bHit.properties.boundary_source ?? '');
+            barangayApprox = bSrc.toLowerCase().includes('approximate');
+          }
+        }
+        if (!detectedBarangay) {
+          const list = latestRef.current.barangayAnalytics?.barangays ?? [];
+          let bestDist = Infinity;
+          for (const b of list) {
+            if (!b.centroid) continue;
+            const dx = b.centroid[0] - e.lngLat.lng;
+            const dy = b.centroid[1] - e.lngLat.lat;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < bestDist) {
+              bestDist = d2;
+              detectedBarangay = b.name;
+              barangayApprox = true;
+            }
+          }
+        }
+        setPlacePinSpec(null);
+        setSelectedFeature({
+          layerId: 'records-overlay',
+          layerName: 'Field & Tax Records',
+          id: `new-${spec.entityType}`,
+          coordinates: [e.lngLat.lng, e.lngLat.lat],
+          properties: {
+            name: spec.label,
+            mode: 'create',
+            track: spec.track,
+            entityType: spec.entityType,
+            barangay: detectedBarangay,
+            barangayApprox,
+          },
+        });
+        return;
+      }
+
+      if (map.getLayer(RECORDS_CIRCLE_LAYER_ID) || map.getLayer(RECORDS_3D_EXTRUSION_ID)) {
+        const recLayers = [RECORDS_CIRCLE_LAYER_ID, RECORDS_3D_EXTRUSION_ID].filter((id) => Boolean(map.getLayer(id)));
+        const box: [[number, number], [number, number]] = [
+          [e.point.x - 8, e.point.y - 8],
+          [e.point.x + 8, e.point.y + 8],
+        ];
+        const recHits = map.queryRenderedFeatures(box, { layers: recLayers });
+        const recHit = recHits[0];
+        if (recHit && recHit.properties?.recordId) {
+          const coords =
+            recHit.geometry.type === 'Point'
+              ? ([recHit.geometry.coordinates[0], recHit.geometry.coordinates[1]] as [number, number])
+              : ([e.lngLat.lng, e.lngLat.lat] as [number, number]);
+          setSelectedFeature({
+            layerId: 'records-overlay',
+            layerName: 'Field & Tax Records',
+            id: String(recHit.properties.recordId),
+            coordinates: coords,
+            properties: {
+              name: String(recHit.properties.label || 'Field Record'),
+              recordId: String(recHit.properties.recordId),
+              targetId: String(recHit.properties.targetId || ''),
+            },
+          });
+          return;
+        }
       }
 
       const wsState = getWaterState();
@@ -1801,6 +2224,10 @@ export function TwinViewport({
 
     map.on('style.load', handleStyleLoad);
     map.on('moveend', handleMoveEnd);
+    map.on('mousedown', handleMouseDown);
+    map.on('mouseup', handleMouseUp);
+    map.on('contextmenu', handleContextMenu);
+    map.on('dblclick', handleDblClick);
     map.on('mousemove', handleMouseMove);
     map.on('click', handleClick);
 
@@ -1812,6 +2239,10 @@ export function TwinViewport({
       }
       map.off('style.load', handleStyleLoad);
       map.off('moveend', handleMoveEnd);
+      map.off('mousedown', handleMouseDown);
+      map.off('mouseup', handleMouseUp);
+      map.off('contextmenu', handleContextMenu);
+      map.off('dblclick', handleDblClick);
       map.off('mousemove', handleMouseMove);
       map.off('click', handleClick);
       onMapReady(null);
@@ -1919,6 +2350,7 @@ export function TwinViewport({
     powerGridFilters,
     roadInventoryColorBy,
     barangayChoropleth,
+    barangayAnalytics,
     selectedBarangayName,
     setSelectedBarangayName,
     poiCategoryFilter,
@@ -2392,6 +2824,24 @@ export function TwinViewport({
       }
       if (map) {
         map.getCanvas().style.cursor = st.damDrawMode || st.hydroPickMode ? 'crosshair' : '';
+      }
+    });
+  }, []);
+
+  // Governance CRUD: redraw records overlay pins & sync crosshair cursor for placeBuildingMode
+  useEffect(() => {
+    let overlaySeen = getRecordsState().overlayVersion;
+    return subscribeRecords(() => {
+      const st = getRecordsState();
+      const map = mapRef.current;
+      if (map && st.overlayVersion !== overlaySeen) {
+        overlaySeen = st.overlayVersion;
+        updateRecordsOverlay(map);
+      }
+      if (map && (st.placePinSpec || st.placeBuildingMode || st.buildingDraw.tool !== 'none')) {
+        map.getCanvas().style.cursor = 'crosshair';
+      } else if (map && !getWaterState().damDrawMode && !getWaterState().hydroPickMode) {
+        map.getCanvas().style.cursor = '';
       }
     });
   }, []);

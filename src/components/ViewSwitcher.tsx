@@ -1,10 +1,11 @@
-import { BarChart3, Compass, Droplets, FileText, Play, TrafficCone } from 'lucide-react';
+import { BarChart3, ClipboardCheck, Compass, Droplets, FileText, Play, TrafficCone } from 'lucide-react';
 import { useEffect } from 'react';
 import { useTwinStore } from '../layers/registry';
 import { APP_VIEWS, type AppView } from '../layers/types';
 import { Tooltip } from './Tooltip';
 
 const VIEW_META: Record<AppView, { label: string; hint: string; icon: typeof Compass }> = {
+  questions: { label: 'Questions', hint: 'Business & governance questions, live RPT gap KPIs, and field CRUD', icon: ClipboardCheck },
   explore: { label: 'Explore', hint: 'Layers, search and building details', icon: Compass },
   analyze: { label: 'Analyze', hint: 'Compare barangays and pick sites', icon: BarChart3 },
   simulate: { label: 'Simulate', hint: 'Run the traffic and mobility simulation', icon: Play },

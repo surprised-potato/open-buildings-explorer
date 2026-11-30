@@ -33,8 +33,12 @@ import {
   formatPropValue,
 } from './inspector/format';
 import { BuildingInspector } from './inspector/BuildingInspector';
+import { BuildingCrudForm } from './inspector/BuildingCrudForm';
+import { TrackRecordForm } from './inspector/TrackRecordForm';
 import { BarangayInspector } from './inspector/BarangayInspector';
 import { RoadInspector } from './inspector/RoadInspector';
+import { useRecordsState } from '../records/store';
+import type { EntityType, RecordTrack } from '../records/types';
 import { roadClassLabel } from '../utils/roadInventory';
 
 
@@ -61,6 +65,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
     sampleElevation,
     buildingPois,
   } = useTwinStore();
+  const { byId: recordsById } = useRecordsState();
   const [copiedId, setCopiedId] = useState(false);
   const [poisExpanded, setPoisExpanded] = useState(false);
   const [curationBusy, setCurationBusy] = useState(false);
@@ -104,6 +109,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
         : null;
 
   const isBuildingFeature = selectedFeature?.layerId === 'buildings';
+  const isRecordOverlay = selectedFeature?.layerId === 'records-overlay';
   // Province-wide tiles tag each building with its LGU; its data tables are loaded from there.
   const buildingPlace = typeof props.lgu === 'string' && props.lgu ? props.lgu : PLACE_SLUG;
   const isBarangay = selectedFeature?.layerId === 'boundaries' && props.level === 'barangay';
@@ -498,6 +504,90 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
               </button>
             ))}
           </div>
+        )}
+        {selectedFeature.layerId === 'records-overlay' && (
+          (() => {
+            const recordId = typeof props.recordId === 'string' ? props.recordId : null;
+            const existing = recordId ? recordsById[recordId] ?? null : null;
+            const track: RecordTrack =
+              existing?.track ?? (typeof props.track === 'string' ? (props.track as RecordTrack) : 'governance');
+            const entityType: EntityType =
+              existing?.entityType ??
+              (typeof props.entityType === 'string' ? (props.entityType as EntityType) : 'custom_building');
+            const isCreate = props.mode === 'create' || (!existing && !props.targetId);
+
+            if (track !== 'governance') {
+              return (
+                <TrackRecordForm
+                  mode={isCreate ? 'create' : 'edit'}
+                  track={track}
+                  entityType={entityType}
+                  place={existing?.place ?? PLACE_SLUG}
+                  defaultBarangay={existing?.barangay ?? (typeof props.barangay === 'string' ? props.barangay : undefined)}
+                  barangayApprox={Boolean(props.barangayApprox)}
+                  coords={inspectCoords ?? existing?.coords ?? null}
+                  existingRecord={existing}
+                  onSaved={(saved) => {
+                    setSelectedFeature({
+                      layerId: 'records-overlay',
+                      layerName: 'Field & Tax Records',
+                      id: saved.id,
+                      coordinates: saved.coords ?? inspectCoords ?? undefined,
+                      properties: {
+                        name: saved.payload.label || 'Field Record',
+                        recordId: saved.id,
+                        track: saved.track,
+                        entityType: saved.entityType,
+                      },
+                    });
+                  }}
+                  onDeleted={() => setSelectedFeature(null)}
+                />
+              );
+            }
+
+            const formMode = isCreate
+              ? 'create'
+              : existing?.entityType === 'custom_building'
+                ? 'custom'
+                : 'overlay';
+            return (
+              <BuildingCrudForm
+                mode={formMode}
+                place={existing?.place ?? PLACE_SLUG}
+                barangay={existing?.barangay ?? (typeof props.barangay === 'string' ? props.barangay : undefined)}
+                targetId={existing?.targetId ?? (typeof props.targetId === 'string' ? props.targetId : null)}
+                coords={inspectCoords ?? existing?.coords ?? null}
+                baseline={
+                  existing?.baselineSnapshot
+                    ? {
+                        bclass: existing.baselineSnapshot.actualClass,
+                        floors: existing.baselineSnapshot.actualFloors,
+                        heightM: existing.baselineSnapshot.actualHeightM,
+                        footprintM2: existing.baselineSnapshot.footprintM2,
+                        zonalPerM2: existing.baselineSnapshot.smvPerM2,
+                      }
+                    : undefined
+                }
+                existingRecord={existing}
+                defaultExpanded
+                onSaved={(saved) => {
+                  setSelectedFeature({
+                    layerId: 'records-overlay',
+                    layerName: 'Field & Tax Records',
+                    id: saved.id,
+                    coordinates: saved.coords ?? inspectCoords ?? undefined,
+                    properties: {
+                      name: saved.payload.tdn || saved.payload.label || 'Field Record',
+                      recordId: saved.id,
+                      targetId: saved.targetId ?? '',
+                    },
+                  });
+                }}
+                onReverted={() => setSelectedFeature(null)}
+              />
+            );
+          })()
         )}
         {isBuildingFeature && (
           <BuildingInspector
@@ -1188,7 +1278,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
             </div>
           )}
 
-        {!isMobility && !isBuildingFeature && !isBarangay && gersId && (
+        {!isMobility && !isBuildingFeature && !isBarangay && !isRecordOverlay && gersId && (
           <div
             style={{
               display: 'flex',
@@ -1229,7 +1319,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
           </div>
         )}
 
-        {!isBuildingFeature && !isBarangay && <div>
+        {!isBuildingFeature && !isBarangay && !isRecordOverlay && <div>
           <h3 className="section-label">Attributes ({entries.length})</h3>
           {entries.length === 0 ? (
             <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>

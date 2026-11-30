@@ -356,7 +356,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     () => initialUrlState.colorMode ?? persisted.buildingColorMode ?? 'class'
   );
   const [populationSource, setPopulationSource] = useState<PopulationSource>(
-    () => initialUrlState.populationSource ?? persisted.populationSource ?? 'psa'
+    () => initialUrlState.populationSource ?? persisted.populationSource ?? 'worldpop'
   );
   const [demSource, setDemSource] = useState<DemSource>(
     () => initialUrlState.demSource ?? persisted.demSource ?? 'copernicus'
@@ -418,7 +418,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     SearchablePlaceItem[]
   >([]);
   const [activeView, setActiveViewState] = useState<AppView>(
-    () => initialUrlState.view ?? 'explore'
+    () => initialUrlState.view ?? 'questions'
   );
   const setActiveView = useCallback((view: AppView) => {
     setActiveViewState(view);

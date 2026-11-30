@@ -173,3 +173,59 @@ export function loadBuildingPopulation(
     }
   });
 }
+
+/**
+ * Non-residential building classes that must NOT hold residents.
+ * Residential classes and `mixed_use` (e.g. shophouses / residential-over-retail)
+ * remain habitable; pure commercial, industrial, civic, office, and institutional
+ * buildings are excluded (0 residents).
+ */
+export const NON_RESIDENTIAL_CLASSES: string[] = [
+  'commercial',
+  'retail',
+  'supermarket',
+  'hotel',
+  'resort',
+  'office',
+  'industrial',
+  'warehouse',
+  'factory',
+  'manufacture',
+  'civic',
+  'public',
+  'government',
+  'institutional',
+  'school',
+  'education',
+  'college',
+  'university',
+  'hospital',
+  'healthcare',
+  'clinic',
+  'religious',
+  'church',
+  'cathedral',
+  'chapel',
+  'mosque',
+  'temple',
+  'agricultural',
+  'farm',
+  'barn',
+  'greenhouse',
+  'parking',
+  'garage',
+  'shed',
+  'kiosk',
+  'service',
+  'transportation',
+  'stadium',
+  'sports_centre',
+];
+
+const NON_RES_SET = new Set(NON_RESIDENTIAL_CLASSES);
+
+/** True for residential, mixed_use, and unclassified dwellings; false for commercial/industrial/civic/etc. */
+export function isHabitableBuildingClass(bclass: string | null | undefined): boolean {
+  if (!bclass) return true;
+  return !NON_RES_SET.has(bclass.trim().toLowerCase());
+}

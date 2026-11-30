@@ -8,6 +8,7 @@ import type {
   TwinLayerDefinition,
 } from '../types';
 import { placeFile, placePmtiles } from '../../utils/place';
+import { NON_RESIDENTIAL_CLASSES } from '../../utils/buildingPopulation';
 import { regionBuildingShards, regionFile } from '../../utils/regionTiles';
 import {
   CAT,
@@ -74,6 +75,32 @@ export function getBuildingLegend(mode: BuildingColorMode, theme: BasemapTheme =
         sw('Outside this LGU', NEUTRAL.outside),
       ];
     }
+    case 'landValue':
+      return [
+        sw('< ₱500 / m²', '#1e3a5f'),
+        sw('₱500–₱1.5K / m²', '#0d9488'),
+        sw('₱1.5K–₱4K / m²', '#10b981'),
+        sw('₱4K–₱10K / m²', '#eab308'),
+        sw('₱10K–₱25K / m²', '#f97316'),
+        sw('₱25K+ / m² prime', '#ef4444'),
+      ];
+    case 'hazard':
+      return [
+        sw('Surge 5m+ (SSA 4)', '#991b1b'),
+        sw('Surge 4–5m (SSA 3)', '#ef4444'),
+        sw('Surge 3–4m (SSA 2)', '#f97316'),
+        sw('Surge 2–3m (SSA 1)', '#facc15'),
+        sw('Low-lying flood zone', '#38bdf8'),
+        sw('No surge / low-lying flag', NEUTRAL.clay(theme)),
+      ];
+    case 'services':
+      return [
+        sw('Hospital / Clinic', '#ef4444'),
+        sw('School / University', '#06b6d4'),
+        sw('Civic / Government', '#14b8a6'),
+        sw('Religious / Church', '#22c55e'),
+        sw('Other buildings', NEUTRAL.clay(theme)),
+      ];
     case 'height':
     default: {
       const ramp = seqSteps(5, theme);
@@ -82,7 +109,7 @@ export function getBuildingLegend(mode: BuildingColorMode, theme: BasemapTheme =
   }
 }
 
-const POPULATION_BREAKS = ['1–2 residents', '3–5', '6–11', '12–29', '30+'];
+const POPULATION_BREAKS = ['1–2 residents', '3–4 residents', '5–7 residents', '8–14 residents', '15+ (high-density)'];
 const HEIGHT_BREAKS = ['< 6 m (low-rise)', '6–12 m', '12–24 m', '24–45 m', '45 m+ (high-rise)'];
 const HEIGHT_STOPS = [4, 10, 18, 32, 55];
 
@@ -127,7 +154,7 @@ function buildBuildingColorExpression(
   theme: BasemapTheme,
   poiCategoryFilter?: string,
   confidenceFilter?: BuildingClassConfidenceFilter,
-  populationSource: PopulationSource = 'psa'
+  populationSource: PopulationSource = 'worldpop'
 ): ExpressionSpecification {
   if (poiCategoryFilter && poiCategoryFilter !== 'all') {
     const matchColor = POI_COLORS[poiCategoryFilter] ?? CAT.orange;
@@ -150,19 +177,24 @@ function buildBuildingColorExpression(
   } else if (mode === 'class') {
     baseExpr = ['match', ['downcase', ['coalesce', ['get', 'bclass'], 'unknown']], ...CLASS_MATCH.flat(), NEUTRAL.other];
   } else if (mode === 'population') {
-    // Estimated residents per building: tile attribute 'res' / 'res_wp' (region tiles), or feature state 'res'
-    // (per-LGU tiles, see TwinViewport); -1 = building not in the table.
+    // Estimated residents per building (WorldPop or PSA); exclude non-residential classes (commercial,
+    // industrial, civic, etc.) while keeping residential & mixed_use habitable.
     const r = seqSteps(5, theme);
     baseExpr = [
-      'step',
-      bakedOrState(populationSource === 'worldpop' ? 'res_wp' : 'res', 'res'),
-      NEUTRAL.outside,
-      0, NEUTRAL.none(theme),
-      0.5, r[0],
-      2.5, r[1],
-      5.5, r[2],
-      11.5, r[3],
-      29.5, r[4],
+      'case',
+      ['in', ['downcase', ['coalesce', ['get', 'bclass'], 'unknown']], ['literal', NON_RESIDENTIAL_CLASSES]],
+      NEUTRAL.none(theme),
+      [
+        'step',
+        bakedOrState(populationSource === 'worldpop' ? 'res_wp' : 'res', 'res'),
+        NEUTRAL.outside,
+        0, NEUTRAL.none(theme),
+        0.5, r[0],
+        2.5, r[1],
+        4.5, r[2],
+        7.5, r[3],
+        14.5, r[4],
+      ],
     ];
   } else if (mode === 'yearBuilt') {
     // First year seen in Open Buildings 2.5D Temporal: 0 no signal, 1 by 2016, 2..8 = 2017..2023; -1 = not in the table.
@@ -173,6 +205,57 @@ function buildBuildingColorExpression(
     // 5 unelectrified and remote, 6 remote without a settlement score; -1 = not in the table.
     const c = electricityColors(theme);
     baseExpr = ['match', bakedOrState('el', 'el'), ...c.flatMap((col, cls) => [cls, col]), NEUTRAL.outside];
+  } else if (mode === 'landValue') {
+    // Per-building BIR zonal land price per m² (PHP/m²) from feature-state 'zv' (matching the Voronoi ground surface).
+    baseExpr = [
+      'step',
+      ['coalesce', ['feature-state', 'zv'], -1],
+      NEUTRAL.clay(theme),
+      1,
+      '#1e3a5f',
+      500,
+      '#0d9488',
+      1500,
+      '#10b981',
+      4000,
+      '#eab308',
+      10000,
+      '#f97316',
+      25000,
+      '#ef4444',
+    ];
+  } else if (mode === 'hazard') {
+    // Per-building storm surge advisory (1-4) & low-lying flood flag (5) from building_hazard.bin feature-state 'hz'.
+    baseExpr = [
+      'match',
+      ['coalesce', ['feature-state', 'hz'], 0],
+      4,
+      '#991b1b',
+      3,
+      '#ef4444',
+      2,
+      '#f97316',
+      1,
+      '#facc15',
+      5,
+      '#38bdf8',
+      NEUTRAL.clay(theme),
+    ];
+  } else if (mode === 'services') {
+    // Highlight civic, healthcare, education, and religious facilities while washing everything else to clay.
+    baseExpr = [
+      'match',
+      ['downcase', ['coalesce', ['get', 'bclass'], 'unknown']],
+      ['hospital', 'healthcare', 'clinic'],
+      '#ef4444',
+      ['school', 'education', 'college', 'university'],
+      '#06b6d4',
+      ['civic', 'public', 'government', 'institutional'],
+      '#14b8a6',
+      ['religious', 'church', 'cathedral', 'chapel', 'mosque', 'temple'],
+      '#22c55e',
+      NEUTRAL.clay(theme),
+    ];
   } else if (mode === 'clay') {
     return withHighlights([NEUTRAL.clay(theme)]);
   } else {
@@ -198,7 +281,7 @@ function buildBuildingColorExpression(
 export function buildMassColorExpression(
   mode: BuildingColorMode,
   theme: BasemapTheme,
-  populationSource: PopulationSource = 'psa'
+  populationSource: PopulationSource = 'worldpop'
 ): ExpressionSpecification {
   const r = seqSteps(5, theme);
   if (mode === 'height') {
@@ -207,7 +290,7 @@ export function buildMassColorExpression(
   if (mode === 'population') {
     return [
       'step', ['get', populationSource === 'worldpop' ? 'res_wp' : 'res'],
-      NEUTRAL.none(theme), 1, r[0], 15, r[1], 50, r[2], 150, r[3], 400, r[4],
+      NEUTRAL.none(theme), 2, r[0], 10, r[1], 35, r[2], 100, r[3], 280, r[4],
     ] as unknown as ExpressionSpecification;
   }
   if (mode === 'electricity') {
@@ -253,6 +336,19 @@ export function setBuildingState(map: MapLibreMap, id: string | number, state: R
       map.setFeatureState({ source, sourceLayer: 'buildings', id }, state);
     } catch {
       // Tile not loaded yet; ignore
+    }
+  }
+}
+
+/** Hide baseline buildings that have been deleted, split, or reshaped via 3D CRUD overlays. */
+export function syncHiddenBaselineBuildings(map: MapLibreMap, hiddenIds: string[]): void {
+  const filter: ExpressionSpecification | null =
+    hiddenIds.length > 0
+      ? (['!', ['in', ['get', 'id'], ['literal', hiddenIds]]] as unknown as ExpressionSpecification)
+      : null;
+  for (const layerId of buildingLayerIds()) {
+    if (map.getLayer(layerId)) {
+      map.setFilter(layerId, filter);
     }
   }
 }

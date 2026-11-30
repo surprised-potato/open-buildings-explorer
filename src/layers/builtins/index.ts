@@ -11,6 +11,7 @@ import { mobilityLayer } from './mobilityLayer';
 import { newBuildingsLayer } from './newBuildingsLayer';
 import { poiHeatmapLayer } from './poiHeatmapLayer';
 import { powerGridLayer } from './powerGridLayer';
+import { recordsOverlayLayer } from './recordsOverlayLayer';
 import { roadsLayer } from './roadsLayer';
 import { getRoadInventoryLegend, roadInventoryLayer } from './roadInventoryLayer';
 import { scenarioLayer } from './scenarioLayer';
@@ -36,6 +37,7 @@ export const BUILTIN_LAYERS: TwinLayerDefinition[] = [
   poiHeatmapLayer,
   buildingsLayer,
   newBuildingsLayer,
+  recordsOverlayLayer,
   landmarksLayer,
   mobilityLayer,
   scenarioLayer,
@@ -56,6 +58,7 @@ export {
   newBuildingsLayer,
   poiHeatmapLayer,
   powerGridLayer,
+  recordsOverlayLayer,
   roadsLayer,
   roadInventoryLayer,
   getRoadInventoryLegend,

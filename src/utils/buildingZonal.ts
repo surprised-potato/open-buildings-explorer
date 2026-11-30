@@ -137,6 +137,20 @@ export function lookupBuildingZonal(
   return null;
 }
 
+function bytesToUuid(bytes: Uint8Array, offset: number): string {
+  let h = '';
+  for (let i = 0; i < 16; i += 1) h += bytes[offset + i].toString(16).padStart(2, '0');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+export function zonalIdAt(table: BuildingZonalTable, index: number): string {
+  return bytesToUuid(table.ids, index * 16);
+}
+
+export function zonalValueAt(table: BuildingZonalTable, index: number): number {
+  return table.values[index] * table.meta.valueUnit;
+}
+
 const cached = new Map<string, Promise<BuildingZonalTable | null>>();
 
 /** Fetch once per LGU (the active one unless given), on first building inspection. Resolves null when the files are absent. */

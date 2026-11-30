@@ -121,37 +121,43 @@ def all_buildings() -> dict[str, Any]:
 
 
 def distribute(brgy_of: np.ndarray, weights: np.ndarray, pops: list[float]) -> np.ndarray:
-    """Residents per building: each barangay's population split in proportion to weight (equal split when
-    a barangay has buildings but no home weight at all)."""
+    """Residents per building: each barangay's population split strictly in proportion to habitable
+    home weight (residential + mixed_use + unknown). Non-residential buildings (w == 0) always get 0."""
     res = np.zeros(len(weights))
     for b, pop in enumerate(pops):
         idx = np.flatnonzero(brgy_of == b)
         if not len(idx) or pop <= 0:
             continue
-        w = weights[idx]
+        w = np.maximum(weights[idx], 0.0)
         total = w.sum()
-        res[idx] = pop * (w / total if total > 0 else np.full(len(idx), 1.0 / len(idx)))
+        if total > 0:
+            res[idx] = pop * (w / total)
     return res
 
 
 def distribute_by_cell(cell_of: np.ndarray, weights: np.ndarray, cell_pop: np.ndarray) -> np.ndarray:
-    """Residents per building from a population grid: each cell's people split among the buildings in it in
-    proportion to weight (equal split when none of them has weight). cell_of = flat cell index, -1 = off grid."""
+    """Residents per building from a population grid: each cell's people split strictly among habitable
+    buildings (w > 0) in that cell. Non-residential buildings (w == 0) always receive 0."""
     res = np.zeros(len(weights))
     ok = cell_of >= 0
     if not ok.any():
         return res
     cells = cell_of[ok]
-    w = weights[ok].astype(np.float64)
+    w = np.maximum(weights[ok].astype(np.float64), 0.0)
     wsum = np.bincount(cells, weights=w, minlength=len(cell_pop))
-    count = np.bincount(cells, minlength=len(cell_pop))
-    share = np.where(wsum[cells] > 0, w / np.where(wsum[cells] > 0, wsum[cells], 1), 1.0 / count[cells])
+    has_habitable = wsum[cells] > 0
+    share = np.where(has_habitable, w / np.where(has_habitable, wsum[cells], 1.0), 0.0)
     res[ok] = cell_pop[cells] * share
     return res
 
 
 def worldpop_estimate(mb: dict[str, Any], geoms: list[Any]) -> tuple[np.ndarray, np.ndarray]:
-    """WorldPop-only residents per building, and people per barangay in cells that hold no building."""
+    """WorldPop-only residents per building:
+    1. Split each 100 m cell across habitable (w_home > 0) buildings in that cell.
+    2. For cells with people but only non-residential buildings (or no buildings), redistribute to the
+       nearest habitable building within ~300 m so commercial buildings never receive residents.
+    3. Remaining cells with no habitable building within 300 m are reported as unplaced by barangay.
+    """
     from shapely import points
     from shapely.strtree import STRtree
 
@@ -164,18 +170,46 @@ def worldpop_estimate(mb: dict[str, Any], geoms: list[Any]) -> tuple[np.ndarray,
     ok = (col >= 0) & (col < ncols) & (row >= 0) & (row < nrows)
     cell_of = np.where(ok, row * ncols + col, -1)
     flat = grid.ravel()
-    residents = distribute_by_cell(cell_of, mb["w_home"], flat)
+    w_home = np.maximum(mb["w_home"].astype(np.float64), 0.0)
+    residents = distribute_by_cell(cell_of, w_home, flat)
 
-    # People in cells with no building at all, by the barangay holding the cell centre.
-    empty = np.ones(flat.size, dtype=bool)
-    empty[cell_of[ok]] = False
-    cand = np.flatnonzero(empty & (flat > 0))
+    # Cells with people (> 0) that have NO habitable (w_home > 0) building inside them.
+    hab_ok = ok & (w_home > 0)
+    hab_cells = np.zeros(flat.size, dtype=bool)
+    if hab_ok.any():
+        hab_cells[cell_of[hab_ok]] = True
+    orphan_cells = np.flatnonzero((~hab_cells) & (flat > 0))
     unplaced = np.zeros(len(geoms))
-    if len(cand):
-        cx = gw + (cand % ncols + 0.5) * cs
-        cy = gn - (cand // ncols + 0.5) * cs
-        ci, bi = STRtree(geoms).query(points(cx, cy), predicate="within")
-        np.add.at(unplaced, bi, flat[cand[ci]])
+
+    if len(orphan_cells):
+        cx = gw + (orphan_cells % ncols + 0.5) * cs
+        cy = gn - (orphan_cells // ncols + 0.5) * cs
+        orphan_pts = points(cx, cy)
+
+        # Redistribute commercial-only / near-residential cell people to nearest habitable building within 300 m
+        hab_idx = np.flatnonzero(w_home > 0)
+        still_unplaced_mask = np.ones(len(orphan_cells), dtype=bool)
+        if len(hab_idx):
+            hab_pts = points(mb["lon"][hab_idx].astype(float), mb["lat"][hab_idx].astype(float))
+            hab_tree = STRtree(hab_pts)
+            # ~300 m in degrees at ~10.7 deg N (~0.0027 deg)
+            nearest_pos = hab_tree.nearest(orphan_pts)
+            dx = (mb["lon"][hab_idx[nearest_pos]] - cx) * np.cos(np.deg2rad(cy)) * 111_320.0
+            dy = (mb["lat"][hab_idx[nearest_pos]] - cy) * 111_320.0
+            dist_m = np.hypot(dx, dy)
+            within = dist_m <= 300.0
+            if within.any():
+                target_b = hab_idx[nearest_pos[within]]
+                np.add.at(residents, target_b, flat[orphan_cells[within]])
+                still_unplaced_mask[within] = False
+
+        rem = orphan_cells[still_unplaced_mask]
+        if len(rem):
+            rx = gw + (rem % ncols + 0.5) * cs
+            ry = gn - (rem // ncols + 0.5) * cs
+            ci, bi = STRtree(geoms).query(points(rx, ry), predicate="within")
+            np.add.at(unplaced, bi, flat[rem[ci]])
+
     return residents, unplaced
 
 

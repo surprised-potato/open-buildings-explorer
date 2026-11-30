@@ -11,7 +11,12 @@ import { barangayView, buildingVsBarangay, loadBarangayBundle, type BarangayBund
 import { loadBuildingElectrification, lookupBuildingElectrification, type BuildingElectrification } from '../../utils/buildingElectrification';
 import { loadBuildingFirstSeen, lookupBuildingFirstSeen, type BuildingFirstSeen } from '../../utils/buildingFirstSeen';
 import { loadBuildingHazard, lookupBuildingHazard, type BuildingHazard } from '../../utils/buildingHazard';
-import { loadBuildingPopulation, lookupBuildingPopulation, type BuildingPopulation } from '../../utils/buildingPopulation';
+import {
+  isHabitableBuildingClass,
+  loadBuildingPopulation,
+  lookupBuildingPopulation,
+  type BuildingPopulation,
+} from '../../utils/buildingPopulation';
 import {
   estimateBuildingValue,
   landUseGroup,
@@ -38,6 +43,8 @@ import {
   type TileProps,
 } from './charts';
 import { PoiCard, fmtResidents, formatClassLabel, formatPhp, formatPhpFull, formatPropValue } from './format';
+import { BuildingCrudForm } from './BuildingCrudForm';
+import { useRecordsState } from '../../records/store';
 
 const BASE = import.meta.env?.BASE_URL ?? '/';
 const gersIndexCache = new WeakMap<MobilityBuildings, Map<string, number>>();
@@ -64,6 +71,8 @@ export interface BuildingInspectorProps {
 
 export function BuildingInspector({ mode, props, gersId, place, coords, groundElevation, highlightedPoiId }: BuildingInspectorProps) {
   const { buildingPois, populationSource } = useTwinStore();
+  const { byTargetId } = useRecordsState();
+  const existingOverlay = gersId ? byTargetId[gersId] ?? null : null;
   const [zonal, setZonal] = useState<BuildingZonalEstimate | null>(null);
   const [hazard, setHazard] = useState<BuildingHazard | null>(null);
   const [population, setPopulation] = useState<BuildingPopulation | null>(null);
@@ -146,10 +155,11 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
   const floorsUsed = floors ?? (height !== null ? Math.max(1, Math.round(height / 3.2)) : null);
   const valueEst = zonal && area !== null ? estimateBuildingValue(zonal, bclass, area, floorsUsed) : null;
 
+  const habitable = isHabitableBuildingClass(bclass);
   const usePsa = populationSource !== 'worldpop' || !populationWp;
   const mainPop = usePsa ? population : populationWp;
   const otherPop = usePsa ? populationWp : population;
-  const residents = mainPop?.residents ?? null;
+  const residents = habitable ? (mainPop?.residents ?? null) : 0;
 
   const view = useMemo(
     () => (bundle && population?.barangay ? barangayView(bundle, population.barangay, populationSource) : null),
@@ -198,18 +208,37 @@ export function BuildingInspector({ mode, props, gersId, place, coords, groundEl
     const residentRatio = residents !== null && residents >= 0.5 && view?.residentsPerHome ? residents / view.residentsPerHome : null;
     return (
       <>
+        {gersId && (
+          <BuildingCrudForm
+            mode="overlay"
+            place={place}
+            barangay={population?.barangay ?? (typeof props.barangay === 'string' ? props.barangay : undefined)}
+            targetId={gersId}
+            coords={coords}
+            baseline={{
+              bclass,
+              floors: floorsUsed,
+              heightM: height,
+              footprintM2: area,
+              zonalPerM2: zonal?.value ?? null,
+            }}
+            existingRecord={existingOverlay}
+          />
+        )}
         <div className="insp-tiles">
           <StatTile
             label={`Residents${usePsa ? '' : ' (WorldPop)'}`}
-            value={residents === null ? '–' : fmtResidents(residents)}
+            value={!habitable ? '0' : residents === null ? '–' : fmtResidents(residents)}
             sub={
-              residents === null
-                ? 'No estimate for this building'
-                : residentRatio !== null
-                  ? `${residentRatio.toFixed(1)}× the barangay's typical home`
-                  : otherPop
-                    ? `${usePsa ? 'WorldPop' : 'Census-matched'} ${fmtResidents(otherPop.residents)}`
-                    : 'Estimate, not a count'
+              !habitable
+                ? 'Non-residential building'
+                : residents === null
+                  ? 'No estimate for this building'
+                  : residentRatio !== null
+                    ? `${residentRatio.toFixed(1)}× the barangay's typical home`
+                    : otherPop
+                      ? `${usePsa ? 'WorldPop' : 'Census-matched'} ${fmtResidents(otherPop.residents)}`
+                      : 'Estimate, not a count'
             }
             title="Census-matched: PSA 2020 barangay total spread over homes by floor area. WorldPop: the 100 m cell's people split among its homes."
           />

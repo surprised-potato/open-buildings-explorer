@@ -16,9 +16,9 @@ class DistributeTests(unittest.TestCase):
         self.assertEqual(res[2], 0.0)       # no home weight, no residents
         self.assertEqual(res[5], 0.0)       # outside every barangay
 
-    def test_equal_split_when_a_barangay_has_no_home_weight(self):
+    def test_zero_residents_when_a_barangay_has_no_habitable_buildings(self):
         res = distribute(np.array([0, 0]), np.array([0.0, 0.0]), [10.0])
-        self.assertEqual(list(res), [5.0, 5.0])
+        self.assertEqual(list(res), [0.0, 0.0])
 
 
 
@@ -30,9 +30,9 @@ class DistributeByCellTests(unittest.TestCase):
         res = distribute_by_cell(cell, w, pop)
         self.assertAlmostEqual(res[:2].sum(), 40.0)
         self.assertAlmostEqual(res[1] / res[0], 3.0)
-        self.assertEqual(list(res[2:5]), [10.0, 10.0, 10.0])  # no weight: equal split
+        self.assertEqual(list(res[2:5]), [0.0, 0.0, 0.0])     # commercial/non-res only: 0 residents
         self.assertEqual(res[5], 0.0)                         # off the grid
-        self.assertAlmostEqual(res.sum(), 70.0)               # cell 1 holds no building: unplaced
+        self.assertAlmostEqual(res.sum(), 40.0)               # cells 1 & 2 have no habitable buildings
 
     def test_empty_input(self):
         self.assertEqual(len(distribute_by_cell(np.array([], dtype=np.int64), np.array([]), np.array([1.0]))), 0)

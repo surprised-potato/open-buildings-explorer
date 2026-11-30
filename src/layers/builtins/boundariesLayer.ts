@@ -32,6 +32,8 @@ export interface ChoroplethMetricMeta {
   unit: string;
   /** Breakpoints, low to high; coloured by the shared sequential ramp (choroplethStops). */
   breaks: number[];
+  /** When true, interpolate in log space (prevents extreme urban outliers from crushing rural/suburban variance). */
+  logScale?: boolean;
 }
 
 export const CHOROPLETH_CONFIG: Record<
@@ -82,10 +84,12 @@ export const CHOROPLETH_CONFIG: Record<
   },
   pop_density_per_km2: {
     metric: 'pop_density_per_km2',
-    label: 'Population Density (residents/km², PSA 2020)',
+    label: 'Population Density (residents/km², log-SD scale)',
     shortLabel: 'Pop./km²',
     unit: '/km²',
-    breaks: [0, 500, 3000, 10000, 30000],
+    // Province-wide log10 mean ± SD stops (-1.2σ, -0.4σ, +0.4σ, +1.2σ, +2.0σ across 617 barangays)
+    breaks: [70, 260, 1000, 3700, 14000],
+    logScale: true,
   },
   children_pct: {
     metric: 'children_pct',
@@ -190,8 +194,13 @@ export const boundariesLayer: TwinLayerDefinition = {
       ? ([
           'interpolate',
           ['linear'],
-          ['coalesce', ['get', activeMetric.metric], 0],
-          ...choroplethStops(activeMetric, theme).flatMap(([val, color]) => [val, color]),
+          activeMetric.logScale
+            ? ['ln', ['max', 1, ['coalesce', ['get', activeMetric.metric], 1]]]
+            : ['coalesce', ['get', activeMetric.metric], 0],
+          ...choroplethStops(activeMetric, theme).flatMap(([val, color]) => [
+            activeMetric.logScale ? Math.log(Math.max(1, val)) : val,
+            color,
+          ]),
         ] as unknown as ExpressionSpecification)
       : barangayColor;
     const fillOpacity = activeMetric ? 0.48 * opacity : 0.02 * opacity;

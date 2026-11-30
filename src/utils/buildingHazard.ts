@@ -76,6 +76,24 @@ export function lookupBuildingHazard(table: BuildingHazardTable, gersId: string)
   return null;
 }
 
+function bytesToUuid(bytes: Uint8Array, offset: number): string {
+  let h = '';
+  for (let i = 0; i < 16; i += 1) h += bytes[offset + i].toString(16).padStart(2, '0');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+export function hazardIdAt(table: BuildingHazardTable, index: number): string {
+  return bytesToUuid(table.ids, index * 16);
+}
+
+/** 1..4 = storm surge advisory level, 5 = low-lying only (flood-prone), 0 = safe. */
+export function hazardCodeAt(table: BuildingHazardTable, index: number): number {
+  const v = table.values[index];
+  const surge = v & 7;
+  if (surge > 0) return surge;
+  return (v & LOW_LYING_BIT) !== 0 ? 5 : 0;
+}
+
 const cached = new Map<string, Promise<BuildingHazardTable | null>>();
 
 /** Fetch once per LGU (the active one unless given). Resolves null when the files are absent. */

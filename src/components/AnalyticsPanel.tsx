@@ -5,6 +5,8 @@ import {
   Crosshair,
   Flame,
   MapPin,
+  Maximize2,
+  Minus,
   Search,
   Sparkles,
   Trees,
@@ -124,6 +126,7 @@ export function AnalyticsPanel({
   } = useTwinStore();
 
   const [rawTab, setTab] = useState<AnalyticsTab>('barangays');
+  const [minimized, setMinimized] = useState(false);
   const tab: AnalyticsTab =
     view === 'simulate' ? 'mobility' : rawTab === 'mobility' ? 'barangays' : rawTab;
   const [brgyQuery, setBrgyQuery] = useState('');
@@ -197,6 +200,38 @@ export function AnalyticsPanel({
   ]);
 
   if (!open) return null;
+
+  if (minimized) {
+    return (
+      <aside
+        className="hud-analytics hud-analytics-minimized glass-panel"
+        aria-label={view === 'simulate' ? 'Mobility simulation (minimized)' : 'Urban analytics (minimized)'}
+      >
+        <button
+          type="button"
+          className="hud-analytics-restore-btn"
+          onClick={() => setMinimized(false)}
+          title="Expand panel"
+        >
+          <BarChart3 size={14} style={{ color: 'var(--accent)' }} />
+          <span>{view === 'simulate' ? 'Mobility Simulation' : 'Urban Analytics'}</span>
+          <Maximize2 size={13} style={{ opacity: 0.75 }} />
+        </button>
+        <button
+          type="button"
+          className="btn btn-icon btn-ghost"
+          onClick={() => {
+            setMinimized(false);
+            onClose();
+          }}
+          aria-label={view === 'simulate' ? 'Stop simulation and close' : 'Close panel'}
+          title={view === 'simulate' ? 'Exit simulation view' : 'Close'}
+        >
+          <X size={14} />
+        </button>
+      </aside>
+    );
+  }
 
   const heatmapVisible = Boolean(layerState['poi-heatmap']?.visible);
   const citywide = barangayAnalytics?.citywide;
@@ -276,15 +311,30 @@ export function AnalyticsPanel({
           )}
         </div>
 
-        <button
-          type="button"
-          className="btn btn-icon btn-ghost"
-          onClick={onClose}
-          aria-label="Close panel"
-          title="Close"
-        >
-          <X size={15} />
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+          <button
+            type="button"
+            className="btn btn-icon btn-ghost"
+            onClick={() => setMinimized(true)}
+            aria-label="Minimize panel"
+            title={
+              view === 'simulate'
+                ? 'Minimize panel (keeps simulation running)'
+                : 'Minimize panel'
+            }
+          >
+            <Minus size={15} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-icon btn-ghost"
+            onClick={onClose}
+            aria-label={view === 'simulate' ? 'Exit simulation view' : 'Close panel'}
+            title={view === 'simulate' ? 'Exit simulation view' : 'Close'}
+          >
+            <X size={15} />
+          </button>
+        </div>
       </header>
 
       <div className="hud-inspector-body scrollable-panel">

@@ -22,7 +22,7 @@ export interface UrlViewState {
 }
 
 const VALID_THEMES = new Set<BasemapTheme>(['dark', 'light', 'satellite', 'night']);
-const VALID_VIEWS = new Set<AppView>(['explore', 'analyze', 'simulate', 'reports', 'plan', 'water']);
+const VALID_VIEWS = new Set<AppView>(['questions', 'explore', 'analyze', 'simulate', 'reports', 'plan', 'water']);
 const VALID_COLOR_MODES = new Set<BuildingColorMode>([
   'height',
   'source',
@@ -72,8 +72,8 @@ export function encodeUrlState(state: UrlViewState): string {
   if (state.colorMode && VALID_COLOR_MODES.has(state.colorMode)) {
     params.set('cm', state.colorMode);
   }
-  if (state.populationSource === 'worldpop') {
-    params.set('ps', 'wp');
+  if (state.populationSource === 'psa') {
+    params.set('ps', 'psa');
   }
   if (state.demSource && state.demSource !== 'copernicus') {
     params.set('dem', state.demSource);

@@ -2,6 +2,7 @@ import {
   Building2,
   Check,
   Compass,
+  Eye,
   MapPin,
   Moon,
   Ruler,
@@ -21,6 +22,8 @@ import type { MeasureMode } from './MeasureControl';
 import { PlaceSwitcher } from './PlaceSwitcher';
 import { ViewSwitcher } from './ViewSwitcher';
 import { Tooltip } from './Tooltip';
+import { getSpectralLens } from '../spectral/catalog';
+import { toggleSpectralDock, useSpectralState } from '../spectral/store';
 
 export type { CameraPreset } from '../utils/place';
 
@@ -78,6 +81,8 @@ export function TopBar({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
+  const { activeLensId, dockOpen: spectralDockOpen } = useSpectralState();
+  const activeSpectralLens = getSpectralLens(activeLensId);
 
   const searchOptions = useMemo<SearchOption[]>(() => {
     const q = query.trim().toLowerCase();
@@ -514,6 +519,22 @@ export function TopBar({
             </Tooltip>
           ))}
         </div>
+
+        <button
+          type="button"
+          className={`btn ${spectralDockOpen || activeSpectralLens ? 'active' : ''}`}
+          onClick={toggleSpectralDock}
+          aria-pressed={spectralDockOpen || Boolean(activeSpectralLens)}
+          title="Spectral Vision Info Views (Shortcut: I)"
+          style={
+            activeSpectralLens
+              ? { borderColor: activeSpectralLens.accent, color: activeSpectralLens.accent }
+              : undefined
+          }
+        >
+          <Eye size={13} />
+          {activeSpectralLens ? activeSpectralLens.shortLabel : 'Spectral'}
+        </button>
 
         <button
           type="button"

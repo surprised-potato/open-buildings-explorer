@@ -1,8 +1,9 @@
-import { BarChart3, Compass, FileText, Layers, Play, TrafficCone } from 'lucide-react';
+import { BarChart3, ClipboardCheck, Compass, FileText, Layers, Play, TrafficCone } from 'lucide-react';
 import { useTwinStore } from '../layers/registry';
 import type { AppView } from '../layers/types';
 
 const TABS: { view: AppView; label: string; icon: typeof Compass }[] = [
+  { view: 'questions', label: 'Questions', icon: ClipboardCheck },
   { view: 'explore', label: 'Explore', icon: Compass },
   { view: 'analyze', label: 'Analyze', icon: BarChart3 },
   { view: 'simulate', label: 'Simulate', icon: Play },

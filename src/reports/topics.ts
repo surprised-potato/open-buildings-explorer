@@ -28,6 +28,8 @@ import {
 } from './lguReports';
 import type { TripGenSnapshot } from './tripGeneration';
 import { decodeSegment, roadClassLabel, type RoadIndexPlace, type RoadInventoryFile, type RoadInventoryIndex, type RoadInventorySummary } from '../utils/roadInventory';
+import { getRecordsState } from '../records/store';
+import { summarizeGovernanceRecords } from '../records/rptCalculator';
 import type { WatershedCandidates } from '../watershed/types';
 import type { ReportContext, ReportOutput, ReportSection, ReportTable, ReportTile, UnelectrifiedCluster } from './types';
 import { CLASS_LABELS, PURPOSE_LABELS, d, rankAmong, type ReportUnit, type ScopeData, type ScopeLevel } from './units';
@@ -482,14 +484,39 @@ const property: Topic = {
       tile(data, 'Matched to a named street', p1(x.streetMatchPct), (u) => d(u).streetMatchPct),
     ]);
     const head = header(data, 'Property value');
+    const recState = getRecordsState();
+    const scopedRecords =
+      s.level === 'barangay'
+        ? recState.records.filter(
+            (r) => (r.barangay ?? '').toLowerCase() === s.name.toLowerCase()
+          )
+        : recState.records;
+    const overlaySection: ReportSection | null =
+      scopedRecords.length > 0
+        ? (() => {
+            const gov = summarizeGovernanceRecords(scopedRecords, recState.rptConfig);
+            return {
+              heading: 'Field-verified overlay summary (local CRUD)',
+              facts: [
+                ['Encoded records', `${n0(gov.totalRecords)} (${n0(gov.verifiedCount)} verified, ${n0(gov.createdCount)} newly added)`],
+                ['Encoded assessed value', money(gov.encodedAssessedValuePhp)],
+                ['Encoded annual RPT + SEF', `${money(gov.encodedAnnualRptPhp)}/yr`],
+                ['Identified RPT uplift vs. baseline', `${gov.identifiedRptUpliftPhp >= 0 ? '+' : ''}${money(gov.identifiedRptUpliftPhp)}/yr`],
+                ['Delinquent / unpermitted flags', `${n0(gov.delinquentCount)} delinquent (${money(gov.delinquentArrearsPhp)} arrears) · ${n0(gov.unpermittedCommercialCount)} unpermitted`],
+              ],
+              note: 'Calculated from local non-destructive field overlays stored in IndexedDB using RA 7160 assessment levels.',
+            };
+          })()
+        : null;
     if (s.level === 'lgu' && ctx?.property) {
       const out = propertyReport.build(ctx);
-      return { ...head, sections: [tiles, ...lguSections(out)], caveats: out.caveats };
+      return { ...head, sections: [tiles, ...(overlaySection ? [overlaySection] : []), ...lguSections(out)], caveats: out.caveats };
     }
     const groups = Object.entries(v.byGroup).sort((a, b) => b[1].total - a[1].total);
     const tierLabels = data.province.tierLabels;
     const sections: ReportSection[] = [
       tiles,
+      ...(overlaySection ? [overlaySection] : []),
       {
         heading: 'Value by land use',
         charts: [

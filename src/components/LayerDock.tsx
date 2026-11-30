@@ -7,6 +7,7 @@ import {
   Lightbulb,
   Mountain,
   Plus,
+  Search,
   SlidersHorizontal,
   Sun,
   Trash2,
@@ -40,6 +41,8 @@ interface LayerDockProps {
   /** Phones: the dock is a bottom sheet that is shown only while this is true. */
   mobileOpen?: boolean;
   onMobileClose?: () => void;
+  /** When true, renders directly inside the unified Left Rail without its own outer aside/header. */
+  embedded?: boolean;
 }
 
 const CATEGORY_LABELS: Record<LayerCategory, string> = {
@@ -90,14 +93,14 @@ const COLOR_MODES: Array<{ value: BuildingColorMode; label: string; hint: string
 
 const POPULATION_SOURCES: Array<{ value: PopulationSource; label: string; hint: string }> = [
   {
-    value: 'psa',
-    label: 'Census-matched',
-    hint: 'PSA 2020 census total of each barangay spread over its homes by floor area. Barangay sums equal the census.',
-  },
-  {
     value: 'worldpop',
     label: 'WorldPop',
-    hint: "WorldPop 2020 (100 m grid) people in each cell split among that cell's homes. Keeps WorldPop's own totals, not the census.",
+    hint: "Default: WorldPop 2020 (100 m grid) people in each cell split among that cell's homes. More reliable spatially when barangay borders are approximate.",
+  },
+  {
+    value: 'psa',
+    label: 'Census-matched',
+    hint: 'PSA 2020 census total of each barangay spread over its homes by floor area. Use when you need barangay sums to match the official census.',
   },
 ];
 
@@ -191,7 +194,12 @@ function RangeSlider({
   );
 }
 
-export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }: LayerDockProps) {
+export function LayerDock({
+  onOpenAddModal,
+  mobileOpen = false,
+  onMobileClose,
+  embedded = false,
+}: LayerDockProps) {
   const {
     layers,
     layerState,
@@ -232,54 +240,75 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
   const [collapsed, setCollapsed] = useState(false);
   const [expandedStyleIds, setExpandedStyleIds] = useState<Record<string, boolean>>({});
   const [keyDraft, setKeyDraft] = useState(googleMapsApiKey);
+  const [layerQuery, setLayerQuery] = useState('');
+  const [activeOnly, setActiveOnly] = useState(false);
+  const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>({});
 
   const toggleStyleEditor = (layerId: string) => {
     setExpandedStyleIds((prev) => ({ ...prev, [layerId]: !prev[layerId] }));
   };
 
-  // The mobility layer is driven by the Simulate view, not the layer list.
-  const grouped = CATEGORY_ORDER.filter((category) => category !== 'mobility').map((category) => ({
-    category,
-    label: CATEGORY_LABELS[category],
-    items: layers.filter((layer) => layer.category === category),
-  })).filter((group) => group.items.length > 0);
+  const toggleCategory = (cat: string) => {
+    setCollapsedCats((prev) => ({ ...prev, [cat]: !prev[cat] }));
+  };
 
-  return (
-    <aside
-      className={`hud-dock glass-panel ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}
-      aria-label="Layers and environment controls"
-    >
-      <div className="hud-dock-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-          <Layers size={15} style={{ color: 'var(--accent)' }} />
-          {!collapsed && (
-            <span style={{ fontWeight: 700, fontSize: 13 }}>
-              Layers &amp; Scene
-            </span>
+  // The mobility layer is driven by the Simulate view, not the layer list.
+  const qNorm = layerQuery.trim().toLowerCase();
+  const grouped = CATEGORY_ORDER.filter((category) => category !== 'mobility')
+    .map((category) => {
+      const allInCat = layers.filter((layer) => layer.category === category);
+      const activeCount = allInCat.filter(
+        (l) => (layerState[l.id]?.visible ?? l.defaultVisible)
+      ).length;
+      const items = allInCat.filter((layer) => {
+        if (activeOnly && !(layerState[layer.id]?.visible ?? layer.defaultVisible)) return false;
+        if (!qNorm) return true;
+        return (
+          layer.name.toLowerCase().includes(qNorm) ||
+          (layer.description ?? '').toLowerCase().includes(qNorm) ||
+          category.toLowerCase().includes(qNorm)
+        );
+      });
+      return {
+        category,
+        label: CATEGORY_LABELS[category],
+        items,
+        activeCount,
+        totalCount: allInCat.length,
+      };
+    })
+    .filter((group) => group.items.length > 0);
+
+  const dockBody = (
+    <div className="hud-dock-body scrollable-panel">
+      {/* Layer Search & Active Filter */}
+      <div className="layer-search-bar">
+        <div className="layer-search-input">
+          <Search size={13} />
+          <input
+            type="text"
+            value={layerQuery}
+            onChange={(e) => setLayerQuery(e.target.value)}
+            placeholder="Filter layers…"
+            aria-label="Filter map layers"
+          />
+          {layerQuery && (
+            <button type="button" className="icon-btn" onClick={() => setLayerQuery('')} aria-label="Clear filter">
+              <X size={12} />
+            </button>
           )}
         </div>
         <button
           type="button"
-          className="btn btn-icon btn-ghost mobile-only"
-          onClick={onMobileClose}
-          aria-label="Close layers"
+          className={`q-btn-xs ${activeOnly ? 'active' : ''}`}
+          onClick={() => setActiveOnly((v) => !v)}
+          title="Show only active layers"
         >
-          <X size={16} />
-        </button>
-        <button
-          type="button"
-          className="btn btn-icon btn-ghost desktop-only"
-          onClick={() => setCollapsed((c) => !c)}
-          aria-label={collapsed ? 'Expand layer dock' : 'Collapse layer dock'}
-          title={collapsed ? 'Expand' : 'Collapse'}
-        >
-          {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+          Active
         </button>
       </div>
 
-      {!collapsed && (
-        <div className="hud-dock-body scrollable-panel">
-          {/* Building Color Mode */}
+      {/* Building Color Mode */}
           <section>
             <h3 className="section-label">Building Color Mode</h3>
             <div
@@ -552,11 +581,27 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
             </div>
           </section>
 
-          {/* Layer Groups */}
-          {grouped.map((group) => (
-            <section key={group.category} className="layer-group">
-              <h3 className="section-label">{group.label}</h3>
-              {group.items.map((layer: TwinLayerDefinition) => {
+          {/* Layer Groups (Collapsible Accordions) */}
+          {grouped.map((group) => {
+            const isCatCollapsed = !qNorm && !activeOnly && Boolean(collapsedCats[group.category]);
+            return (
+              <section key={group.category} className="layer-group">
+                <button
+                  type="button"
+                  className="layer-group-toggle"
+                  onClick={() => toggleCategory(group.category)}
+                  aria-expanded={!isCatCollapsed}
+                >
+                  <span className="layer-group-title">
+                    {isCatCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                    <span className="section-label" style={{ margin: 0 }}>{group.label}</span>
+                  </span>
+                  <span className="layer-group-count">
+                    {group.activeCount}/{group.totalCount}
+                  </span>
+                </button>
+                {!isCatCollapsed &&
+                  group.items.map((layer: TwinLayerDefinition) => {
                 const entry = layerState[layer.id] ?? {
                   visible: layer.defaultVisible,
                   opacity: layer.defaultOpacity,
@@ -888,7 +933,8 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
                 );
               })}
             </section>
-          ))}
+            );
+          })}
 
           <button
             type="button"
@@ -899,8 +945,44 @@ export function LayerDock({ onOpenAddModal, mobileOpen = false, onMobileClose }:
             <Plus size={14} />
             Add GeoJSON / PMTiles
           </button>
+    </div>
+  );
+
+  if (embedded) return dockBody;
+
+  return (
+    <aside
+      className={`hud-dock glass-panel ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}
+      aria-label="Layers and environment controls"
+    >
+      <div className="hud-dock-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+          <Layers size={15} style={{ color: 'var(--accent)' }} />
+          {!collapsed && (
+            <span style={{ fontWeight: 700, fontSize: 13 }}>
+              Layers &amp; Scene
+            </span>
+          )}
         </div>
-      )}
+        <button
+          type="button"
+          className="btn btn-icon btn-ghost mobile-only"
+          onClick={onMobileClose}
+          aria-label="Close layers"
+        >
+          <X size={16} />
+        </button>
+        <button
+          type="button"
+          className="btn btn-icon btn-ghost desktop-only"
+          onClick={() => setCollapsed((c) => !c)}
+          aria-label={collapsed ? 'Expand layer dock' : 'Collapse layer dock'}
+          title={collapsed ? 'Expand' : 'Collapse'}
+        >
+          {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+        </button>
+      </div>
+      {!collapsed && dockBody}
     </aside>
   );
 }

@@ -10,7 +10,10 @@ export type BuildingColorMode =
   | 'clay'
   | 'population'
   | 'yearBuilt'
-  | 'electricity';
+  | 'electricity'
+  | 'landValue'
+  | 'hazard'
+  | 'services';
 
 /** Which per-building population estimate the People mode, inspector and layers use. */
 export type PopulationSource = 'psa' | 'worldpop';
@@ -213,9 +216,9 @@ export interface TwinManifest {
   files: Record<string, string>;
 }
 
-export type AppView = 'explore' | 'analyze' | 'simulate' | 'reports' | 'plan' | 'water';
+export type AppView = 'questions' | 'explore' | 'analyze' | 'simulate' | 'reports' | 'plan' | 'water';
 
-export const APP_VIEWS: AppView[] = ['explore', 'analyze', 'simulate', 'reports', 'plan', 'water'];
+export const APP_VIEWS: AppView[] = ['questions', 'explore', 'analyze', 'simulate', 'reports', 'plan', 'water'];
 
 export interface BuildingPoiItem {
   osm_id: string;
