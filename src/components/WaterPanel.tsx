@@ -1,6 +1,8 @@
 import {
   Activity,
+  AlertTriangle,
   Droplets,
+  Landmark,
   Filter,
   FlipHorizontal,
   Mountain,
@@ -42,6 +44,7 @@ import type {
   HydroCandidate,
   HydroProfileSample,
   ImpoundingCandidate,
+  KnownHydroProject,
   WaterProjectKind,
 } from '../watershed/types';
 
@@ -252,6 +255,29 @@ export function WaterPanel({ open, onClose, onFlyTo }: WaterPanelProps) {
     );
   }, [ws.candidates, kindFilter, query]);
 
+  const filteredDiversion = useMemo<HydroCandidate[]>(() => {
+    if (!ws.candidates || (kindFilter !== 'all' && kindFilter !== 'hydro')) return [];
+    const q = query.trim().toLowerCase();
+    return (ws.candidates.diversion ?? []).filter(
+      (c) => !q || c.name.toLowerCase().includes(q) || c.lgu.toLowerCase().includes(q)
+    );
+  }, [ws.candidates, kindFilter, query]);
+
+  const knownProjects = useMemo<KnownHydroProject[]>(() => {
+    if (!ws.candidates || (kindFilter !== 'all' && kindFilter !== 'hydro')) return [];
+    const q = query.trim().toLowerCase();
+    return (ws.candidates.known_projects ?? []).filter(
+      (k) =>
+        !q ||
+        k.name.toLowerCase().includes(q) ||
+        (k.river ?? '').toLowerCase().includes(q) ||
+        (k.barangays ?? []).some((b) => b.toLowerCase().includes(q))
+    );
+  }, [ws.candidates, kindFilter, query]);
+
+  const knownName = (id: string) =>
+    ws.candidates?.known_projects?.find((k) => k.id === id)?.short_name ?? id;
+
   const filteredBulk = useMemo<BulkWaterCandidate[]>(() => {
     if (!ws.candidates || (kindFilter !== 'all' && kindFilter !== 'bulk_water')) return [];
     const q = query.trim().toLowerCase();
@@ -349,7 +375,7 @@ export function WaterPanel({ open, onClose, onFlyTo }: WaterPanelProps) {
               {(
                 [
                   ['all', 'All'],
-                  ['hydro', `Hydro (${ws.candidates?.hydro.length ?? 0})`],
+                  ['hydro', `Hydro (${(ws.candidates?.hydro.length ?? 0) + (ws.candidates?.diversion?.length ?? 0)})`],
                   ['bulk_water', `Bulk (${ws.candidates?.bulk_water.length ?? 0})`],
                   ['impounding', `Dam (${ws.candidates?.impounding.length ?? 0})`],
                 ] as const
@@ -365,6 +391,91 @@ export function WaterPanel({ open, onClose, onFlyTo }: WaterPanelProps) {
                 </button>
               ))}
             </div>
+
+            {knownProjects.length > 0 && (
+              <section>
+                <h4 className="section-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <Landmark size={12} style={{ color: '#a78bfa' }} /> Known &amp; Proposed Hydro Plants
+                </h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {knownProjects.map((k) => (
+                    <div key={k.id} className="layer-card" style={{ padding: '8px 10px' }}>
+                      <button
+                        type="button"
+                        style={{ all: 'unset', display: 'block', width: '100%', cursor: 'pointer' }}
+                        onClick={() =>
+                          onFlyTo({
+                            center: [
+                              (k.weir_coord[0] + k.powerhouse_coord[0]) / 2,
+                              (k.weir_coord[1] + k.powerhouse_coord[1]) / 2,
+                            ],
+                            zoom: 13,
+                            pitch: 50,
+                          })
+                        }
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600 }}>
+                          <span>{k.short_name}</span>
+                          <span style={{ color: '#a78bfa' }}>{k.installed_mw} MW</span>
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
+                          {k.status.charAt(0).toUpperCase() + k.status.slice(1)} · {k.river ?? ''} · {(k.barangays ?? []).join(' / ')}
+                        </div>
+                        <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                          Head {k.gross_head_m ?? '–'} m · HR {k.headrace_m ?? '–'} m · Pen {k.penstock_m ?? '–'} m
+                          {k.gwh_yr ? ` · ${k.gwh_yr} GWh/yr` : ''}
+                        </div>
+                      </button>
+                      {k.source?.url && (
+                        <a
+                          href={k.source.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ fontSize: 10.5, color: '#a78bfa', display: 'inline-block', marginTop: 3 }}
+                        >
+                          Source: {k.source.title}
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {filteredDiversion.length > 0 && (
+              <section>
+                <h4 className="section-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <Zap size={12} style={{ color: '#f59e0b' }} /> Long-Diversion Run-of-River (contour headrace)
+                </h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {filteredDiversion.slice(0, 15).map((h) => (
+                    <button
+                      key={h.id}
+                      type="button"
+                      className="layer-card"
+                      style={{ textAlign: 'left', cursor: 'pointer', padding: '8px 10px' }}
+                      onClick={() => {
+                        const w = h.weir_coord ?? h.coord;
+                        const p = h.powerhouse_coord ?? h.coord;
+                        onFlyTo({ center: [(w[0] + p[0]) / 2, (w[1] + p[1]) / 2], zoom: 13, pitch: 50 });
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600 }}>
+                        <span>{h.name}</span>
+                        <span style={{ color: '#f59e0b' }}>{(h.design_kw / 1000).toFixed(1)} MW</span>
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>
+                        {h.lgu || 'Negros Occ.'} · {h.turbine} · Gross {h.gross_head_m} m · {h.gwh_yr} GWh/yr
+                      </div>
+                      <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                        HR {h.headrace_m} m · Pen {h.penstock_m} m · Q {h.design_q} m³/s · ₱{h.lcoe_php}/kWh
+                      </div>
+                      <CandidateFlags h={h} knownName={knownName} />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {filteredHydro.length > 0 && (
               <section>
@@ -398,6 +509,7 @@ export function WaterPanel({ open, onClose, onFlyTo }: WaterPanelProps) {
                       <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>
                         HR {h.headrace_m ?? '–'} m · Pen {h.penstock_m} m · Rd {h.road_km ?? '–'} km · Grid {h.grid_km} km · ₱{h.lcoe_php}/kWh
                       </div>
+                      <CandidateFlags h={h} knownName={knownName} />
                     </button>
                   ))}
                 </div>
@@ -992,5 +1104,23 @@ export function WaterPanel({ open, onClose, onFlyTo }: WaterPanelProps) {
         </div>
       </div>
     </aside>
+  );
+}
+
+/** Whether a candidate reproduces a known plant, or sits on the river stretch one diverts. */
+function CandidateFlags({ h, knownName }: { h: HydroCandidate; knownName: (id: string) => string }) {
+  if (h.known_match) {
+    return (
+      <div style={{ fontSize: 10.5, color: '#a78bfa', marginTop: 3 }}>
+        Same layout as {knownName(h.known_match)} (already proposed)
+      </div>
+    );
+  }
+  if (!h.conflicts?.length) return null;
+  return (
+    <div style={{ fontSize: 10.5, color: '#fbbf24', marginTop: 3, display: 'flex', gap: 4, alignItems: 'flex-start' }}>
+      <AlertTriangle size={11} style={{ flexShrink: 0, marginTop: 1 }} />
+      <span>{h.conflicts.map((c) => `${c.project_name}: ${c.note}`).join('; ')}</span>
+    </div>
   );
 }

@@ -8,8 +8,14 @@ Inputs:
   public/data/_region/unelectrified_clusters.geojson
   public/data/_region/boundaries.geojson
 
+  config/water/known_projects.json       existing / permitted / proposed plants (e.g. Bago 3 HPP)
+
 Output:
   public/data/_region/watershed/candidates.json
+    hydro          one-reach mini/micro-hydro with a short headrace
+    diversion      long contour-headrace schemes from hydro_diversion.py (Bago 3 type)
+    known_projects the known plants; candidates that reproduce one get known_match, ones on the
+                   river stretch a known plant diverts get conflicts
 
 Run:
   uv run python -I scripts/screen_water_projects.py
@@ -29,6 +35,7 @@ from shapely.strtree import STRtree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from place import REPO_ROOT  # noqa: E402
+import hydro_diversion  # noqa: E402
 
 PHP_PER_USD = 57.0
 G = 9.81
@@ -587,6 +594,51 @@ def main() -> int:
 
     enriched_hydro.sort(key=lambda x: (-x["design_kw"], x["lcoe_php"]))
     top_hydro = enriched_hydro[:60]
+    for h in top_hydro:
+        h.setdefault("scheme", "reach")
+
+    # Long-diversion schemes (Bago 3 type): weir, contour headrace of several km, penstock far downstream.
+    lgu_polys = []
+    if b_path.exists():
+        for f in json.loads(b_path.read_text(encoding="utf-8")).get("features", []):
+            props = f.get("properties") or {}
+            if props.get("level") == "barangay" and props.get("lgu"):
+                lgu_polys.append((str(props["lgu"]), shape(f["geometry"])))
+    lgu_tree = STRtree([pg for _, pg in lgu_polys]) if lgu_polys else None
+
+    def lgu_at(lon: float, lat: float) -> str:
+        if lgu_tree is None:
+            return ""
+        p = Point(lon, lat)
+        for i in lgu_tree.query(p):
+            if lgu_polys[int(i)][1].contains(p):
+                return lgu_polys[int(i)][0]
+        return ""
+
+    schemes, div_grid = hydro_diversion.find_diversion_schemes(inside=lambda lon, lat: bool(lgu_at(lon, lat)))
+    diversion: list[dict] = []
+    for n, r in enumerate(schemes, start=1):
+        s = r["scheme"]
+        reach = r["reach"]
+        diversion.append({
+            "id": f"diversion-{n}",
+            "kind": "hydro",
+            "reach_id": reach["id"],
+            "name": reach.get("name") or f"Reach #{reach['id']}",
+            "lgu": lgu_at(*s["weir_coord"]) or reach.get("lgu") or "",
+            "coord": s["weir_coord"],
+            "dark_km": None,
+            "dark_pop": 0,
+            "offgrid_fit": False,
+            "_bypass_cells": r["bypass_cells"],
+            **s,
+        })
+
+    known_path = REPO_ROOT / "config" / "water" / "known_projects.json"
+    known = json.loads(known_path.read_text(encoding="utf-8"))["projects"] if known_path.exists() else []
+    hydro_diversion.annotate_known(diversion + top_hydro, div_grid, known)
+    for d in diversion:
+        d.pop("_bypass_cells", None)
 
     out = {
         "meta": {
@@ -600,6 +652,8 @@ def main() -> int:
             ),
         },
         "hydro": top_hydro,
+        "diversion": diversion,
+        "known_projects": known,
         "bulk_water": thin_spatial(bulk_cands, 2.5, 50),
         "impounding": thin_spatial(impound_cands, 3.0, 40),
     }
@@ -608,7 +662,8 @@ def main() -> int:
     out_path.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
     print(
         f"Screened candidates -> {out_path.name}: "
-        f"{len(out['hydro'])} hydro, {len(out['bulk_water'])} bulk water, {len(out['impounding'])} impounding"
+        f"{len(out['hydro'])} hydro, {len(diversion)} diversion, {len(out['bulk_water'])} bulk water, "
+        f"{len(out['impounding'])} impounding, {len(known)} known projects"
     )
     return 0
 

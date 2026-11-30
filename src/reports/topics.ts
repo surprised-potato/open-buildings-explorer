@@ -1364,6 +1364,10 @@ const water: Topic = {
     const hydro = slug ? w.hydro.filter((x) => x.lgu === slug) : w.hydro;
     const bulk = slug ? w.bulk_water.filter((x) => x.lgu === slug) : w.bulk_water;
     const imp = slug ? w.impounding.filter((x) => x.lgu === slug) : w.impounding;
+    const diversion = (w.diversion ?? []).filter((x) => !slug || x.lgu === slug);
+    const known = w.known_projects ?? [];
+    const knownName = (id: string) => known.find((k) => k.id === id)?.short_name ?? id;
+    const totalDiversionMw = sum(diversion.filter((x) => !x.known_match).map((x) => x.design_kw)) / 1000;
     const totalHydroMw = sum(hydro.map((x) => x.design_kw)) / 1000;
     const totalBulkMld = sum(bulk.map((x) => x.yield_mld));
     const totalStorageMcm = sum(imp.map((x) => x.storage_mcm));
@@ -1376,6 +1380,9 @@ const water: Topic = {
           heading: 'Screened potential',
           tiles: [
             { label: 'Mini-hydro capacity', value: `${n1(totalHydroMw)} MW`, sub: `${hydro.length} screened sites` },
+            ...(diversion.length > 0
+              ? [{ label: 'Long-diversion hydro', value: `${n1(totalDiversionMw)} MW`, sub: `${diversion.length} schemes (excl. known plants)` }]
+              : []),
             { label: 'Bulk water (Q95 net)', value: `${n1(totalBulkMld)} MLD`, sub: `${bulk.length} intakes after 20% e-flow` },
             { label: 'Impounding storage', value: `${n1(totalStorageMcm)} MCM`, sub: `${imp.length} valley sites` },
           ],
@@ -1404,6 +1411,55 @@ const water: Topic = {
                     `₱${h.lcoe_php.toFixed(2)}`,
                     h.weir_coord ? `${h.weir_coord[1].toFixed(4)}, ${h.weir_coord[0].toFixed(4)}` : '–',
                     h.powerhouse_coord ? `${h.powerhouse_coord[1].toFixed(4)}, ${h.powerhouse_coord[0].toFixed(4)}` : '–',
+                  ]),
+                },
+              } as ReportSection,
+            ]
+          : []),
+        ...(diversion.length > 0
+          ? [
+              {
+                heading: 'Long-diversion run-of-river schemes (contour headrace, Bago 3 type)',
+                note:
+                  'A weir diverts water into an open channel that follows the valley side for several kilometres, then a penstock drops it to a powerhouse far downstream. Found by a least-cost headrace search on the 90 m bare-earth DEM; schemes never share a river stretch. Overlaps with known or proposed plants are flagged.',
+                table: {
+                  columns: ['River', 'LGU', 'MW', 'GWh/yr', 'Gross head m', 'Headrace / Penstock', 'Design Q m³/s', 'LCOE ₱/kWh', 'Weir (lat, lon)', 'Powerhouse (lat, lon)', 'Known plant'],
+                  rows: diversion.slice(0, 30).map((h) => [
+                    h.name,
+                    h.lgu || '–',
+                    n1(h.design_kw / 1000),
+                    n1(h.gwh_yr),
+                    n0(h.gross_head_m ?? h.head_m),
+                    `${n0(h.headrace_m)} / ${n0(h.penstock_m)} m`,
+                    n1(h.design_q ?? 0),
+                    `₱${h.lcoe_php.toFixed(2)}`,
+                    h.weir_coord ? `${h.weir_coord[1].toFixed(4)}, ${h.weir_coord[0].toFixed(4)}` : '–',
+                    h.powerhouse_coord ? `${h.powerhouse_coord[1].toFixed(4)}, ${h.powerhouse_coord[0].toFixed(4)}` : '–',
+                    h.known_match
+                      ? `Same as ${knownName(h.known_match)}`
+                      : h.conflicts?.length
+                        ? `Overlaps ${h.conflicts.map((c) => c.project_name).join(', ')}`
+                        : '–',
+                  ]),
+                },
+              } as ReportSection,
+            ]
+          : []),
+        ...(known.length > 0
+          ? [
+              {
+                heading: 'Known and proposed hydro plants',
+                table: {
+                  columns: ['Plant', 'Status', 'MW', 'GWh/yr', 'Gross head m', 'River', 'Barangays', 'Source'],
+                  rows: known.map((k) => [
+                    k.name,
+                    k.status,
+                    n1(k.installed_mw),
+                    k.gwh_yr !== undefined ? n1(k.gwh_yr) : '–',
+                    k.gross_head_m !== undefined ? n0(k.gross_head_m) : '–',
+                    k.river ?? '–',
+                    (k.barangays ?? []).join('; '),
+                    k.source?.title ?? '–',
                   ]),
                 },
               } as ReportSection,

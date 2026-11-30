@@ -397,14 +397,44 @@ export function waterOverlayGeoJson(): GeoJSON.FeatureCollection {
 
   // Candidate project pins + province-wide pre-screened hydro layouts
   if (state.candidates) {
-    for (const h of state.candidates.hydro) {
+    for (const kp of state.candidates.known_projects ?? []) {
+      const label = `${kp.short_name} · ${kp.installed_mw} MW (${kp.status})`;
+      if (kp.headrace_path && kp.headrace_path.length > 1) {
+        features.push({
+          type: 'Feature',
+          properties: { overlayKind: 'known-headrace', id: kp.id },
+          geometry: { type: 'LineString', coordinates: kp.headrace_path },
+        });
+      }
+      const pen = kp.penstock_path ?? (kp.forebay_coord ? [kp.forebay_coord, kp.powerhouse_coord] : null);
+      if (pen && pen.length > 1) {
+        features.push({
+          type: 'Feature',
+          properties: { overlayKind: 'known-penstock', id: kp.id },
+          geometry: { type: 'LineString', coordinates: pen },
+        });
+      }
+      features.push(
+        {
+          type: 'Feature',
+          properties: { overlayKind: 'known-node', id: kp.id, nodeLabel: `${label} – weir` },
+          geometry: { type: 'Point', coordinates: kp.weir_coord },
+        },
+        {
+          type: 'Feature',
+          properties: { overlayKind: 'known-node', id: kp.id, nodeLabel: `${kp.short_name} – powerhouse` },
+          geometry: { type: 'Point', coordinates: kp.powerhouse_coord },
+        }
+      );
+    }
+    for (const h of [...state.candidates.hydro, ...(state.candidates.diversion ?? [])]) {
       features.push({
         type: 'Feature',
         properties: {
           overlayKind: 'cand-hydro',
           id: h.id,
           reach_id: h.reach_id,
-          label: `${h.name} · ${Math.round(h.design_kw)} kW`,
+          label: `${h.name} · ${h.design_kw >= 1000 ? `${(h.design_kw / 1000).toFixed(1)} MW` : `${Math.round(h.design_kw)} kW`}`,
         },
         geometry: { type: 'Point', coordinates: h.weir_coord ?? h.coord },
       });
@@ -413,7 +443,11 @@ export function waterOverlayGeoJson(): GeoJSON.FeatureCollection {
           {
             type: 'Feature',
             properties: { overlayKind: 'cand-headrace', reach_id: h.reach_id },
-            geometry: { type: 'LineString', coordinates: [h.weir_coord, h.forebay_coord] },
+            geometry: {
+              type: 'LineString',
+              coordinates:
+                h.headrace_path && h.headrace_path.length > 1 ? h.headrace_path : [h.weir_coord, h.forebay_coord],
+            },
           },
           {
             type: 'Feature',

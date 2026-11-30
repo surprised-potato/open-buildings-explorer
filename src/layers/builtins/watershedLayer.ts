@@ -34,6 +34,11 @@ export const WATERSHED_SURVEY_POINTS_ID = 'watershed-survey-points';
 export const WATERSHED_SURVEY_LANDMARKS_ID = 'watershed-survey-landmarks';
 export const WATERSHED_SURVEY_LABELS_ID = 'watershed-survey-labels';
 export const WATERSHED_CANDIDATES_ID = 'watershed-candidates';
+export const WATERSHED_KNOWN_LINES_ID = 'watershed-known-lines';
+export const WATERSHED_KNOWN_NODES_ID = 'watershed-known-nodes';
+export const WATERSHED_KNOWN_LABELS_ID = 'watershed-known-labels';
+/** Existing, permitted and proposed plants. */
+const KNOWN_COLOR = '#a78bfa';
 
 const ALL_LAYER_IDS = [
   WATERSHED_SUBCATCH_FILL_ID,
@@ -54,12 +59,16 @@ const ALL_LAYER_IDS = [
   WATERSHED_SURVEY_POINTS_ID,
   WATERSHED_SURVEY_LANDMARKS_ID,
   WATERSHED_SURVEY_LABELS_ID,
+  WATERSHED_KNOWN_LINES_ID,
+  WATERSHED_KNOWN_NODES_ID,
+  WATERSHED_KNOWN_LABELS_ID,
   WATERSHED_CANDIDATES_ID,
 ];
 
 export const WATERSHED_LEGEND: LegendItem[] = [
   { label: 'River / Stream (width = flow)', color: '#38bdf8', shape: 'line' },
-  { label: 'Mini-Hydro Candidate', color: '#f59e0b', shape: 'circle' },
+  { label: 'Hydro Candidate', color: '#f59e0b', shape: 'circle' },
+  { label: 'Known / Proposed Hydro Plant', color: KNOWN_COLOR, shape: 'circle' },
   { label: 'Bulk Water Candidate', color: '#06b6d4', shape: 'circle' },
   { label: 'Impounding Candidate', color: '#10b981', shape: 'circle' },
   { label: 'Dam Axis / Reservoir', color: '#2563eb', shape: 'swatch' },
@@ -90,7 +99,7 @@ export const watershedLayer: TwinLayerDefinition = {
   defaultVisible: false,
   defaultOpacity: 0.9,
   legend: WATERSHED_LEGEND,
-  pickableLayerIds: [WATERSHED_STREAMS_LINE_ID, WATERSHED_CANDIDATES_ID],
+  pickableLayerIds: [WATERSHED_STREAMS_LINE_ID, WATERSHED_CANDIDATES_ID, WATERSHED_KNOWN_NODES_ID],
   maplibre(ctx) {
     const { map, visible, opacity } = ctx;
     if (!visible && !map.getSource(WATERSHED_STREAMS_SOURCE_ID)) return [];
@@ -405,6 +414,51 @@ export const watershedLayer: TwinLayerDefinition = {
         },
       });
       map.addLayer({
+        id: WATERSHED_KNOWN_LINES_ID,
+        type: 'line',
+        source: WATERSHED_OVERLAY_SOURCE_ID,
+        filter: ['in', ['get', 'overlayKind'], ['literal', ['known-headrace', 'known-penstock']]],
+        layout: { visibility, 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': KNOWN_COLOR,
+          'line-width': ['match', ['get', 'overlayKind'], 'known-penstock', 3.2, 2.4],
+          'line-opacity': 0.9 * opacity,
+        },
+      });
+      map.addLayer({
+        id: WATERSHED_KNOWN_NODES_ID,
+        type: 'circle',
+        source: WATERSHED_OVERLAY_SOURCE_ID,
+        filter: ['==', ['get', 'overlayKind'], 'known-node'],
+        layout: { visibility },
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 4.5, 13, 7],
+          'circle-color': KNOWN_COLOR,
+          'circle-stroke-color': '#0f172a',
+          'circle-stroke-width': 1.6,
+          'circle-opacity': 0.95 * opacity,
+        },
+      });
+      map.addLayer({
+        id: WATERSHED_KNOWN_LABELS_ID,
+        type: 'symbol',
+        source: WATERSHED_OVERLAY_SOURCE_ID,
+        filter: ['==', ['get', 'overlayKind'], 'known-node'],
+        minzoom: 11,
+        layout: {
+          visibility,
+          'text-field': ['get', 'nodeLabel'],
+          'text-size': 10.5,
+          'text-offset': [0, 1.2],
+          'text-anchor': 'top',
+        },
+        paint: {
+          'text-color': '#ede9fe',
+          'text-halo-color': '#090d16',
+          'text-halo-width': 1.4,
+        },
+      });
+      map.addLayer({
         id: WATERSHED_CANDIDATES_ID,
         type: 'circle',
         source: WATERSHED_OVERLAY_SOURCE_ID,
@@ -439,6 +493,6 @@ export const watershedLayer: TwinLayerDefinition = {
     }
 
     updateWatershedOverlay(map);
-    return [WATERSHED_STREAMS_LINE_ID, WATERSHED_CANDIDATES_ID];
+    return [WATERSHED_STREAMS_LINE_ID, WATERSHED_CANDIDATES_ID, WATERSHED_KNOWN_NODES_ID];
   },
 };

@@ -1,0 +1,287 @@
+{
+  "_comment": "Existing, permitted and proposed hydro projects. Candidate sites overlapping these are flagged by scripts/screen_water_projects.py.",
+  "projects": [
+    {
+      "id": "bago-3-hpp",
+      "name": "Bago 3 Hydroelectric Power Project",
+      "short_name": "Bago 3 HPP",
+      "status": "proposed",
+      "status_note": "Draft EIS for ECC application (public hearing 25 March 2025); FPIC ongoing at the weir site.",
+      "proponent": "Alsons Energy Development Corporation (AEDC) / Bago Hydro Resources Corp.",
+      "river": "Bago River",
+      "barangays": [
+        "Minoyan, Murcia",
+        "Pandanon, Don Salvador Benedicto"
+      ],
+      "scheme": "diversion",
+      "installed_mw": 34.8,
+      "gwh_yr": 161.5,
+      "plant_factor": 0.5445,
+      "catchment_km2": 382.3,
+      "mean_flow_m3s": 22.0,
+      "rated_flow_m3s": 36.4,
+      "gross_head_m": 118.0,
+      "net_head_m": 109.7,
+      "full_supply_level_m": 236.0,
+      "tailwater_level_m": 119.12,
+      "headrace_m": 5350,
+      "penstock_m": 1219,
+      "penstock_diam_m": 3.3,
+      "eflow_note": "10% of flow released from weir to tailrace",
+      "capex_m_php": 4000,
+      "weir_coord": [
+        123.163094,
+        10.548601
+      ],
+      "weir_axis": [
+        [
+          123.163094,
+          10.548601
+        ],
+        [
+          123.162713,
+          10.547721
+        ]
+      ],
+      "headrace_path": [
+        [
+          123.162996,
+          10.547446
+        ],
+        [
+          123.162492,
+          10.547659
+        ],
+        [
+          123.162066,
+          10.547662
+        ],
+        [
+          123.160982,
+          10.548259
+        ],
+        [
+          123.160713,
+          10.54877
+        ],
+        [
+          123.160264,
+          10.549067
+        ],
+        [
+          123.159403,
+          10.549799
+        ],
+        [
+          123.157643,
+          10.548925
+        ],
+        [
+          123.157043,
+          10.548768
+        ],
+        [
+          123.156507,
+          10.549
+        ],
+        [
+          123.155388,
+          10.54922
+        ],
+        [
+          123.154423,
+          10.549877
+        ],
+        [
+          123.154093,
+          10.550859
+        ],
+        [
+          123.153994,
+          10.55049
+        ],
+        [
+          123.153471,
+          10.551928
+        ],
+        [
+          123.152659,
+          10.552441
+        ],
+        [
+          123.152083,
+          10.55226
+        ],
+        [
+          123.151761,
+          10.552826
+        ],
+        [
+          123.151397,
+          10.55297
+        ],
+        [
+          123.150486,
+          10.552856
+        ],
+        [
+          123.15025,
+          10.552889
+        ],
+        [
+          123.150044,
+          10.552649
+        ],
+        [
+          123.149566,
+          10.552921
+        ],
+        [
+          123.148833,
+          10.553696
+        ],
+        [
+          123.148,
+          10.554377
+        ],
+        [
+          123.146376,
+          10.554193
+        ],
+        [
+          123.146375,
+          10.553077
+        ],
+        [
+          123.143753,
+          10.552711
+        ],
+        [
+          123.142887,
+          10.553696
+        ],
+        [
+          123.141883,
+          10.553137
+        ],
+        [
+          123.140298,
+          10.551609
+        ],
+        [
+          123.138066,
+          10.551876
+        ],
+        [
+          123.139095,
+          10.549051
+        ],
+        [
+          123.137438,
+          10.548064
+        ],
+        [
+          123.136366,
+          10.548564
+        ],
+        [
+          123.135306,
+          10.549493
+        ],
+        [
+          123.134243,
+          10.55082
+        ],
+        [
+          123.132528,
+          10.549739
+        ],
+        [
+          123.132127,
+          10.547606
+        ],
+        [
+          123.132128,
+          10.550421
+        ],
+        [
+          123.129908,
+          10.551442
+        ],
+        [
+          123.128819,
+          10.550858
+        ],
+        [
+          123.127418,
+          10.550531
+        ],
+        [
+          123.126906,
+          10.55054
+        ]
+      ],
+      "forebay_coord": [
+        123.126906,
+        10.55054
+      ],
+      "penstock_path": [
+        [
+          123.125178,
+          10.551885
+        ],
+        [
+          123.118975,
+          10.550677
+        ],
+        [
+          123.116851,
+          10.550039
+        ],
+        [
+          123.11557,
+          10.551063
+        ],
+        [
+          123.115156,
+          10.551125
+        ]
+      ],
+      "powerhouse_coord": [
+        123.115156,
+        10.551125
+      ],
+      "tailrace_coord": [
+        123.113748,
+        10.551156
+      ],
+      "source": {
+        "title": "AEDC Bago 3 HPP Draft Environmental Impact Statement (Nov 2024), Table 1-1 and Table 1-9",
+        "url": "https://r6.emb.gov.ph/wp-content/uploads/2025/03/AEDC-Bago3-Draft-EIS-Report.pdf",
+        "crs_note": "Table 1-1 in PRS92 / PTM Zone 4 (EPSG:3124), converted to WGS84 with PROJ"
+      },
+      "source_prs92_ptm4": {
+        "D1": [
+          517690.95,
+          1166539.14
+        ],
+        "D2": [
+          517649.3,
+          1166441.8
+        ],
+        "H1": [
+          513730.23,
+          1166751.86
+        ],
+        "PWH1": [
+          512444.17,
+          1166816.09
+        ],
+        "T1": [
+          512290.1,
+          1166819.42
+        ]
+      }
+    }
+  ]
+}

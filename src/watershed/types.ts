@@ -83,6 +83,47 @@ export interface HydroCandidate {
   net_head_m?: number;
   turbine?: TurbineType;
   road_km?: number | null;
+  /** 'reach': one reach with a short headrace; 'diversion': long contour headrace (Bago 3 type). */
+  scheme?: 'reach' | 'diversion';
+  headrace_path?: [number, number][];
+  bypass_km?: number;
+  q_mean?: number;
+  design_q?: number;
+  eflow_q?: number;
+  /** Id of the known project this candidate reproduces. */
+  known_match?: string;
+  /** Known projects whose diverted river stretch this candidate overlaps. */
+  conflicts?: Array<{ project_id: string; project_name: string; note: string }>;
+}
+
+/** An existing, permitted or proposed hydro plant (config/water/known_projects.json). */
+export interface KnownHydroProject {
+  id: string;
+  name: string;
+  short_name: string;
+  status: 'existing' | 'permitted' | 'proposed' | string;
+  status_note?: string;
+  proponent?: string;
+  river?: string;
+  barangays?: string[];
+  scheme?: string;
+  installed_mw: number;
+  gwh_yr?: number;
+  gross_head_m?: number;
+  net_head_m?: number;
+  catchment_km2?: number;
+  mean_flow_m3s?: number;
+  rated_flow_m3s?: number;
+  headrace_m?: number;
+  penstock_m?: number;
+  capex_m_php?: number;
+  weir_coord: [number, number];
+  forebay_coord?: [number, number];
+  powerhouse_coord: [number, number];
+  tailrace_coord?: [number, number];
+  headrace_path?: [number, number][];
+  penstock_path?: [number, number][];
+  source?: { title: string; url?: string };
 }
 
 export interface BulkWaterCandidate {
@@ -137,6 +178,9 @@ export interface WatershedCandidates {
     caveat: string;
   };
   hydro: HydroCandidate[];
+  /** Long-diversion run-of-river schemes (scripts/hydro_diversion.py). */
+  diversion?: HydroCandidate[];
+  known_projects?: KnownHydroProject[];
   bulk_water: BulkWaterCandidate[];
   impounding: ImpoundingCandidate[];
 }
