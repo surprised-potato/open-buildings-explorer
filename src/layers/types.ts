@@ -58,6 +58,8 @@ export type PowerGridFilters = Record<PowerGridFilterKey, boolean>;
 
 /** Attribute the road inventory layer is coloured by. */
 export type RoadInventoryColorBy = 'class' | 'lanes' | 'surface' | 'speed' | 'jurisdiction' | 'confidence';
+/** NOSEPT 2022 estimate drawn by the socio heatmap layer (a field of the region mass tiles' heat layers). */
+export type SocioHeatmapMetric = 'poor' | 'car' | 'moto' | 'nopipe' | 'nosan' | 'pup' | 'bed';
 
 export type BarangayChoroplethMetric =
   | 'off'
@@ -72,7 +74,14 @@ export type BarangayChoroplethMetric =
   | 'tree_cover_pct'
   | 'pop_density_per_km2'
   | 'children_pct'
-  | 'seniors_pct';
+  | 'seniors_pct'
+  | 'car_hh_pct'
+  | 'poverty_pct'
+  | 'piped_water_pct'
+  | 'sanitation_pct'
+  | 'cars_per_1000'
+  | 'pupils'
+  | 'hospital_beds';
 
 export interface BarangayAnalyticsHub {
   id: string;
@@ -121,6 +130,17 @@ export interface BarangayAnalyticsItem {
   pop_density_per_km2?: number | null;
   children_pct?: number;
   seniors_pct?: number;
+  /** NOSEPT 2022 estimates (scripts/estimate_building_socio.py), summed from buildings. */
+  households?: number;
+  car_hh_pct?: number;
+  moto_hh_pct?: number;
+  poverty_pct?: number;
+  piped_water_pct?: number;
+  sanitation_pct?: number;
+  cars_per_1000?: number | null;
+  /** School enrolment and hospital beds in the barangay (scripts/estimate_facility_capacity.py). */
+  pupils?: number;
+  hospital_beds?: number;
   built_up_pct?: number;
   cropland_pct?: number;
   zonal_com_max?: number | null;
@@ -368,6 +388,7 @@ export interface MapLibreLayerContext {
   buildingConfidenceFilter?: BuildingClassConfidenceFilter;
   powerGridFilters?: PowerGridFilters;
   roadInventoryColorBy?: RoadInventoryColorBy;
+  socioHeatmapMetric?: SocioHeatmapMetric;
   terrainEnabled: boolean;
   terrainExaggeration: number;
   demSource?: DemSource;

@@ -17,6 +17,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useTwinStore } from '../layers/registry';
 import { POWER_GRID_FILTER_OPTIONS } from '../layers/builtins/powerGridLayer';
 import { ROAD_INVENTORY_COLOR_OPTIONS } from '../layers/builtins/roadInventoryLayer';
+import { SOCIO_HEATMAP_METRICS } from '../layers/builtins/socioHeatmapLayer';
 import { Tooltip } from './Tooltip';
 import { OpacityScrubber } from './OpacityScrubber';
 import type {
@@ -27,6 +28,7 @@ import type {
   PopulationSource,
   LayerCategory,
   RoadInventoryColorBy,
+  SocioHeatmapMetric,
   TwinLayerDefinition,
 } from '../layers/types';
 import { SATELLITE_SOURCES, setSatelliteSource, useSatelliteSource } from '../utils/satelliteSource';
@@ -228,6 +230,8 @@ export function LayerDock({
     setAllPowerGridFilters,
     roadInventoryColorBy,
     setRoadInventoryColorBy,
+    socioHeatmapMetric,
+    setSocioHeatmapMetric,
     terrainEnabled,
     setTerrainEnabled,
     terrainExaggeration,
@@ -715,6 +719,37 @@ export function LayerDock({
                               style={{ flex: 1, minWidth: 0, fontSize: 11 }}
                             >
                               {ROAD_INVENTORY_COLOR_OPTIONS.map((o) => (
+                                <option key={o.value} value={o.value}>
+                                  {o.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+
+                        {layer.id === 'socio-heatmap' && (
+                          <div
+                            style={{
+                              marginTop: 6,
+                              paddingTop: 6,
+                              borderTop: '1px dashed var(--border-subtle)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8,
+                              fontSize: 11,
+                            }}
+                          >
+                            <label htmlFor="socio-heatmap-metric" style={{ color: 'var(--text-secondary)' }}>
+                              Show
+                            </label>
+                            <select
+                              id="socio-heatmap-metric"
+                              className="select-input"
+                              value={socioHeatmapMetric}
+                              onChange={(e) => setSocioHeatmapMetric(e.target.value as SocioHeatmapMetric)}
+                              style={{ flex: 1, minWidth: 0, fontSize: 11 }}
+                            >
+                              {SOCIO_HEATMAP_METRICS.map((o) => (
                                 <option key={o.value} value={o.value}>
                                   {o.label}
                                 </option>

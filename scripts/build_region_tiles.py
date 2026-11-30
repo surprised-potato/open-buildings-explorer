@@ -8,13 +8,16 @@ overlap), with its data as plain tile attributes the map can style directly.
 
 Inputs : public/data/<place>/<prefix>_{buildings,roads,base}.pmtiles, building_labels.geojson,
          building_population{,_worldpop}.bin + building_population.json, building_first_seen.bin,
-         building_electrification.bin, building_zonal.bin, building_hazard.bin, building_socio.bin, boundaries.geojson,
+         building_electrification.bin, building_zonal.bin, building_hazard.bin, building_socio.bin,
+         facility_capacity.json, boundaries.geojson,
          new_building_sites.geojson, hazards.geojson, transit_routes.geojson
 Outputs: public/data/_region/
          buildings_<k>.pmtiles  latitude bands of equal building count (GitHub Pages takes files under 100 MB),
                             layer buildings (z14-15, stretched by the map beyond; original attributes + lgu, brgy, res,
                             res_wp, fy, el, zv, zt, hz)
-         mass.pmtiles       mass (100 m cells, z11-13), mass_lo (400 m cells, z8-10), labels (z15)
+         mass.pmtiles       mass (100 m cells, z11-13), mass_lo (400 m cells, z8-10), labels (z15),
+                            heat (100 m cell centres, z12-14) and heat_lo (400 m, z8-11) with NOSEPT sums per cell:
+                            hh, poor, car, moto, nopipe, nosan (households), pup (school pupils), bed (hospital beds)
          roads.pmtiles      roads (all classes, z12-16), roads_major (trunk to tertiary, z8-11)
          base.pmtiles       base (water and land use, z10-15)
          overlays.pmtiles   new_sites, hazards, transit (z10-16)
@@ -49,12 +52,16 @@ MASS_LO_FACTOR = 4
 MAJOR_ROADS = {"motorway", "trunk", "primary", "secondary", "tertiary"}
 LAYER_ZOOMS = {
     "buildings": (14, 15), "labels": (15, 15), "mass": (11, 13), "mass_lo": (8, 10),
+    "heat": (12, 14), "heat_lo": (8, 11),
     "roads": (12, 16), "roads_major": (8, 11), "base": (10, 15),
     "new_sites": (10, 16), "hazards": (10, 16), "transit": (10, 16),
 }
 MAGICS = {"BPOP": 0x504F5042, "BFSN": 0x4E534642, "BELE": 0x454C4542, "BZVL": 0x4C565A42, "BZHD": 0x44485A42,
           "BSOC": 0x434F5342}
 ZONAL_VALUE_UNIT = 5
+# Per-cell sums for the heat / heat_lo point layers: households, poor households, cars, motorcycles, households
+# without piped water / basic sanitation, school pupils, hospital beds.
+HEAT_FIELDS = ("hh", "poor", "car", "moto", "nopipe", "nosan", "pup", "bed")
 # Not used by the app; dropped to keep the buildings file under GitHub's 100 MB per-file limit.
 DROP_PROPS = {"mvt_id", "roof_shape", "roof_color", "facade_color", "orig_name", "orig_bclass", "subtype",
               # POI details come from building_pois.json, not the tiles
@@ -89,7 +96,11 @@ def table_columns(path: Path, kind: str) -> tuple[np.ndarray, dict[str, np.ndarr
         hh = np.frombuffer(buf, "<u2", n, o)
         pov = np.frombuffer(buf, "u1", n, o + 6 * n)
         car = np.frombuffer(buf, "u1", n, o + 9 * n)
-        return ids, {"hh": hh, "pv": np.round(pov / 2.5).astype(int), "cs": np.round(car / 2.5).astype(int)}
+        return ids, {"hh": hh, "pv": np.round(pov / 2.5).astype(int), "cs": np.round(car / 2.5).astype(int),
+                     "_hh": hh / 10.0, "_car": np.frombuffer(buf, "<u2", n, o + 2 * n) / 100.0,
+                     "_moto": np.frombuffer(buf, "<u2", n, o + 4 * n) / 100.0, "_pov": pov / 250.0,
+                     "_pipe": np.frombuffer(buf, "u1", n, o + 10 * n) / 250.0,
+                     "_san": np.frombuffer(buf, "u1", n, o + 11 * n) / 250.0}
     if kind == "BZVL":
         values = np.frombuffer(buf, "<u2", n, o).astype(np.int64) * ZONAL_VALUE_UNIT
         o += 2 * n
@@ -135,13 +146,29 @@ class PlaceData:
             "hz": table_columns(d / "building_hazard.bin", "BZHD"),
             "soc": table_columns(d / "building_socio.bin", "BSOC"),
         }
+        # School pupils (on the school's main building) and hospital beds, from facility_capacity.json
+        self.pupils: dict[bytes, float] = {}
+        self.beds: dict[bytes, float] = {}
+        cap_path = d / "facility_capacity.json"
+        if cap_path.exists():
+            cap = json.loads(cap_path.read_text(encoding="utf-8"))
+            for bid, s in (cap.get("schools") or {}).items():
+                k = uuid_key(bid)
+                if k and s.get("total"):
+                    self.pupils[k] = self.pupils.get(k, 0.0) + float(s["total"])
+            for bid, h in (cap.get("hospitals") or {}).items():
+                k = uuid_key(bid)
+                if k and h.get("beds"):
+                    self.beds[k] = self.beds.get(k, 0.0) + float(h["beds"])
 
     def owned_ids(self) -> np.ndarray:
         t = self.tables["psa"]
         return t[0] if t else np.zeros((0, 16), dtype="u1")
 
     def attributes(self, keys: np.ndarray) -> list[dict[str, Any]]:
-        """Baked attributes for (n,16) keys, omitting what the tables don't have."""
+        """Baked attributes for (n,16) keys, omitting what the tables don't have.
+
+        Keys starting with '_' feed the mass grid only and are stripped before the building tiles are written."""
         out: list[dict[str, Any]] = [{} for _ in range(len(keys))]
         for name, t in self.tables.items():
             if t is None:
@@ -161,12 +188,21 @@ class PlaceData:
                     if int(cols["hh"][r]) > 0:  # only where people live
                         out[i]["cs"] = int(cols["cs"][r])
                         out[i]["pv"] = int(cols["pv"][r])
+                        for c in ("_hh", "_car", "_moto", "_pov", "_pipe", "_san"):
+                            out[i][c] = float(cols[c][r])
                 elif name == "zv":
                     if int(cols["zv"][r]) > 0:
                         out[i]["zv"] = int(cols["zv"][r])
                     out[i]["zt"] = int(cols["zt"][r])
                 else:
                     out[i][name] = int(cols[name][r])
+        if self.pupils or self.beds:
+            for i in range(len(keys)):
+                k = keys[i].tobytes()
+                if k in self.pupils:
+                    out[i]["_pupils"] = self.pupils[k]
+                if k in self.beds:
+                    out[i]["_beds"] = self.beds[k]
         return out
 
 
@@ -187,6 +223,11 @@ def cell_polygon(cx: int, cy: int, size: float) -> dict[str, Any]:
     return {"type": "Polygon", "coordinates": [ring + [ring[0]]]}
 
 
+def _empty_cell() -> dict[str, Any]:
+    return {"n": 0, "area": 0.0, "hsum": 0.0, "hn": 0, "res": 0.0, "res_wp": 0.0, "lit": 0, "scored": 0,
+            "socw": 0.0, "csw": 0.0, "pvw": 0.0, **dict.fromkeys(HEAT_FIELDS, 0.0), "cls": Counter(), "lgu": Counter()}
+
+
 class MassGrid:
     """Buildings summed on a Web Mercator grid (cell size in projected metres, about 1.5% larger on the ground here)."""
 
@@ -200,8 +241,7 @@ class MassGrid:
         key = (int(x // self.size), int(y // self.size))
         c = self.cells.get(key)
         if c is None:
-            c = self.cells[key] = {"n": 0, "area": 0.0, "hsum": 0.0, "hn": 0, "res": 0.0, "res_wp": 0.0,
-                                   "lit": 0, "scored": 0, "socw": 0.0, "csw": 0.0, "pvw": 0.0, "cls": Counter(), "lgu": Counter()}
+            c = self.cells[key] = _empty_cell()
         c["n"] += 1
         c["area"] += area_m2
         if height:
@@ -214,6 +254,16 @@ class MassGrid:
             c["socw"] += w
             c["csw"] += w * attrs["cs"]
             c["pvw"] += w * attrs["pv"]
+        hh = attrs.get("_hh", 0.0)
+        if hh > 0:
+            c["hh"] += hh
+            c["poor"] += hh * attrs["_pov"]
+            c["car"] += attrs["_car"]
+            c["moto"] += attrs["_moto"]
+            c["nopipe"] += hh * (1.0 - attrs["_pipe"])
+            c["nosan"] += hh * (1.0 - attrs["_san"])
+        c["pup"] += attrs.get("_pupils", 0.0)
+        c["bed"] += attrs.get("_beds", 0.0)
         el = attrs.get("el")
         if el in (2, 3, 4, 5):
             c["scored"] += 1
@@ -229,9 +279,8 @@ class MassGrid:
             key = (cx // factor, cy // factor)
             t = g.cells.get(key)
             if t is None:
-                t = g.cells[key] = {"n": 0, "area": 0.0, "hsum": 0.0, "hn": 0, "res": 0.0, "res_wp": 0.0,
-                                    "lit": 0, "scored": 0, "socw": 0.0, "csw": 0.0, "pvw": 0.0, "cls": Counter(), "lgu": Counter()}
-            for k in ("n", "area", "hsum", "hn", "res", "res_wp", "lit", "scored", "socw", "csw", "pvw"):
+                t = g.cells[key] = _empty_cell()
+            for k in ("n", "area", "hsum", "hn", "res", "res_wp", "lit", "scored", "socw", "csw", "pvw", *HEAT_FIELDS):
                 t[k] += c[k]
             t["cls"].update(c["cls"])
             t["lgu"].update(c["lgu"])
@@ -256,6 +305,17 @@ class MassGrid:
                 props["cs"] = round(c["csw"] / c["socw"])
                 props["pv"] = round(c["pvw"] / c["socw"])
             yield {"type": "Feature", "geometry": cell_polygon(cx, cy, self.size), "properties": props}
+
+    def heat_points(self) -> Iterable[dict[str, Any]]:
+        """Cell centres with the NOSEPT sums (HEAT_FIELDS) for the kernel-density heatmap; zero fields are omitted
+        and empty cells skipped."""
+        for (cx, cy), c in self.cells.items():
+            props = {k: round(c[k]) for k in HEAT_FIELDS if round(c[k]) > 0}
+            if not props:
+                continue
+            lon, lat = inv_mercator((cx + 0.5) * self.size, (cy + 0.5) * self.size)
+            yield {"type": "Feature", "geometry": {"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+                   "properties": props}
 
 
 # ---------------------------------------------------------------- extraction
@@ -400,7 +460,7 @@ def build_buildings(places: list[dict[str, Any]], tmp: Path, shards: int = 2) ->
                 unowned += len(orphans)
             for fid, a, lgu in zip(keep_ids, attrs, lgus):
                 props, geom = feats[fid]
-                out_props = {**props, **a}
+                out_props = {**props, **{k: v for k, v in a.items() if not k.startswith("_")}}
                 if lgu:
                     out_props["lgu"] = lgu
                 write_feature(bf, geom, out_props)
@@ -421,9 +481,13 @@ def build_buildings(places: list[dict[str, Any]], tmp: Path, shards: int = 2) ->
             print(f"  {slug}: {len(keep_ids):,} written ({time.time() - t0:.0f}s)", flush=True)
 
     mpath, mlpath = tmp / "mass.geojsonl", tmp / "mass_lo.geojsonl"
-    for grid, path in ((mass, mpath), (mass.coarsen(MASS_LO_FACTOR), mlpath)):
+    hpath, hlpath = tmp / "heat.geojsonl", tmp / "heat_lo.geojsonl"
+    for grid, path, hp in ((mass, mpath, hpath), (mass.coarsen(MASS_LO_FACTOR), mlpath, hlpath)):
         with path.open("w", encoding="utf-8") as fh:
             for f in grid.features():
+                fh.write(json.dumps(f, separators=(",", ":")) + "\n")
+        with hp.open("w", encoding="utf-8") as fh:
+            for f in grid.heat_points():
                 fh.write(json.dumps(f, separators=(",", ":")) + "\n")
     # Buildings in latitude bands of equal count, one file each: GitHub Pages rejects files over 100 MB.
     edges = np.quantile(np.array(lats), np.linspace(0, 1, shards + 1)[1:-1]) if shards > 1 else np.array([])
@@ -443,7 +507,8 @@ def build_buildings(places: list[dict[str, Any]], tmp: Path, shards: int = 2) ->
             old.unlink()
     (OUT / "buildings.pmtiles").unlink(missing_ok=True)
     # Mass cells and labels in their own file (one source for the zoomed-out view and the labels).
-    to_pmtiles({"mass": mpath, "mass_lo": mlpath, "labels": lpath}, OUT / "mass.pmtiles")
+    to_pmtiles({"mass": mpath, "mass_lo": mlpath, "heat": hpath, "heat_lo": hlpath, "labels": lpath},
+               OUT / "mass.pmtiles")
     zmin, zmax = LAYER_ZOOMS["buildings"]
     at_max = sum(count_at_zoom(o, "buildings", zmax) for o in outs)
     at_min = sum(count_at_zoom(o, "buildings", zmin) for o in outs)

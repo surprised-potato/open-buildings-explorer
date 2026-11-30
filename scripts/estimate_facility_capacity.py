@@ -33,6 +33,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from place import REPO_ROOT  # noqa: E402
+from estimate_building_socio import merge_barangay_fields  # noqa: E402
 
 DATA = REPO_ROOT / "public" / "data"
 NOSEPT = REPO_ROOT / "config" / "demographics" / "nosept_2022.json"
@@ -109,6 +110,13 @@ def school_age(slug: str) -> dict[str, float]:
         for k in ("age_0_4", "age_5_14", "age_15_24"):
             tot[k] += r.get(k) or 0
     return {lv: SCHOOL_AGE[lv](tot) for lv in LEVELS}
+
+
+def facility_barangay_fields(brgys: dict[str, dict], all_names=()) -> dict[str, dict]:
+    """Choropleth fields per barangay: school pupils and hospital beds (0 for barangays with neither)."""
+    out = {b: {"pupils": 0, "hospital_beds": 0} for b in all_names}
+    out.update({b: {"pupils": int(v.get("students", 0)), "hospital_beds": int(v.get("beds", 0))} for b, v in brgys.items()})
+    return out
 
 
 def main() -> int:
@@ -238,6 +246,7 @@ def main() -> int:
             "barangays": {b: {"students": round(brgy_students.get(b, 0)), "beds": round(brgy_beds.get(b, 0))} for b in set(brgy_students) | set(brgy_beds)},
         }
         (DATA / slug / "facility_capacity.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+        merge_barangay_fields(DATA / slug, lambda pops: facility_barangay_fields(doc["barangays"], pops))
         summary["lgus"][slug] = {
             "schools": len(out_schools), "students": round(sum(s["total"] for s in out_schools.values())),
             "hospitals_listed": len(listed), "hospitals_matched": sum(1 for h in out_hosp.values() if h.get("match_score")),

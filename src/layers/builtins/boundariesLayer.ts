@@ -126,6 +126,57 @@ export const CHOROPLETH_CONFIG: Record<
     unit: '',
     breaks: [3000, 6000, 15000, 30000, 45000],
   },
+  car_hh_pct: {
+    metric: 'car_hh_pct',
+    label: 'Households with a car (%, NOSEPT 2022 estimate)',
+    shortLabel: 'Car HH %',
+    unit: '%',
+    breaks: [0, 5, 10, 20, 35],
+  },
+  poverty_pct: {
+    metric: 'poverty_pct',
+    label: 'Households below the poverty line (%, NOSEPT 2022 estimate)',
+    shortLabel: 'Poverty %',
+    unit: '%',
+    breaks: [0, 10, 20, 30, 45],
+  },
+  piped_water_pct: {
+    metric: 'piped_water_pct',
+    label: 'Households with piped water, level 3 (%, NOSEPT 2022 estimate)',
+    shortLabel: 'Piped water %',
+    unit: '%',
+    breaks: [0, 20, 40, 60, 80],
+  },
+  sanitation_pct: {
+    metric: 'sanitation_pct',
+    label: 'Households with basic sanitation (%, NOSEPT 2022 estimate)',
+    shortLabel: 'Sanitation %',
+    unit: '%',
+    breaks: [0, 40, 60, 75, 90],
+  },
+  cars_per_1000: {
+    metric: 'cars_per_1000',
+    label: 'Private cars per 1,000 residents (NOSEPT 2022 estimate)',
+    shortLabel: 'Cars/1,000',
+    unit: '/1,000',
+    breaks: [0, 5, 15, 30, 60],
+  },
+  pupils: {
+    metric: 'pupils',
+    label: 'School pupils enrolled (NOSEPT 2022 / DepEd estimate)',
+    shortLabel: 'Pupils',
+    unit: ' pupils',
+    breaks: [0, 200, 800, 2000, 5000],
+    logScale: true,
+  },
+  hospital_beds: {
+    metric: 'hospital_beds',
+    label: 'Hospital beds (NOSEPT 2022, typical beds where unlisted)',
+    shortLabel: 'Hospital beds',
+    unit: ' beds',
+    breaks: [0, 10, 50, 150, 400],
+    logScale: true,
+  },
 };
 
 /**

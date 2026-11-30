@@ -15,6 +15,7 @@ import { recordsOverlayLayer } from './recordsOverlayLayer';
 import { roadsLayer } from './roadsLayer';
 import { getRoadInventoryLegend, roadInventoryLayer } from './roadInventoryLayer';
 import { scenarioLayer } from './scenarioLayer';
+import { getSocioHeatmapLegend, socioHeatmapLayer } from './socioHeatmapLayer';
 import { terrainLayer } from './terrainLayer';
 import { transitLayer } from './transitLayer';
 import { unelectrifiedLayer } from './unelectrifiedLayer';
@@ -35,6 +36,7 @@ export const BUILTIN_LAYERS: TwinLayerDefinition[] = [
   unelectrifiedLayer,
   boundariesLayer,
   poiHeatmapLayer,
+  socioHeatmapLayer,
   buildingsLayer,
   newBuildingsLayer,
   recordsOverlayLayer,
@@ -62,6 +64,8 @@ export {
   roadsLayer,
   roadInventoryLayer,
   getRoadInventoryLegend,
+  socioHeatmapLayer,
+  getSocioHeatmapLegend,
   terrainLayer,
   transitLayer,
   unelectrifiedLayer,

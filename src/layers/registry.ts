@@ -50,6 +50,7 @@ import type {
   PowerGridFilters,
   RoadInventoryColorBy,
   SearchablePlaceItem,
+  SocioHeatmapMetric,
   SelectedFeature,
   TwinLayerDefinition,
   TwinManifest,
@@ -75,6 +76,7 @@ interface PersistedPrefs {
   buildingConfidenceFilter?: BuildingClassConfidenceFilter;
   powerGridFilters?: Partial<PowerGridFilters>;
   roadInventoryColorBy?: RoadInventoryColorBy;
+  socioHeatmapMetric?: SocioHeatmapMetric;
   terrainEnabled?: boolean;
   terrainExaggeration?: number;
   sunHour?: number;
@@ -107,6 +109,8 @@ export interface TwinStoreContextValue {
   setAllPowerGridFilters: (enabled: boolean) => void;
   roadInventoryColorBy: RoadInventoryColorBy;
   setRoadInventoryColorBy: (by: RoadInventoryColorBy) => void;
+  socioHeatmapMetric: SocioHeatmapMetric;
+  setSocioHeatmapMetric: (metric: SocioHeatmapMetric) => void;
   terrainEnabled: boolean;
   setTerrainEnabled: (enabled: boolean) => void;
   terrainExaggeration: number;
@@ -379,6 +383,9 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
   );
   const [roadInventoryColorBy, setRoadInventoryColorBy] = useState<RoadInventoryColorBy>(
     () => persisted.roadInventoryColorBy ?? 'class'
+  );
+  const [socioHeatmapMetric, setSocioHeatmapMetric] = useState<SocioHeatmapMetric>(
+    () => persisted.socioHeatmapMetric ?? 'poor'
   );
   const [terrainEnabled, setTerrainEnabledState] = useState<boolean>(
     () => initialUrlState.terrainEnabled ?? persisted.terrainEnabled ?? true
@@ -759,6 +766,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       buildingConfidenceFilter,
       powerGridFilters,
       roadInventoryColorBy,
+      socioHeatmapMetric,
       terrainEnabled,
       terrainExaggeration,
       sunHour,
@@ -775,6 +783,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     buildingConfidenceFilter,
     powerGridFilters,
     roadInventoryColorBy,
+    socioHeatmapMetric,
     terrainEnabled,
     terrainExaggeration,
     sunHour,
@@ -1018,6 +1027,8 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       setPowerGridFilter,
       setAllPowerGridFilters,
       setRoadInventoryColorBy,
+      socioHeatmapMetric,
+      setSocioHeatmapMetric,
       terrainEnabled,
       setTerrainEnabled,
       terrainExaggeration,
@@ -1108,6 +1119,8 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       setPowerGridFilter,
       setAllPowerGridFilters,
       setRoadInventoryColorBy,
+      socioHeatmapMetric,
+      setSocioHeatmapMetric,
       terrainEnabled,
       setTerrainEnabled,
       terrainExaggeration,

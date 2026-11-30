@@ -288,6 +288,7 @@ def main() -> int:
             "assumptions": ASSUMPTIONS,
         }
         (DATA / slug / "building_socio.json").write_text(json.dumps(meta, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+        merge_barangay_fields(DATA / slug, lambda pops: barangay_fields(p["names"], meta["perBarangay"], pops))
 
     summary = {
         "car_income_elasticity": round(k_car, 3),
@@ -330,6 +331,55 @@ def per_barangay(p: dict) -> list[dict]:
             "sanitation": round(float((h * p["sanitation"][m]).sum()) / hs, 3),
         })
     return out
+
+
+def barangay_fields(names: list[str], per_brgy: list[dict | None], population: dict[str, float]) -> dict[str, dict]:
+    """Choropleth fields per barangay from building_socio.json's perBarangay rows (shares as percents)."""
+    out: dict[str, dict] = {}
+    for name, r in zip(names, per_brgy):
+        if not r:
+            continue
+        pop = population.get(name) or 0
+        out[name] = {
+            "households": int(r["households"]),
+            "car_hh_pct": round(100 * r["carShare"], 1),
+            "moto_hh_pct": round(100 * r["motoShare"], 1),
+            "poverty_pct": round(100 * r["poverty"], 1),
+            "piped_water_pct": round(100 * r["pipedWater"], 1),
+            "sanitation_pct": round(100 * r["sanitation"], 1),
+            "cars_per_1000": round(1000 * r["cars"] / pop, 1) if pop > 0 else None,
+        }
+    return out
+
+
+def merge_barangay_fields(lgu_dir: Path, make_fields) -> int:
+    """Merge per-barangay fields into boundaries.geojson barangay features and barangay_analytics.json rows, by name.
+
+    make_fields is a dict or a callable taking {barangay name: population} (from boundaries.geojson) and returning one.
+    Returns the number of boundary features updated."""
+    bpath = lgu_dir / "boundaries.geojson"
+    if not bpath.exists():
+        return 0
+    fc = json.loads(bpath.read_text(encoding="utf-8"))
+    brgys = [f for f in fc["features"] if f["properties"].get("level") == "barangay"]
+    if callable(make_fields):
+        fields = make_fields({f["properties"].get("name"): f["properties"].get("population") or 0 for f in brgys})
+    else:
+        fields = make_fields
+    n = 0
+    for f in brgys:
+        if f["properties"].get("name") in fields:
+            f["properties"].update(fields[f["properties"]["name"]])
+            n += 1
+    bpath.write_text(json.dumps(fc, separators=(",", ":")), encoding="utf-8")
+    ap_path = lgu_dir / "barangay_analytics.json"
+    if ap_path.exists():
+        an = json.loads(ap_path.read_text(encoding="utf-8"))
+        for row in an.get("barangays", []):
+            if row.get("name") in fields:
+                row.update(fields[row["name"]])
+        ap_path.write_text(json.dumps(an, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    return n
 
 
 def write_place(slug: str, p: dict) -> None:
