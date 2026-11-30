@@ -49,6 +49,7 @@ import {
   createGoogleSatelliteSession,
 } from '../utils/googleTiles';
 import { buildGoogleKeylessStyle, useSatelliteSource } from '../utils/satelliteSource';
+import { pickMapFeature } from '../utils/mapPick';
 import { loadMobilityDataset } from '../utils/mobilityLoader';
 import { MobilitySimulation, setActiveSimulation } from '../utils/mobilitySim';
 import type {
@@ -179,6 +180,9 @@ const LOS_RGB = {
 };
 /** Share of the gap to a followed traveller closed each frame (smooth tracking, quick catch-up after a gesture). */
 const FOLLOW_GLIDE = 0.3;
+/** Area layers a click selects only when no road, junction, stream or other feature is within reach. */
+const BACKGROUND_PICK_LAYERS: ReadonlySet<string> = new Set([BOUNDARIES_FILL_ID]);
+const NO_BACKGROUND_LAYERS: ReadonlySet<string> = new Set();
 
 const ESRI_SATELLITE_STYLE: StyleSpecification = {
   version: 8,
@@ -1840,16 +1844,15 @@ export function TwinViewport({
         .map((m) => m.mapLayerId)
         .filter((id) => Boolean(map.getLayer(id)));
 
-      const features =
+      const picked =
         !hoveringDeck && activeLayerIds.length > 0
-          ? map.queryRenderedFeatures(e.point, { layers: activeLayerIds })
-          : [];
+          ? pickMapFeature(map, e.point, activeLayerIds, BACKGROUND_PICK_LAYERS)
+          : null;
 
-      const hoveredBuilding = features.find(
-        (f) =>
-          isBuildingLayerId(f.layer?.id) ||
-          f.layer?.id === BUILDINGS_LABELS_LAYER_ID
-      );
+      const hoveredBuilding =
+        picked && (isBuildingLayerId(picked.layer?.id) || picked.layer?.id === BUILDINGS_LABELS_LAYER_ID)
+          ? picked
+          : undefined;
       const nextHoveredId =
         (hoveredBuilding?.properties?.id as string | number | undefined) ??
         hoveredBuilding?.id ??
@@ -1869,8 +1872,7 @@ export function TwinViewport({
       }
 
       const hasInteractiveHit =
-        hoveringDeck ||
-        features.some((f) => f.layer?.id !== 'boundaries-fill');
+        hoveringDeck || (picked !== null && !BACKGROUND_PICK_LAYERS.has(picked.layer?.id ?? ''));
       canvas.style.cursor = hasInteractiveHit ? 'pointer' : '';
     };
 
@@ -1888,8 +1890,8 @@ export function TwinViewport({
       // Plan view tools: pick roads / junctions, draw a road.
       if (getPlanState().tool !== 'none') {
         const box: [maplibregl.PointLike, maplibregl.PointLike] = [
-          [e.point.x - 6, e.point.y - 6],
-          [e.point.x + 6, e.point.y + 6],
+          [e.point.x - 10, e.point.y - 10],
+          [e.point.x + 10, e.point.y + 10],
         ];
         const present = (ids: string[]) => ids.filter((id) => Boolean(map.getLayer(id)));
         const lineIds = present([ROAD_INV_LINE_ID]);
@@ -2130,12 +2132,11 @@ export function TwinViewport({
       if (wsState.loaded && map.getLayer(WATERSHED_STREAMS_LINE_ID)) {
         const wsLayers = [WATERSHED_CANDIDATES_ID, WATERSHED_STREAMS_LINE_ID].filter((id) => map.getLayer(id));
         if (wsLayers.length > 0) {
-          const box: [[number, number], [number, number]] = [
-            [e.point.x - 8, e.point.y - 8],
-            [e.point.x + 8, e.point.y + 8],
-          ];
-          const hits = map.queryRenderedFeatures(box, { layers: wsLayers });
-          const hit = hits.find((f) => typeof f.properties?.reach_id === 'number' || typeof f.properties?.id === 'number');
+          const nearest = pickMapFeature(map, e.point, wsLayers, NO_BACKGROUND_LAYERS);
+          const hit =
+            nearest && (typeof nearest.properties?.reach_id === 'number' || typeof nearest.properties?.id === 'number')
+              ? nearest
+              : undefined;
           if (hit) {
             const rid =
               typeof hit.properties?.reach_id === 'number'
@@ -2171,22 +2172,15 @@ export function TwinViewport({
         return;
       }
 
-      const features = map.queryRenderedFeatures(e.point, {
-        layers: activeLayerIds,
-      });
+      // Nearby roads, junctions, streams and points win over the area under the cursor; the barangay
+      // fill is chosen only when nothing else is within reach (see utils/mapPick.ts).
+      const preferred = pickMapFeature(map, e.point, activeLayerIds, BACKGROUND_PICK_LAYERS);
 
-      if (features.length === 0) {
+      if (!preferred) {
         setSelectedFeature(null);
         setSelectedBarangayName(null);
         return;
       }
-
-      // Prefer buildings (or their z16+ POI labels) and custom layers over background barangay polygons
-      const preferred =
-        features.find((f) => f.layer?.id === BUILDINGS_LABELS_LAYER_ID) ??
-        features.find((f) => isBuildingLayerId(f.layer?.id)) ??
-        features.find((f) => f.layer?.id !== BOUNDARIES_FILL_ID) ??
-        features[0];
 
       const meta = pickableLayerMetaRef.current.find(
         (m) => m.mapLayerId === preferred.layer?.id
