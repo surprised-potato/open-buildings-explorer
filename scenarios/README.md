@@ -19,6 +19,8 @@ browser.
 - `utility`: how the scenario is scored (`weights` for `tripTime`, `signalDelay`, `congestedLinks`, `speed`,
   `tripLength`, `unreachable`; see `src/scenario/utility.ts`). `U = -sum(weight x change in %)`, higher is better.
 
+Examples for Bacolod: `river-bridges-closed.json` (closures) and `junction-controls.json` (turn bans, stops, give way, a one-way street and a utility).
+
 Segment ids refer to `public/data/<place>/road_inventory.json`, and node and edge ids to that place's
 `mobility_network.bin`. `base` records the network size the scenario was drawn on, and the app warns when it
 no longer matches (after an OSM refresh).

@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "id": "bacolod-junction-controls",
+  "name": "Junction controls, turn bans and a one-way street (Lacson St, Gonzaga St)",
+  "place": "bacolod",
+  "notes": "Example using the junction, direction and utility edits. No left turns or U-turns on the Lacson Street approaches at Lizares Avenue; a four-way stop at Fortich St x Palanca Ave; give way at San Jose Ave x San Vicente Ave; Gonzaga Street one-way from node 7240 towards node 7249. The last edit (a left-turn ban at Lacson St x B. S. Aquino Jr. Drive) is switched off to show how edits are toggled. Node and edge ids refer to mobility_network.bin of the 2026-11-26 OSM snapshot.",
+  "createdAt": "2026-12-01T00:00:00Z",
+  "base": {
+    "nNodes": 14480,
+    "nEdges": 37549,
+    "segments": 23294
+  },
+  "utility": {
+    "weights": {
+      "tripTime": 3,
+      "signalDelay": 3,
+      "congestedLinks": 10,
+      "speed": 2,
+      "tripLength": 1,
+      "unreachable": 8
+    }
+  },
+  "edits": [
+    {
+      "id": "lacson-lizares-no-left",
+      "kind": "junction",
+      "label": "Lacson St x Lizares Ave: no left or U-turn from Lacson",
+      "node": 5721,
+      "approaches": [
+        {
+          "edge": 36297,
+          "banTurns": [
+            "left",
+            "u"
+          ]
+        },
+        {
+          "edge": 14783,
+          "banTurns": [
+            "left",
+            "u"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fortich-palanca-allway",
+      "kind": "junction",
+      "label": "Fortich St x Palanca Ave: four-way stop",
+      "node": 10403,
+      "control": "allway-stop"
+    },
+    {
+      "id": "sanjose-sanvicente-yield",
+      "kind": "junction",
+      "label": "San Jose Ave x San Vicente Ave: give way",
+      "node": 12710,
+      "control": "yield"
+    },
+    {
+      "id": "gonzaga-oneway",
+      "kind": "direction",
+      "label": "Gonzaga Street one-way (node 7240 to 7249)",
+      "flow": "ab",
+      "segments": [
+        239,
+        240,
+        241,
+        242,
+        243,
+        244,
+        245,
+        246,
+        247,
+        248
+      ]
+    },
+    {
+      "id": "aquino-no-left",
+      "kind": "junction",
+      "label": "Lacson St x B. S. Aquino Jr. Dr: no left from NE (off)",
+      "enabled": false,
+      "node": 13118,
+      "approaches": [
+        {
+          "edge": 35143,
+          "banTurns": [
+            "left"
+          ]
+        }
+      ]
+    }
+  ]
+}
