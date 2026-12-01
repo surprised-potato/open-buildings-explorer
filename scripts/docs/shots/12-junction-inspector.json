@@ -1,0 +1,38 @@
+{
+ "url": "http://localhost:5173/#place=bacolod&lng=122.94615&lat=10.65965&z=18.6&p=0&b=0&v=plan",
+ "do": [
+  {
+   "wait": 30000
+  },
+  {
+   "eval": "__d.click('Junction')"
+  },
+  {
+   "wait": 2000
+  },
+  {
+   "eval": "__d.clickAt(122.94615,10.659649)"
+  },
+  {
+   "wait": 4000
+  },
+  {
+   "eval": "__d.click('Scenario', '.insp-road')"
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "eval": "__d.text('[aria-label=\"Scenario: junction\"]')"
+  },
+  {
+   "eval": "(window.__twinMap.panBy([340,40],{animate:false}),1)"
+  },
+  {
+   "wait": 3000
+  },
+  {
+   "shot": "12-junction-inspector.png"
+  }
+ ]
+}

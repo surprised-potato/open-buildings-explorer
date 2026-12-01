@@ -1,0 +1,41 @@
+{
+ "url": "http://localhost:5173/#place=bacolod&lng=122.94615&lat=10.65965&z=18.8&p=0&b=0&v=plan",
+ "do": [
+  {
+   "wait": 30000
+  },
+  {
+   "eval": "__d.click('Junction')"
+  },
+  {
+   "wait": 2000
+  },
+  {
+   "eval": "__d.clickAt(122.94615,10.659649)"
+  },
+  {
+   "wait": 4000
+  },
+  {
+   "eval": "__d.click('Scenario', '.insp-road')"
+  },
+  {
+   "wait": 1000
+  },
+  {
+   "eval": "(()=>{const s=document.querySelector('[aria-label=\"Lane reachability exit\"]'); if(!s) return 'none'; const opts=[...s.options].filter(o=>o.value); const o=opts.find(o=>/Lacson/.test(o.textContent))||opts[0]; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,o.value); s.dispatchEvent(new Event('change',{bubbles:true})); return o.textContent})()"
+  },
+  {
+   "wait": 3000
+  },
+  {
+   "eval": "(window.__twinMap.panBy([340,40],{animate:false}),1)"
+  },
+  {
+   "wait": 3000
+  },
+  {
+   "shot": "13-reachability.png"
+  }
+ ]
+}

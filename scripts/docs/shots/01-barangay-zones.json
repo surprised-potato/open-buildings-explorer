@@ -1,0 +1,26 @@
+{
+ "url": "http://localhost:5173/#place=bacolod&lng=122.98500&lat=10.66200&z=12.3&p=0&b=0",
+ "do": [
+  {
+   "wait": 30000
+  },
+  {
+   "eval": "__d.click('Population Density')"
+  },
+  {
+   "wait": 4000
+  },
+  {
+   "eval": "__d.clickAt(122.9583,10.6685)"
+  },
+  {
+   "wait": 4000
+  },
+  {
+   "eval": "__d.text('.hud-inspector, [aria-label=Inspector], aside')"
+  },
+  {
+   "shot": "01-barangay-zones.png"
+  }
+ ]
+}

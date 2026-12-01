@@ -1,0 +1,11 @@
+{
+ "url": "http://localhost:5173/#place=bacolod&lng=122.95558&lat=10.66941&z=18.7&p=0&b=0&v=plan",
+ "do": [
+  {
+   "wait": 90000
+  },
+  {
+   "shot": "09-signal-junction.png"
+  }
+ ]
+}

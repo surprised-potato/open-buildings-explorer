@@ -1,0 +1,11 @@
+{
+ "url": "http://localhost:5173/#place=bacolod&lng=122.92128&lat=10.60462&z=18.2&p=0&b=0&v=plan",
+ "do": [
+  {
+   "wait": 100000
+  },
+  {
+   "shot": "10-carriageway-split.png"
+  }
+ ]
+}

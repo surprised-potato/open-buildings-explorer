@@ -1,0 +1,41 @@
+{
+ "url": "http://localhost:5173/#place=bacolod&lng=122.94800&lat=10.66400&z=15.6&p=0&b=0",
+ "do": [
+  {
+   "wait": 30000
+  },
+  {
+   "eval": "__d.click('Collapse questions')"
+  },
+  {
+   "wait": 800
+  },
+  {
+   "eval": "__d.click('Roads')"
+  },
+  {
+   "wait": 800
+  },
+  {
+   "eval": "__d.click('Road inventory')"
+  },
+  {
+   "wait": 6000
+  },
+  {
+   "eval": "__d.clickAt(122.94615,10.6625)"
+  },
+  {
+   "wait": 3000
+  },
+  {
+   "eval": "__d.click('Details', '.insp-road')"
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "shot": "07-road-inventory.png"
+  }
+ ]
+}

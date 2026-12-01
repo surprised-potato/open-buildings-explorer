@@ -1,0 +1,29 @@
+{
+ "url": "http://localhost:5173/#place=bacolod&lng=122.96250&lat=10.68000&z=16.2&p=40&b=0",
+ "do": [
+  {
+   "wait": 30000
+  },
+  {
+   "eval": "__d.click('Collapse questions')"
+  },
+  {
+   "wait": 800
+  },
+  {
+   "eval": "__d.click('Show Campuses')"
+  },
+  {
+   "wait": 5000
+  },
+  {
+   "eval": "__d.clickAt(122.9628,10.6797)"
+  },
+  {
+   "wait": 4000
+  },
+  {
+   "shot": "06-campuses.png"
+  }
+ ]
+}

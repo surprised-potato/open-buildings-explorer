@@ -1,0 +1,20 @@
+{
+ "url": "http://localhost:5173/#place=bacolod&lng=122.95550&lat=10.66850&z=16.4&p=50&b=-20&cm=population&ps=wp",
+ "do": [
+  {
+   "wait": 35000
+  },
+  {
+   "eval": "__d.click('Collapse questions')"
+  },
+  {
+   "wait": 800
+  },
+  {
+   "eval": "__d.click('Legend')"
+  },
+  {
+   "shot": "03-building-residents-worldpop.png"
+  }
+ ]
+}

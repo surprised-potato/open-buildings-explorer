@@ -1,0 +1,38 @@
+{
+ "url": "http://localhost:5173/#place=bacolod&lng=122.95000&lat=10.66500&z=14&p=0&b=0&v=plan",
+ "do": [
+  {
+   "wait": 30000
+  },
+  {
+   "eval": "(async()=>{__d.click('Scenario', '[aria-label=\"Traffic panel\"]'); await new Promise(r=>setTimeout(r,1500)); const s=document.querySelector('[aria-label=\"Load an example\"]'); if(!s) return 'no select'; const o=[...s.options].find(o=>/junction/i.test(o.textContent)||/junction/i.test(o.value))||[...s.options].find(o=>o.value); window.confirm=()=>true; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,o.value); s.dispatchEvent(new Event('change',{bubbles:true})); return o.textContent})()"
+  },
+  {
+   "wait": 8000
+  },
+  {
+   "eval": "__d.click('Compare', '[aria-label=\"Traffic panel\"]')"
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "eval": "__d.click('Compare AM peak')"
+  },
+  {
+   "wait": 420000
+  },
+  {
+   "eval": "__d.click('Compare', '[aria-label=\"Traffic panel\"]')"
+  },
+  {
+   "wait": 2000
+  },
+  {
+   "eval": "__d.text('[aria-label=\"Traffic scenario\"]')"
+  },
+  {
+   "shot": "18-compare.png"
+  }
+ ]
+}

@@ -4,6 +4,8 @@ Each file is one scenario: an ordered list of edits to a place's simulation netw
 in `src/scenario/types.ts` (`Scenario`, `ScenarioEdit`) and applied by `src/scenario/applyScenario.ts` in the
 browser.
 
+How the simulation that runs these scenarios works (zones, demand, lanes, junction rules, live edits): [docs/traffic-simulation.md](../docs/traffic-simulation.md).
+
 - `close`: closes roads (inventory `segments` or simulation `edges`), optionally only for some `modes`.
 - `modify`: changes `lanesPerDir`, `lanesFwd` / `lanesBwd` (lanes along / against the OSM way, segments only;
   0 takes that direction away, so the road becomes one-way the other way with its own lanes),

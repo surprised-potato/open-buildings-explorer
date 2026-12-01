@@ -241,13 +241,15 @@ export function laneDetailVisible(map: maplibregl.Map): boolean {
 }
 
 function setData(map: maplibregl.Map, id: string, data: FC) {
+  // a map that was removed (place change, React remount) has no style left; nothing to update
+  if (!(map as unknown as { style?: unknown }).style) return;
   (map.getSource(id) as maplibregl.GeoJSONSource | undefined)?.setData(data as never);
 }
 
 /** Recompute what changed: the static sources when the network changed, the dynamic source always. */
 export function refreshLaneDetail(map: maplibregl.Map): void {
   const ms = mapStates.get(map);
-  if (!ms?.ready || !ms.visible) return;
+  if (!ms?.ready || !ms.visible || !(map as unknown as { style?: unknown }).style) return;
   const ds = currentDataset();
   if (!ds) return;
   const c = artContext(ds);

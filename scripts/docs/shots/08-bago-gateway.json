@@ -1,0 +1,11 @@
+{
+ "url": "http://localhost:5173/#place=bago&lng=122.91500&lat=10.59250&z=16.6&p=0&b=0&v=plan",
+ "do": [
+  {
+   "wait": 90000
+  },
+  {
+   "shot": "08-bago-gateway.png"
+  }
+ ]
+}

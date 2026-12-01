@@ -1,0 +1,32 @@
+{
+ "url": "http://localhost:5173/#place=bacolod&lng=122.94650&lat=10.65990&z=16.5&p=0&b=0&v=plan",
+ "do": [
+  {
+   "wait": 30000
+  },
+  {
+   "eval": "__d.click('60x')"
+  },
+  {
+   "wait": 40000
+  },
+  {
+   "eval": "__d.click('Close')"
+  },
+  {
+   "wait": 500
+  },
+  {
+   "eval": "(async()=>{const m=window.__twinMap; const fs=m.queryRenderedFeatures({layers:['road-inventory-line']}).filter(f=>/Lacson/.test(f.properties.name||'')); if(!fs.length) return 'none'; const g=fs[0].geometry; const cs=g.type==='LineString'?g.coordinates:g.coordinates[0]; const a=cs[0], b=cs[cs.length-1]; const pt=[(a[0]+b[0])/2,(a[1]+b[1])/2]; m.jumpTo({center:pt}); await new Promise(r=>setTimeout(r,1500)); return [fs[0].properties.name, __d.clickAt(pt[0],pt[1])]})()"
+  },
+  {
+   "wait": 45000
+  },
+  {
+   "eval": "__d.text('[aria-label=\"Edits made while running\"]')"
+  },
+  {
+   "shot": "17-closure-marker.png"
+  }
+ ]
+}

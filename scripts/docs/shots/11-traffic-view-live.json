@@ -1,0 +1,17 @@
+{
+ "url": "http://localhost:5173/#place=bacolod&lng=122.95200&lat=10.66800&z=14.6&p=0&b=0&v=plan",
+ "do": [
+  {
+   "wait": 30000
+  },
+  {
+   "eval": "__d.click('60x')"
+  },
+  {
+   "wait": 90000
+  },
+  {
+   "shot": "11-traffic-view-live.png"
+  }
+ ]
+}

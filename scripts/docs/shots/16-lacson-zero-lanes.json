@@ -1,0 +1,41 @@
+{
+ "url": "http://localhost:5173/#place=bacolod&lng=122.94650&lat=10.65990&z=18.6&p=0&b=0&v=plan",
+ "do": [
+  {
+   "wait": 30000
+  },
+  {
+   "eval": "__d.click('Select')"
+  },
+  {
+   "eval": "(()=>{const m=window.__twinMap; const fs=m.queryRenderedFeatures({layers:['road-inventory-line']}).filter(f=>/Lacson/.test(f.properties.name||'')); if(!fs.length) return 'none'; const g=fs[0].geometry; const cs=g.type==='LineString'?g.coordinates:g.coordinates[0]; const a=cs[0], b=cs[cs.length-1]; const pt=[(a[0]+b[0])/2,(a[1]+b[1])/2]; __d.clickAt(pt[0],pt[1]); m.jumpTo({center: pt, zoom: 19}); return [fs[0].properties.seg, fs[0].properties.lanes]})()"
+  },
+  {
+   "wait": 3000
+  },
+  {
+   "eval": "__d.click('Scenario', '.insp-road')"
+  },
+  {
+   "wait": 800
+  },
+  {
+   "eval": "(()=>{const b=[...document.querySelectorAll('button')].filter(x=>(x.getAttribute('aria-label')||'').startsWith('Fewer lanes'))[1]; if(!b||b.disabled) return 'none/disabled'; b.click(); return b.getAttribute('aria-label')})()"
+  },
+  {
+   "wait": 2500
+  },
+  {
+   "eval": "(()=>{const b=[...document.querySelectorAll('button')].filter(x=>(x.getAttribute('aria-label')||'').startsWith('Fewer lanes'))[1]; if(!b||b.disabled) return 'none/disabled'; b.click(); return b.getAttribute('aria-label')})()"
+  },
+  {
+   "wait": 7000
+  },
+  {
+   "eval": "__d.text('[aria-label=\"Scenario: road\"]')"
+  },
+  {
+   "shot": "16-lacson-zero-lanes.png"
+  }
+ ]
+}

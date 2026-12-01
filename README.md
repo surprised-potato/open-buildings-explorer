@@ -11,6 +11,8 @@ npm test                   # tests
 
 Data pipeline and every layer's source, licence and rebuild command: see [datalayers.md](datalayers.md).
 
+How the traffic simulation works, from barangay zones and building trip ends to lane-level traffic and live road and junction edits: see [docs/traffic-simulation.md](docs/traffic-simulation.md).
+
 ## Data attribution
 - © OpenStreetMap contributors (ODbL), Overture Maps Foundation buildings and places (ODbL / CDLA), Project NOAH storm surge hazard maps, University of the Philippines (ODbL).
 - Philippine Statistics Authority 2020 census (CC BY, via HDX); WorldPop 100 m population grid (CC BY 4.0); ESA WorldCover 2021 (CC BY 4.0).
