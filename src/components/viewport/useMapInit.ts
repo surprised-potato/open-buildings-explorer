@@ -244,7 +244,7 @@ export function useMapInit(ctx: MapInitContext): void {
         ];
         const arrow = map.queryRenderedFeatures(box, { layers: [LANE_ARROW_LAYER] })[0];
         setHoverApproach(arrow ? Number(arrow.properties?.edge) : null);
-        if (getPlanState().tool === 'select' && map.getLayer(ROAD_INV_LINE_ID) && map.getZoom() >= 15) {
+        if (getPlanState().tool !== 'road' && getPlanState().tool !== 'none' && map.getLayer(ROAD_INV_LINE_ID) && map.getZoom() >= 15) {
           const road = arrow ? undefined : map.queryRenderedFeatures(box, { layers: [ROAD_INV_LINE_ID] }).find((f) => typeof f.properties?.seg === 'number');
           setHoverSegment(road ? (road.properties!.seg as number) : null);
         }
@@ -369,7 +369,7 @@ export function useMapInit(ctx: MapInitContext): void {
         const node = junctionHit ? (junctionHit.properties!.sim_node as number) : plateHit ? Number(plateHit.properties?.node) : undefined;
         const additive = Boolean((e.originalEvent as MouseEvent | undefined)?.shiftKey);
         const used = handlePlanClick({ lngLat: [e.lngLat.lng, e.lngLat.lat], segment: seg ?? null, junctionNode: node ?? null, additive });
-        if (used && getPlanState().tool === 'select') {
+        if (used && getPlanState().tool !== 'road') {
           // open the inspector on what was picked: its scenario section holds the controls
           const st = getPlanState();
           if (st.pickedNode !== null) {

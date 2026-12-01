@@ -49,10 +49,10 @@ describe.skipIf(!have)('Plan view store and panel (Bacolod)', () => {
     const ds = st0.base!;
 
     // close: pick two segments, then close them
-    plan.setTool('close');
+    plan.setTool('select');
     const inv = st0.inventory!;
     const bridge = inv.bridges.find((b) => b.road === 'Carlos Hilado Highway')!;
-    for (const s of bridge.segments) plan.handlePlanClick({ lngLat: [bridge.lon, bridge.lat], segment: s, junctionNode: null });
+    bridge.segments.forEach((s, i) => plan.handlePlanClick({ lngLat: [bridge.lon, bridge.lat], segment: s, junctionNode: null, additive: i > 0 }));
     expect(plan.getPlanState().picked).toEqual(bridge.segments);
     expect(plan.planOverlay().features.some((f) => f.properties.kind === 'picked')).toBe(true);
     plan.addEdit({ kind: 'close', segments: plan.getPlanState().picked });
@@ -114,8 +114,9 @@ describe.skipIf(!have)('Plan view store and panel (Bacolod)', () => {
     expect(screen.getByText(/New bridge/)).toBeTruthy();
     expect(screen.getByRole('option', { name: /River bridges closed/ })).toBeTruthy();
     expect(screen.getByRole('region', { name: /Saved scenarios/ })).toBeTruthy();
-    // the panel only keeps Select and New road; road and junction controls live in the inspector
-    expect(screen.queryByRole('tab', { name: /Close/ })).toBeNull();
+    // the icon tools act on a click; the full controls are in the inspector
+    expect(screen.getByRole('tab', { name: /Close/ })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /Junction/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: /New road/ }));
     expect(screen.getByText(/Click on an existing road to start/)).toBeTruthy();
     act(() => plan.setTool('select'));
@@ -226,6 +227,32 @@ describe.skipIf(!have)('Plan view store and panel (Bacolod)', () => {
     act(() => plan.flushPlanApply());
     expect(plan.getPlanState().scenario!.edits.length).toBe(before);
   }, 120000);
+
+  it('closes and turns roads with one click of the Close and Direction tools', () => {
+    const link = plan.getPlanState().link!;
+    let seg = -1;
+    for (let x = 0; x < link.edgeSegment.length && seg < 0; x += 1) {
+      const edges = link.segmentEdges(x);
+      if (edges.some((e) => link.edgeDir[e] === 1) && edges.some((e) => link.edgeDir[e] === -1)) seg = x;
+    }
+    const before = plan.getPlanState().scenario!.edits.length;
+    const click = () => plan.handlePlanClick({ lngLat: [0, 0], segment: seg, junctionNode: null });
+    plan.setTool('close');
+    click();
+    expect(plan.roadIsClosed(seg)).toBe(true);
+    expect(plan.getPlanState().picked).toEqual([seg]);
+    click();
+    expect(plan.roadIsClosed(seg)).toBe(false);
+    plan.setTool('direction');
+    click();
+    expect(plan.getPlanState().scenario!.edits.at(-1)).toMatchObject({ kind: 'direction', flow: 'ab', segments: [seg] });
+    click();
+    expect(plan.getPlanState().scenario!.edits.at(-1)).toMatchObject({ kind: 'direction', flow: 'ba' });
+    click();
+    expect(plan.getPlanState().scenario!.edits.length).toBe(before);
+    plan.setTool('select');
+    act(() => plan.flushPlanApply());
+  });
 
   it('undoes and redoes every change', () => {
     const before = plan.getPlanState().scenario!.edits.length;

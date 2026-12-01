@@ -64,7 +64,7 @@ export function SavedScenarios({ st, examples }: { st: PlanState; examples: Arra
         </button>
       </div>
       <div style={{ fontSize: 10.5, color: unsaved ? 'var(--accent)' : 'var(--text-muted)' }}>
-        {unsaved ? '● Unsaved changes (kept in this browser as a draft until you save)' : 'Saved'}
+        {unsaved ? '● Unsaved changes (kept in this browser as a draft until you save)' : st.savedKey ? 'Saved' : 'No changes yet'}
         {st.pending && <span style={{ marginLeft: 8, color: 'var(--text-secondary)' }}>· updating the network…</span>}
       </div>
 

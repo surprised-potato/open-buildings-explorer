@@ -1,7 +1,10 @@
 /** Plan view: build a traffic scenario on the map and compare it with today's network. */
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeftRight,
+  Ban,
   Gauge,
+  Pencil,
   MousePointer2,
   Play,
   Route,
@@ -41,6 +44,10 @@ const EXAMPLES = import.meta.glob('../../scenarios/*/*.json', { eager: true, imp
 
 const TOOLS: Array<{ id: PlanTool; label: string; icon: typeof Route; key: string; help: string }> = [
   { id: 'select', label: 'Select', icon: MousePointer2, key: 'V', help: 'Click a road or junction to change it in the inspector. Shift-click adds roads to the selection.' },
+  { id: 'close', label: 'Close', icon: Ban, key: 'C', help: 'Click a road to close it to all traffic; click again to open it. Pick modes in the inspector.' },
+  { id: 'direction', label: 'Direction', icon: ArrowLeftRight, key: 'D', help: 'Click a road to cycle it: two-way, one-way along the way, one-way against it.' },
+  { id: 'junction', label: 'Junction', icon: TrafficCone, key: 'J', help: 'Junctions in view show their signs (zoom in): click a sign to change the control or ban a turn. Click a junction for all its settings.' },
+  { id: 'modify', label: 'Lanes', icon: Pencil, key: 'L', help: 'Click roads (shift-click several) to set lanes each way, speed and capacity in the inspector.' },
   { id: 'road', label: 'New road', icon: Route, key: 'R', help: 'Click on an existing road to start, add bend points, and finish on another road. Ends snap to the network.' },
 ];
 

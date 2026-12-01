@@ -489,6 +489,30 @@ export function setPlanViewActive(on: boolean): void {
   if (state.viewActive !== on) set({ viewActive: on }, true);
 }
 
+/** Whether a segment is closed to all traffic by the scenario. */
+export function roadIsClosed(seg: number): boolean {
+  let closed = false;
+  for (const e of state.scenario?.edits ?? []) if (e.enabled !== false && e.kind === 'close' && e.segments?.includes(seg)) closed = !e.modes?.length;
+  return closed;
+}
+
+/** The direction tool: two-way, one-way along the way, one-way against it, and round again. */
+export function cycleRoadDirection(seg: number): void {
+  const ds = state.base;
+  const link = state.link;
+  if (!ds || !link) return;
+  const open = (e: number) => ds.edgeT0Sec[3 * ds.nEdges + e] < CLOSED_T0_SEC;
+  const edges = link.segmentEdges(seg);
+  const fwd = edges.some((e) => link.edgeDir[e] !== -1 && open(e));
+  const bwd = edges.some((e) => link.edgeDir[e] === -1 && open(e));
+  const today: 'ab' | 'ba' | 'both' = fwd && bwd ? 'both' : fwd ? 'ab' : 'ba';
+  let current: 'ab' | 'ba' | 'both' = today;
+  for (const e of state.scenario?.edits ?? []) if (e.enabled !== false && e.kind === 'direction' && e.segments?.includes(seg)) current = e.flow;
+  const order: Array<'ab' | 'ba' | 'both'> = ['both', 'ab', 'ba'];
+  const next = order[(order.indexOf(current) + 1) % order.length];
+  setRoadDirection([seg], next === today ? undefined : next);
+}
+
 /** The road segment under the cursor (hover outline). */
 export function setHoverSegment(seg: number | null): void {
   if (state.hoverSegment !== seg) set({ hoverSegment: seg });
@@ -778,15 +802,23 @@ export function handlePlanClick(c: PlanClick): boolean {
     }
     return true;
   }
+  // icon tools act on a click straight away (and select what they changed, so the inspector shows it)
   if (tool === 'close' || tool === 'modify' || tool === 'direction') {
     if (c.segment === null) return true;
-    const picked = state.picked.includes(c.segment) ? state.picked.filter((s) => s !== c.segment) : [...state.picked, c.segment];
-    set({ picked }, true);
+    if (tool === 'close') {
+      setRoadClosed([c.segment], !roadIsClosed(c.segment));
+      selectRoads([c.segment]);
+    } else if (tool === 'direction') {
+      cycleRoadDirection(c.segment);
+      selectRoads([c.segment]);
+    } else {
+      selectRoads([c.segment], c.additive);
+    }
     return true;
   }
   if (tool === 'junction') {
     const node = c.junctionNode ?? nearestNode(state.base, c.lngLat[0], c.lngLat[1], 25);
-    set({ pickedNode: node >= 0 ? node : null, reachTarget: node === state.pickedNode ? state.reachTarget : null }, true);
+    selectJunction(node >= 0 ? node : null);
     return true;
   }
   // road: first and last clicks snap to the network; clicks in between are free shape points

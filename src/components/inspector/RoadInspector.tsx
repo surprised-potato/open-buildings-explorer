@@ -100,6 +100,24 @@ const FRICTION_LABEL: Record<string, string> = {
   VH: 'Very high (market street)',
 };
 
+type RoadTab = 'overview' | 'details' | 'scenario';
+/** The tab last picked, so moving from road to road keeps the same view. */
+let lastTab: RoadTab | null = null;
+
+/** Overview / Details / Scenario tabs, styled like the barangay and building inspectors' tabs. */
+function Tabs({ tabs, tab, onTab }: { tabs: RoadTab[]; tab: RoadTab; onTab: (t: RoadTab) => void }) {
+  const label: Record<RoadTab, string> = { overview: 'Overview', details: 'Details', scenario: 'Scenario' };
+  return (
+    <div className="insp-tabs segmented-control" role="tablist" aria-label="Road inspector view" style={{ marginBottom: 8 }}>
+      {tabs.map((t) => (
+        <button key={t} type="button" role="tab" aria-selected={tab === t} className={`segmented-btn ${tab === t ? 'active' : ''}`} onClick={() => onTab(t)}>
+          {label[t]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function RoadInspector({ props }: { props: Record<string, unknown> }) {
   const isJunction = typeof props.control === 'string';
   const seg = isJunction ? null : num(props.seg);
@@ -107,6 +125,15 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
   const plan = usePlanState();
   // Plan view: the scenario controls for what was clicked
   const planOn = plan.viewActive && plan.scenario !== null && plan.base !== null;
+  const canEdit = planOn && (isJunction ? num(props.sim_node) !== null : seg !== null && num(props.sim) !== 0);
+  const tabs: RoadTab[] = isJunction ? ['overview', ...(canEdit ? (['scenario'] as RoadTab[]) : [])] : ['overview', 'details', ...(canEdit ? (['scenario'] as RoadTab[]) : [])];
+  const [picked, setPicked] = useState<RoadTab | null>(null);
+  const wanted = picked ?? lastTab ?? (canEdit ? 'scenario' : 'overview');
+  const tab: RoadTab = tabs.includes(wanted) ? wanted : canEdit ? 'scenario' : 'overview';
+  const onTab = (t: RoadTab) => {
+    lastTab = t;
+    setPicked(t);
+  };
   const planSection = !planOn ? null : isJunction ? (
     num(props.sim_node) !== null ? <JunctionInspector st={plan} node={num(props.sim_node)} /> : null
   ) : seg !== null && num(props.sim) !== 0 ? (
@@ -120,38 +147,44 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
     const osmNode = num(props.osm_node);
     return (
       <section className="insp-road" aria-label="Junction">
-        <KvTable
-          rows={[
-            [
-              'Control',
-              <span key="c">
-                <span style={{ color: JUNCTION_CONTROL_COLORS[control] ?? undefined, fontWeight: 600 }}>
-                  {control === 'none' ? 'Uncontrolled' : control === 'signal' ? 'Traffic signal' : 'Roundabout'}
-                </span>
-                <SourceBadge src={props.control_src} />
-              </span>,
-            ],
-            ['Legs', legs ?? '—'],
-            ['Highest road', roadClassLabel(str(props.top_class) || 'residential')],
-            ['Simulation node', simNode ?? 'Not in the simulation network'],
-            [
-              'OSM node',
-              osmNode !== null ? (
-                <a key="o" href={`https://www.openstreetmap.org/node/${osmNode}`} target="_blank" rel="noreferrer">
-                  {osmNode} <ExternalLink size={10} />
-                </a>
-              ) : (
-                '—'
-              ),
-            ],
-          ]}
-        />
-        {control === 'none' && (
-          <p className="insp-chart-note">
-            No stop or give-way signs are mapped in OSM here, so "uncontrolled" may simply mean "not surveyed".
-          </p>
+        {tabs.length > 1 && <Tabs tabs={tabs} tab={tab} onTab={onTab} />}
+        {tab === 'scenario' ? (
+          planSection
+        ) : (
+          <>
+            <KvTable
+              rows={[
+                [
+                  'Control',
+                  <span key="c">
+                    <span style={{ color: JUNCTION_CONTROL_COLORS[control] ?? undefined, fontWeight: 600 }}>
+                      {control === 'none' ? 'Uncontrolled' : control === 'signal' ? 'Traffic signal' : 'Roundabout'}
+                    </span>
+                    <SourceBadge src={props.control_src} />
+                  </span>,
+                ],
+                ['Legs', legs ?? '—'],
+                ['Highest road', roadClassLabel(str(props.top_class) || 'residential')],
+                ['Simulation node', simNode ?? 'Not in the simulation network'],
+                [
+                  'OSM node',
+                  osmNode !== null ? (
+                    <a key="o" href={`https://www.openstreetmap.org/node/${osmNode}`} target="_blank" rel="noreferrer">
+                      {osmNode} <ExternalLink size={10} />
+                    </a>
+                  ) : (
+                    '—'
+                  ),
+                ],
+              ]}
+            />
+            {control === 'none' && (
+              <p className="insp-chart-note">
+                No stop or give-way signs are mapped in OSM here, so "uncontrolled" may simply mean "not surveyed".
+              </p>
+            )}
+          </>
         )}
-        {planSection}
       </section>
     );
   }
@@ -272,9 +305,14 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
     </span>,
   ]);
 
+  const overviewRows = rows.slice(0, 9);
+  const detailRows = rows.slice(9);
   return (
     <section className="insp-road" aria-label="Road segment">
-      {live && (
+      <Tabs tabs={tabs} tab={tab} onTab={onTab} />
+      {tab === 'scenario' && planSection}
+      {tab === 'details' && <KvTable rows={detailRows} />}
+      {tab === 'overview' && live && (
         <div className="metrics-grid" style={{ marginBottom: 8 }}>
           <div className="metric-box">
             <div className="metric-label">Live V/C</div>
@@ -288,8 +326,7 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
           </div>
         </div>
       )}
-      {planSection}
-      <KvTable rows={rows} />
+      {tab === 'overview' && <KvTable rows={overviewRows} />}
     </section>
   );
 }

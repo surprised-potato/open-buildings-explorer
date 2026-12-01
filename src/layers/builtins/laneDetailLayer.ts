@@ -190,8 +190,8 @@ function dynamicFeatures(map: maplibregl.Map, c: ArtContext): FC {
     const nodes = new Set<number>();
     if (zoom >= SIGN_ZOOM) {
       for (const e of st.scenario?.edits ?? []) if ((e.kind === 'junction' || e.kind === 'signal') && e.enabled !== false) nodes.add(e.node);
-      // with the Junction tool and nothing picked yet, nearby junctions show their signs so they can be clicked
-      if (st.tool === 'junction' && st.pickedNode === null && zoom >= 18.5) for (const n of junctionsIn(c, bbox, 12)) nodes.add(n);
+      // with the Junction tool, junctions in view show their signs so they can be clicked
+      if (st.tool === 'junction' && zoom >= 18.2) for (const n of junctionsIn(c, bbox, 16)) nodes.add(n);
     }
     if (st.pickedNode !== null) nodes.add(st.pickedNode);
     features.push(...signClusters(c, nodes, { bans: (e) => bannedTurns(c, e) }, bearing).features);
