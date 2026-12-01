@@ -1,7 +1,7 @@
 import type { TwinLayerDefinition } from '../types';
 import { placeFile } from '../../utils/place';
 import { overlaySource } from '../../utils/regionTiles';
-import { APP_BASE } from '../../utils/appBase';
+import { DATA_BASE } from '../../utils/appBase';
 
 export const CAMPUSES_SOURCE_ID = 'campuses';
 export const CAMPUSES_FILL_ID = 'campuses-fill';
@@ -39,7 +39,7 @@ export const campusesLayer: TwinLayerDefinition = {
   pickableLayerIds: [CAMPUSES_FILL_ID],
   maplibre(ctx) {
     const { map, visible, opacity, theme, selectedFeature } = ctx;
-    const overlay = overlaySource('campuses', placeFile('campuses.geojson'), APP_BASE);
+    const overlay = overlaySource('campuses', placeFile('campuses.geojson'), DATA_BASE);
     if (!visible && !map.getSource(CAMPUSES_SOURCE_ID)) return [];
     if (!map.getSource(CAMPUSES_SOURCE_ID)) map.addSource(CAMPUSES_SOURCE_ID, overlay.source);
     const visibility = visible ? 'visible' : 'none';

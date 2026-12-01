@@ -15,7 +15,7 @@ import { PLACE_SLUG } from '../../utils/place';
 import { getPlanState, liveScenario } from '../../scenario/store';
 import { applySignalTimings } from '../../scenario/applyScenario';
 import { buildAgentFeatureProps } from './agentFeature';
-import { APP_BASE } from '../../utils/appBase';
+import { DATA_BASE } from '../../utils/appBase';
 import {
   FOLLOW_GLIDE,
   attachHomeVehicles,
@@ -83,7 +83,7 @@ export function useMobilityLoader(ctx: MobilityLoaderContext): void {
       return;
     }
 
-    const base = APP_BASE;
+    const base = DATA_BASE;
     const outlinesPromise = loadLguOutlines(base);
     let disposed = false;
 

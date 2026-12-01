@@ -111,7 +111,10 @@ Remaining problem: committing about 0.6 GB of regenerated data to `main` every m
 - Rollback: tag a data commit before overwriting it if a version needs keeping (for example `data-2026-12`). Tags keep that one snapshot alive, so prune them.
 - Pages also has a soft bandwidth limit of about 100 GB a month, ample for this use.
 
-If the measured total lands near 1 GB, the escape hatch is moving the two PMTiles files to Cloudflare R2. The app already loads them by URL, so that is a config change.
+**Measured (2026-12-01): 942 MB with campus zones, so the data now sits at the Pages limit.** The escape hatch is built: the generated data can be served from object storage (Cloudflare R2) while the app stays on Pages.
+- `uv run python scripts/publish_data.py --remote r2:<bucket>` (or env `DATA_REMOTE`) rclone-syncs the same file set to the bucket. Without `--remote` it still publishes the `data` branch.
+- Bucket, one time: make it public (r2.dev address, or a custom domain on Cloudflare for production; r2.dev is rate-limited), add a CORS rule allowing GET and HEAD from `https://surprised-potato.github.io` with the `Range` header (PMTiles reads byte ranges) and exposing `Content-Range`, `Content-Length`, `ETag`; create an rclone remote for it.
+- App: build with `VITE_DATA_BASE=https://<bucket>.r2.dev/` (`src/utils/appBase.ts`: `DATA_BASE`, `dataOriginAndBase()`); every data URL goes through it. In GitHub, set the repository variable `DATA_BASE` to the same URL: the workflow then skips the `data` branch and the site holds only the app.
 
 ### 3.8 Running it continuously
 GitHub Actions, free for public repos:

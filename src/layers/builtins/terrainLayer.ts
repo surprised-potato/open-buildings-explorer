@@ -1,15 +1,8 @@
 import type { TwinLayerDefinition } from '../types';
 import { placeFile } from '../../utils/place';
-import { APP_BASE } from '../../utils/appBase';
+import { dataOriginAndBase } from '../../utils/appBase';
 
-function getOriginAndBase(): string {
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'http://localhost:5173';
-  const base = APP_BASE;
-  return `${origin}${base}`;
-}
+const getOriginAndBase = dataOriginAndBase;
 
 export const TERRAIN_SOURCE_ID = 'bacolod-copernicus-dem';
 export const TERRAIN_HILLSHADE_LAYER_ID = 'terrain-hillshade';

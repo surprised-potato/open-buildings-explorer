@@ -29,8 +29,8 @@ class SignificantTests(unittest.TestCase):
         self.assertTrue(cz.significant("higher_ed", 1, 0))
         self.assertTrue(cz.significant("mall", 1, 0))
         self.assertFalse(cz.significant("school", 3, 300))
-        self.assertTrue(cz.significant("school", 3, 900))
-        self.assertTrue(cz.significant("school", 15, 0))
+        self.assertTrue(cz.significant("school", 3, 2500))
+        self.assertTrue(cz.significant("school", 30, 0))
 
     def test_duplicate_names_get_the_osm_id(self):
         cs = [{"id": "osm:way/1", "name": "La Consolacion College"}, {"id": "osm:way/2", "name": "La Consolacion College"},

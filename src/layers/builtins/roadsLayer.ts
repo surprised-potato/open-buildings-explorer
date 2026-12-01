@@ -1,16 +1,9 @@
 import type { TwinLayerDefinition } from '../types';
 import { placePmtiles } from '../../utils/place';
 import { regionFile } from '../../utils/regionTiles';
-import { APP_BASE } from '../../utils/appBase';
+import { dataOriginAndBase } from '../../utils/appBase';
 
-function getOriginAndBase(): string {
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'http://localhost:5173';
-  const base = APP_BASE;
-  return `${origin}${base}`;
-}
+const getOriginAndBase = dataOriginAndBase;
 
 export const ROADS_SOURCE_ID = 'bacolod-roads';
 export const ROADS_LAYER_ID = 'roads-line';

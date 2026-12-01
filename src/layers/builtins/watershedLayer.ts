@@ -1,16 +1,9 @@
 import type maplibregl from 'maplibre-gl';
 import type { LegendItem, TwinLayerDefinition } from '../types';
 import { getWaterState, waterOverlayGeoJson } from '../../watershed/store';
-import { APP_BASE } from '../../utils/appBase';
+import { dataOriginAndBase } from '../../utils/appBase';
 
-function getOriginAndBase(): string {
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'http://localhost:5173';
-  const base = APP_BASE;
-  return `${origin}${base}`;
-}
+const getOriginAndBase = dataOriginAndBase;
 
 export const WATERSHED_STREAMS_SOURCE_ID = 'region-watershed-streams';
 export const WATERSHED_SUBCATCH_SOURCE_ID = 'region-watershed-subcatchments';

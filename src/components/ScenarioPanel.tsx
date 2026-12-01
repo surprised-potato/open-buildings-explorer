@@ -28,7 +28,7 @@ import { DEFAULT_SPEED } from '../scenario/modeSpeeds';
 import { SCENARIO_COLORS } from '../layers/builtins/scenarioLayer';
 import { roadClassLabel } from '../utils/roadInventory';
 import { STATUS } from '../theme/palette';
-import { APP_BASE } from '../utils/appBase';
+import { DATA_BASE } from '../utils/appBase';
 
 
 /** Example scenarios shipped in scenarios/<place>/*.json. */
@@ -44,7 +44,7 @@ export function ScenarioPanel({ onClose, onFitBounds }: { onClose: () => void; o
   const st = usePlanState();
 
   useEffect(() => {
-    void ensurePlanData(APP_BASE);
+    void ensurePlanData(DATA_BASE);
   }, [st.place]);
 
   const [tabPicked, setTab] = useState<'live' | 'scenario' | 'compare'>('live');

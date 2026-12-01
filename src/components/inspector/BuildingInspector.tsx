@@ -65,7 +65,7 @@ import { PoiCard, fmtResidents, formatClassLabel, formatPhp, formatPhpFull, form
 import { BuildingCrudForm } from './BuildingCrudForm';
 import { MODE_COLORS, NEUTRAL } from '../../theme/palette';
 import { useRecordsState } from '../../records/store';
-import { APP_BASE } from '../../utils/appBase';
+import { DATA_BASE } from '../../utils/appBase';
 
 const gersIndexCache = new WeakMap<MobilityBuildings, Map<string, number>>();
 
@@ -294,18 +294,18 @@ export function BuildingInspector({
     setCopiedId(false);
     if (!gersId) return;
     let live = true;
-    void loadBuildingZonal(APP_BASE, place).then((t) => live && t && setZonal(lookupBuildingZonal(t, gersId)));
-    void loadBuildingPopulation(APP_BASE, 'psa', place).then((t) => live && t && setPopulation(lookupBuildingPopulation(t, gersId)));
-    void loadBuildingPopulation(APP_BASE, 'worldpop', place).then((t) => live && t && setPopulationWp(lookupBuildingPopulation(t, gersId)));
-    void loadBuildingElectrification(APP_BASE, place).then((t) => live && t && setElectricity(lookupBuildingElectrification(t, gersId)));
-    void loadBuildingFirstSeen(APP_BASE, place).then((t) => live && t && setFirstSeen(lookupBuildingFirstSeen(t, gersId)));
-    void loadBuildingSocio(APP_BASE, place).then((t) => {
+    void loadBuildingZonal(DATA_BASE, place).then((t) => live && t && setZonal(lookupBuildingZonal(t, gersId)));
+    void loadBuildingPopulation(DATA_BASE, 'psa', place).then((t) => live && t && setPopulation(lookupBuildingPopulation(t, gersId)));
+    void loadBuildingPopulation(DATA_BASE, 'worldpop', place).then((t) => live && t && setPopulationWp(lookupBuildingPopulation(t, gersId)));
+    void loadBuildingElectrification(DATA_BASE, place).then((t) => live && t && setElectricity(lookupBuildingElectrification(t, gersId)));
+    void loadBuildingFirstSeen(DATA_BASE, place).then((t) => live && t && setFirstSeen(lookupBuildingFirstSeen(t, gersId)));
+    void loadBuildingSocio(DATA_BASE, place).then((t) => {
       if (!live || !t) return;
       setSocio(lookupBuildingSocio(t, gersId));
       setSocioMeta(t.meta);
     });
-    void loadFacilityCapacity(APP_BASE, place).then((t) => live && t && setFacility(lookupFacility(t, gersId)));
-    void loadBuildingHazard(APP_BASE, place).then((t) => live && t && setHazard(lookupBuildingHazard(t, gersId)));
+    void loadFacilityCapacity(DATA_BASE, place).then((t) => live && t && setFacility(lookupFacility(t, gersId)));
+    void loadBuildingHazard(DATA_BASE, place).then((t) => live && t && setHazard(lookupBuildingHazard(t, gersId)));
     return () => {
       live = false;
     };
@@ -313,7 +313,7 @@ export function BuildingInspector({
 
   useEffect(() => {
     let live = true;
-    void loadBarangayBundle(APP_BASE, place).then((b) => live && setBundle(b));
+    void loadBarangayBundle(DATA_BASE, place).then((b) => live && setBundle(b));
     return () => {
       live = false;
     };

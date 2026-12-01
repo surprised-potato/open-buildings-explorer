@@ -6,7 +6,7 @@ import {
 } from '../../utils/googleTiles';
 import { buildGoogleKeylessStyle } from '../../utils/satelliteSource';
 import { buildNightStyle, loadNightLightsMeta } from '../../utils/nightBasemap';
-import { APP_BASE } from '../../utils/appBase';
+import { DATA_BASE } from '../../utils/appBase';
 import {
   buildGoogleSatelliteStyle,
   getBasemapStyle,
@@ -93,7 +93,7 @@ export function useBasemapTheme(ctx: BasemapThemeContext): void {
       }
 
       if (theme === 'night') {
-        const dataBase = `${APP_BASE}data/_region/`;
+        const dataBase = `${DATA_BASE}data/_region/`;
         const meta = await loadNightLightsMeta(dataBase);
         if (cancelled) return;
         swapStyle(buildNightStyle(meta, dataBase));

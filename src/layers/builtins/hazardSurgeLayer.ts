@@ -2,7 +2,7 @@ import type { TwinLayerDefinition } from '../types';
 import { placeFile } from '../../utils/place';
 import { overlaySource } from '../../utils/regionTiles';
 import { SURGE_COLORS } from '../../theme/palette';
-import { APP_BASE } from '../../utils/appBase';
+import { DATA_BASE } from '../../utils/appBase';
 
 export const HAZARD_SURGE_SOURCE_ID = 'bacolod-hazard-surge';
 export const HAZARD_SURGE_FILL_ID = 'hazard-surge-fill';
@@ -30,7 +30,7 @@ export const hazardSurgeLayer: TwinLayerDefinition = {
   ],
   maplibre(ctx) {
     const { map, visible, opacity } = ctx;
-    const base = APP_BASE;
+    const base = DATA_BASE;
     const overlay = overlaySource('hazards', placeFile('hazards.geojson'), base);
     // Hidden by default: add the source only once the layer is first switched on.
     if (!visible && !map.getSource(HAZARD_SURGE_SOURCE_ID)) return [];

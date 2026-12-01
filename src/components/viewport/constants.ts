@@ -26,7 +26,7 @@ import {
   ROAD_INV_SELECTED_ID,
   ROAD_INV_SOURCE_ID,
 } from '../../layers/builtins/roadInventoryLayer';
-import { APP_BASE } from '../../utils/appBase';
+import { DATA_BASE } from '../../utils/appBase';
 
 /** Map layers and sources drawn from the active LGU's own files; removed and re-added when it changes. */
 export const PLACE_SCOPED_LAYERS = [
@@ -67,7 +67,7 @@ export const NO_BACKGROUND_LAYERS: ReadonlySet<string> = new Set();
 export function attachHomeVehicles(sim: MobilitySimulation, ds: MobilityDataset): void {
   const b = ds.buildings;
   if (!b?.gersIds) return;
-  void loadBuildingSocio(APP_BASE).then((t) => {
+  void loadBuildingSocio(DATA_BASE).then((t) => {
     if (t && b.gersIds) sim.setHomeVehicleWeights(vehicleHomeWeights(t, b.gersIds, b.count));
   });
 }

@@ -6,7 +6,7 @@ import './styles/app.css';
 import App from './App';
 import { DEFAULT_PLACE_SLUG, PLACE_SLUG, loadPlaceMeta } from './utils/place';
 import { loadRegionTiles } from './utils/regionTiles';
-import { APP_BASE } from './utils/appBase';
+import { DATA_BASE } from './utils/appBase';
 
 function showFatal(rootEl: HTMLElement, message: string) {
   rootEl.innerHTML = '';
@@ -36,7 +36,7 @@ async function bootstrap() {
   }
 
   try {
-    const [meta] = await Promise.all([loadPlaceMeta(APP_BASE), loadRegionTiles(APP_BASE)]);
+    const [meta] = await Promise.all([loadPlaceMeta(DATA_BASE), loadRegionTiles(DATA_BASE)]);
     document.title = `${meta.displayName} — 3D Graphical Digital Twin`;
   } catch (err) {
     showFatal(rootEl, `${(err as Error).message}: "${PLACE_SLUG}" has not been built yet, or the link is mistyped.`);

@@ -8,11 +8,11 @@ import type {
 import { PLACE_SLUG, placeFile } from '../../utils/place';
 import { regionFile } from '../../utils/regionTiles';
 import { seqSteps } from '../../theme/palette';
-import { APP_BASE } from '../../utils/appBase';
+import { DATA_BASE } from '../../utils/appBase';
 
 /** Every LGU's outlines and barangays when region files exist (tagged with `lgu`), else this LGU's. */
 function getBoundariesUrl(): string {
-  const base = APP_BASE;
+  const base = DATA_BASE;
   return `${base}${regionFile('boundaries') ?? placeFile('boundaries.geojson')}`;
 }
 

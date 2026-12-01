@@ -1,6 +1,6 @@
 import type { TwinLayerDefinition } from '../types';
 import { STATUS, seqSteps } from '../../theme/palette';
-import { APP_BASE } from '../../utils/appBase';
+import { DATA_BASE } from '../../utils/appBase';
 
 const PEOPLE = seqSteps(4, 'dark');
 
@@ -34,7 +34,7 @@ export const unelectrifiedLayer: TwinLayerDefinition = {
   ],
   maplibre(ctx) {
     const { map, visible, opacity, populationSource } = ctx;
-    const base = APP_BASE;
+    const base = DATA_BASE;
     if (!map.getSource(UNELECTRIFIED_SOURCE_ID)) {
       map.addSource(UNELECTRIFIED_SOURCE_ID, {
         type: 'geojson',

@@ -1,7 +1,7 @@
 """Campuses as simulation zones (Phase 2 of the campuses layer).
 
-Significant campuses (colleges / universities, malls, sugar mills, hospitals, and schools with 800+ students or
-15+ buildings) become zones of their own in a place's simulation state, next to the barangay zones:
+Significant campuses (colleges / universities, malls, sugar mills, hospitals, and schools with 2,000+ students or
+30+ buildings) become zones of their own in a place's simulation state, next to the barangay zones:
   * the polygon is the OSM campus outline; the buildings inside (campus_members.json) belong to the campus zone,
     not to the barangay that surrounds it (export_trafficsim_network.build_zones_and_trees);
   * a campus has no residents: pop = 0, so it produces no trips; it only attracts them;
@@ -22,8 +22,9 @@ from typing import Any
 from shapely.geometry import Point, Polygon, shape
 
 ALWAYS = {"higher_ed", "mall", "sugar_mill", "hospital"}
-MIN_SCHOOL_BUILDINGS = 15
-MIN_SCHOOL_STUDENTS = 800.0  # smaller schools stay inside their barangay (keeps the zone count, and the files, small)
+MIN_SCHOOL_BUILDINGS = 30
+MIN_SCHOOL_STUDENTS = 2000.0  # smaller schools stay inside their barangay: every zone adds route trees to the
+# mobility files and the published data must stay under the GitHub Pages limit (scripts/publish_data.py)
 MAX_AREA_KM2 = 2.0
 MAX_SHARE = 0.9  # campuses never take more than this share of a barangay's jobs or commerce
 RESIDENTIAL = {"residential", "apartments", "house", "ancillary", "unknown", "hut", "dormitory"}

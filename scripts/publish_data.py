@@ -1,16 +1,22 @@
-"""Publish public/data/ to the `data` branch as a single commit (replacing the previous one).
+"""Publish public/data/ so the app can load it. Two targets:
 
-The Pages workflow combines main (app) with this branch (data). Force-pushing one commit keeps the
-repository from growing by ~0.7 GB on every refresh; GitHub drops the old copy when it garbage-collects.
-Checks before pushing: total size under the Pages limit and no single file over GitHub's 100 MB limit.
-When province-wide tiles exist (_region/tiles.json, scripts/build_region_tiles.py), each LGU's own buildings,
-roads and base tiles and building labels are left out: the app reads the region tiles instead, and the pipeline
+  object storage (Cloudflare R2, any S3-compatible bucket)   --remote r2:open-buildings   (or env DATA_REMOTE)
+      rclone sync of every file the app needs. The app reads it from there when built with
+      VITE_DATA_BASE=https://<bucket>.r2.dev/ (see src/utils/appBase.ts); the Pages site then holds only the app.
+      One-time setup: create the bucket, make it public, add a CORS rule that allows GET and HEAD from the Pages
+      origin with the Range header (PMTiles reads byte ranges), and `rclone config` a remote for it.
+  `data` branch (default without --remote): a single commit force-pushed to origin/data; the Pages workflow
+      combines main (app) with it. The Pages site must stay under 1 GB, so this stops at 950 MB.
+
+Both skip the per-LGU buildings, roads and base tiles and building labels when province-wide tiles exist
+(_region/tiles.json, scripts/build_region_tiles.py): the app reads the region tiles instead, and the pipeline
 keeps using the local per-LGU files.
-Run: uv run python scripts/publish_data.py [--dry-run]
+Run: uv run python scripts/publish_data.py [--remote r2:bucket] [--dry-run]
 """
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -42,21 +48,42 @@ def superseded_by_region() -> set[Path]:
     return out
 
 
+def sync_remote(files: list[Path], remote: str, dry_run: bool) -> int:
+    """rclone sync of exactly `files` (paths relative to public/data) to `remote` (e.g. r2:open-buildings/data)."""
+    if shutil.which("rclone") is None:
+        raise SystemExit("rclone is not installed (https://rclone.org/install/); or publish the data branch without --remote")
+    with tempfile.TemporaryDirectory(prefix="publish_") as tmp:
+        listing = Path(tmp) / "files.txt"
+        listing.write_text("\n".join(sorted(str(p.relative_to(DATA)) for p in files)) + "\n", encoding="utf-8")
+        cmd = ["rclone", "sync", str(DATA), remote, "--files-from", str(listing), "--transfers", "8", "--checksum",
+               "--header-upload", "Cache-Control: public, max-age=3600", "--progress"]
+        if dry_run:
+            cmd.append("--dry-run")
+        subprocess.run(cmd, check=True)
+    print(f"{'Would sync' if dry_run else 'Synced'} {len(files):,} files to {remote}.")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--remote", default=os.environ.get("DATA_REMOTE"),
+                    help="rclone destination such as r2:open-buildings (default: env DATA_REMOTE; without it the data branch is published)")
     args = ap.parse_args()
     skip = superseded_by_region()
     files = [p for p in DATA.rglob("*") if p.is_file() and p not in skip]
     if skip:
         print(f"Leaving out {len(skip)} per-LGU files replaced by the region tiles ({sum(p.stat().st_size for p in skip) / 1e6:.0f} MB)")
     total = sum(p.stat().st_size for p in files) / 1e6
-    big = [(str(p.relative_to(DATA)), round(p.stat().st_size / 1e6)) for p in files if p.stat().st_size / 1e6 > FILE_LIMIT_MB]
     print(f"{len(files):,} files, {total:.0f} MB")
+    if args.remote:
+        return sync_remote(files, args.remote, args.dry_run)
+    big = [(str(p.relative_to(DATA)), round(p.stat().st_size / 1e6)) for p in files if p.stat().st_size / 1e6 > FILE_LIMIT_MB]
     if big:
         raise SystemExit(f"Files over {FILE_LIMIT_MB} MB (GitHub rejects them): {big}")
     if total > PAGES_LIMIT_MB * 0.95:
-        raise SystemExit(f"{total:.0f} MB is too close to the {PAGES_LIMIT_MB} MB Pages limit (the app adds a few MB)")
+        raise SystemExit(f"{total:.0f} MB is too close to the {PAGES_LIMIT_MB} MB Pages limit (the app adds a few MB); "
+                         "use --remote to publish to object storage instead")
     if args.dry_run:
         return 0
     remote = git("remote", "get-url", "origin", cwd=REPO)

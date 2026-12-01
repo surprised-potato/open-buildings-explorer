@@ -69,7 +69,7 @@ import {
   PLACE_SCOPED_SOURCES,
   attachHomeVehicles,
 } from './viewport/constants';
-import { APP_BASE } from '../utils/appBase';
+import { DATA_BASE } from '../utils/appBase';
 import { paintInChunks, setMainBuildingState, useBuildingTablePaint } from './viewport/buildingFeatureState';
 import {
   computeSunLightAndSky,
@@ -188,7 +188,7 @@ export function TwinViewport({
   useBuildingTablePaint(
     mapRef,
     buildingColorMode === 'population' && perLguTiles,
-    () => loadBuildingPopulation(APP_BASE, populationSource),
+    () => loadBuildingPopulation(DATA_BASE, populationSource),
     (map, t, i) => setMainBuildingState(map, idAt(t, i), { res: residentsAt(t, i) }),
     [populationSource, theme]
   );
@@ -196,7 +196,7 @@ export function TwinViewport({
   useBuildingTablePaint(
     mapRef,
     buildingColorMode === 'yearBuilt' && perLguTiles,
-    () => loadBuildingFirstSeen(APP_BASE),
+    () => loadBuildingFirstSeen(DATA_BASE),
     (map, t, i) => setMainBuildingState(map, firstSeenIdAt(t, i), { fy: t.code[i] }),
     [theme]
   );
@@ -204,7 +204,7 @@ export function TwinViewport({
   useBuildingTablePaint(
     mapRef,
     buildingColorMode === 'electricity' && perLguTiles,
-    () => loadBuildingElectrification(APP_BASE),
+    () => loadBuildingElectrification(DATA_BASE),
     (map, t, i) => setMainBuildingState(map, electrificationIdAt(t, i), { el: t.cls[i] }),
     [theme]
   );
@@ -212,7 +212,7 @@ export function TwinViewport({
   useBuildingTablePaint(
     mapRef,
     (buildingColorMode === 'vehicles' || buildingColorMode === 'poverty') && perLguTiles,
-    () => loadBuildingSocio(APP_BASE),
+    () => loadBuildingSocio(DATA_BASE),
     (map, t, i) => {
       const v = socioPercents(t, i);
       if (v) setMainBuildingState(map, socioIdAt(t, i), v);
@@ -223,7 +223,7 @@ export function TwinViewport({
   useBuildingTablePaint(
     mapRef,
     buildingColorMode === 'hazard',
-    () => loadBuildingHazard(APP_BASE),
+    () => loadBuildingHazard(DATA_BASE),
     (map, t, i) => {
       const code = hazardCodeAt(t, i);
       if (code > 0) setBuildingState(map, hazardIdAt(t, i), { hz: code });
@@ -247,7 +247,7 @@ export function TwinViewport({
       return;
     }
     let cancelled = false;
-    const baseUrl = APP_BASE;
+    const baseUrl = DATA_BASE;
 
     const refreshVoronoi = () => {
       const m = mapRef.current;
@@ -680,7 +680,7 @@ export function TwinViewport({
       if (!map) return;
       const src = map.getSource(POWER_GRID_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
       if (src) {
-        const base = APP_BASE;
+        const base = DATA_BASE;
         src.setData(`${base}data/_region/power_grid.geojson?t=${Date.now()}`);
       }
     };
@@ -720,7 +720,7 @@ export function TwinViewport({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !followView) return;
-    const base = APP_BASE;
+    const base = DATA_BASE;
     const outlines = loadLguOutlines(base);
     if (!outlines) return;
     let timer: number | null = null;

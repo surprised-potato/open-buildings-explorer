@@ -2,7 +2,7 @@ import type { TwinLayerDefinition } from '../types';
 import { placeFile } from '../../utils/place';
 import { overlaySource } from '../../utils/regionTiles';
 import { yearColors } from '../../theme/palette';
-import { APP_BASE } from '../../utils/appBase';
+import { DATA_BASE } from '../../utils/appBase';
 
 export const NEW_SITES_SOURCE_ID = 'new-building-sites';
 export const NEW_SITES_EXTRUDE_ID = 'new-building-sites-3d';
@@ -33,7 +33,7 @@ export const newBuildingsLayer: TwinLayerDefinition = {
   ],
   maplibre(ctx) {
     const { map, visible, opacity } = ctx;
-    const base = APP_BASE;
+    const base = DATA_BASE;
     const overlay = overlaySource('new_sites', placeFile('new_building_sites.geojson'), base);
     // Hidden by default: add the source only once the layer is first switched on.
     if (!visible && !map.getSource(NEW_SITES_SOURCE_ID)) return [];

@@ -14,16 +14,20 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # App code from main, generated data from the `data` branch (one commit, replaced on every refresh
-      # by scripts/publish_data.py so the repository history does not grow with each data refresh).
+      # App code from main. Generated data is either served from object storage (repository variable DATA_BASE,
+      # e.g. https://<bucket>.r2.dev/, uploaded by `scripts/publish_data.py --remote ...`) or, when DATA_BASE is
+      # not set, taken from the `data` branch (one commit, replaced on every refresh by scripts/publish_data.py
+      # so the repository history does not grow with each data refresh).
       - uses: actions/checkout@v4
         with:
           ref: main
-      - uses: actions/checkout@v4
+      - if: ${{ vars.DATA_BASE == '' }}
+        uses: actions/checkout@v4
         with:
           ref: data
           path: _data
-      - run: mkdir -p public && rm -rf public/data && mv _data/data public/data && rm -rf _data
+      - if: ${{ vars.DATA_BASE == '' }}
+        run: mkdir -p public && rm -rf public/data && mv _data/data public/data && rm -rf _data
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -32,6 +36,7 @@ jobs:
       - run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
+          VITE_DATA_BASE: ${{ vars.DATA_BASE }}
       - run: cp dist/index.html dist/404.html
       - run: du -sh dist
       - uses: actions/upload-pages-artifact@v3

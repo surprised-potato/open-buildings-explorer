@@ -17,7 +17,7 @@ import { MODE_COLORS, NEUTRAL } from '../../theme/palette';
 import { BarList, ChartCard, Columns, DetailSection, KvTable, ShareLines, StackBar, StatTile, compact } from './charts';
 import { SURGE_COLORS, electricityColors } from '../../theme/palette';
 import { formatPhp } from './format';
-import { APP_BASE } from '../../utils/appBase';
+import { DATA_BASE } from '../../utils/appBase';
 
 
 const rankText = (r?: Rank) => (r ? `#${r.rank} of ${r.of}` : undefined);
@@ -46,7 +46,7 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
     setSocio(null);
     setFacilities(null);
     let live = true;
-    void loadBuildingSocio(APP_BASE, place).then((t) => {
+    void loadBuildingSocio(DATA_BASE, place).then((t) => {
       if (!live || !t) return;
       const i = t.meta.barangays.indexOf(name);
       const brgy = i >= 0 ? t.meta.perBarangay[i] ?? null : null;
@@ -55,7 +55,7 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
       const povertyRank = brgy ? { rank: 1 + all.filter((b) => b.poverty > brgy.poverty).length, of: all.length } : undefined;
       setSocio({ brgy, lgu: t.meta.lgu, povertyRank });
     });
-    void loadFacilityCapacity(APP_BASE, place).then((fc) => live && fc && setFacilities(facilitiesInBarangay(fc, name)));
+    void loadFacilityCapacity(DATA_BASE, place).then((fc) => live && fc && setFacilities(facilitiesInBarangay(fc, name)));
     return () => {
       live = false;
     };
@@ -64,7 +64,7 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
   useEffect(() => {
     setBundle(null);
     let live = true;
-    void loadBarangayBundle(APP_BASE, place).then((b) => live && setBundle(b));
+    void loadBarangayBundle(DATA_BASE, place).then((b) => live && setBundle(b));
     return () => {
       live = false;
     };
