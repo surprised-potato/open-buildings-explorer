@@ -321,7 +321,7 @@ export function roadBodies(c: ArtContext): FC {
     features.push({
       type: 'Feature',
       geometry: { type: 'LineString', coordinates: offsetLine(c, line, o >= 0 ? (wf - wb) / 2 : 0) },
-      properties: { fwd, bwd, w: wf + wb, wc: widthClass(wf + wb), off: o >= 0 ? (wf - wb) / 2 : 0, open: isOpen(c, e) || (o >= 0 && isOpen(c, o)) ? 1 : 0 },
+      properties: { edge: e, fwd, bwd, w: wf + wb, wc: widthClass(wf + wb), off: o >= 0 ? (wf - wb) / 2 : 0, open: isOpen(c, e) || (o >= 0 && isOpen(c, o)) ? 1 : 0 },
     });
   }
   return { type: 'FeatureCollection', features };

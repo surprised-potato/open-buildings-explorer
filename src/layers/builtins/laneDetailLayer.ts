@@ -389,6 +389,24 @@ function orderedLayerIds(map: maplibregl.Map): string[] {
   ];
 }
 
+/**
+ * The inventory segment of the drawn road under a screen point. The inventory line is only a few pixels wide,
+ * while the lane drawing makes roads far wider on screen, so picking by that line alone missed most clicks.
+ */
+export function laneRoadSegmentAt(map: maplibregl.Map, point: maplibregl.PointLike): number | undefined {
+  const link = getPlanState().link;
+  if (!link) return undefined;
+  const ids = widthLayerIds(map, 'body');
+  if (ids.length === 0) return undefined;
+  for (const f of map.queryRenderedFeatures(point, { layers: ids })) {
+    const e = Number(f.properties?.edge);
+    if (!Number.isFinite(e) || e < 0 || e >= link.edgeSegment.length) continue;
+    const seg = link.edgeSegment[e];
+    if (seg >= 0) return seg;
+  }
+  return undefined;
+}
+
 function addWidthLayers(map: maplibregl.Map, theme: ArtTheme, lat: number, classes: number[]) {
   const key = `${theme}|${lat}|${classes.join(',')}`;
   if (classesOfMap.get(map) === key && widthLayerIds(map).length > 0) return;

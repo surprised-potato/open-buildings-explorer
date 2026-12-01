@@ -17,7 +17,7 @@ import type {
 import { pickMapFeature } from '../../utils/mapPick';
 import { getPlaceMeta } from '../../utils/place';
 import { clickJunctionSign, getPlanState, handlePlanClick, setHoverApproach, setHoverSegment } from '../../scenario/store';
-import { LANE_ARROW_LAYER, LANE_PANEL_LAYER, LANE_PLATE_LAYER, LANE_SIGN_LAYER } from '../../layers/builtins/laneDetailLayer';
+import { LANE_ARROW_LAYER, LANE_PANEL_LAYER, LANE_PLATE_LAYER, LANE_SIGN_LAYER, laneRoadSegmentAt } from '../../layers/builtins/laneDetailLayer';
 import {
   RECORDS_3D_EXTRUSION_ID,
   RECORDS_CIRCLE_LAYER_ID,
@@ -53,6 +53,7 @@ import {
   ROAD_INV_JUNCTION_ID,
   ROAD_INV_JUNCTION_MINOR_ID,
   ROAD_INV_LINE_ID,
+  ROAD_INV_SOURCE_ID,
 } from '../../layers/builtins/roadInventoryLayer';
 import {
   ensurePmtilesProtocol,
@@ -246,7 +247,8 @@ export function useMapInit(ctx: MapInitContext): void {
         setHoverApproach(arrow ? Number(arrow.properties?.edge) : null);
         if (getPlanState().tool !== 'road' && getPlanState().tool !== 'none' && map.getLayer(ROAD_INV_LINE_ID) && map.getZoom() >= 15) {
           const road = arrow ? undefined : map.queryRenderedFeatures(box, { layers: [ROAD_INV_LINE_ID] }).find((f) => typeof f.properties?.seg === 'number');
-          setHoverSegment(road ? (road.properties!.seg as number) : null);
+          const drawn = arrow || road ? undefined : laneRoadSegmentAt(map, e.point);
+          setHoverSegment(road ? (road.properties!.seg as number) : drawn ?? null);
         }
         const overSign = map.getLayer(LANE_SIGN_LAYER) ? map.queryRenderedFeatures(e.point, { layers: [LANE_SIGN_LAYER, LANE_PANEL_LAYER] }).some((f) => f.properties?.kind === 'sign' || f.properties?.kind === 'mode') : false;
         if (overSign) map.getCanvas().style.cursor = 'pointer';
@@ -358,9 +360,11 @@ export function useMapInit(ctx: MapInitContext): void {
         const present = (ids: string[]) => ids.filter((id) => Boolean(map.getLayer(id)));
         const lineIds = present([ROAD_INV_LINE_ID]);
         const junctionIds = present([ROAD_INV_JUNCTION_ID, ROAD_INV_JUNCTION_MINOR_ID]);
-        const seg = lineIds.length
+        const inventorySeg = lineIds.length
           ? map.queryRenderedFeatures(box, { layers: lineIds }).map((f) => f.properties?.seg).find((v) => typeof v === 'number')
           : undefined;
+        // a click on the drawn lanes counts too (they are much wider than the inventory line)
+        const seg = inventorySeg ?? (map.getZoom() >= 15 ? laneRoadSegmentAt(map, e.point) : undefined);
         const junctionHit = junctionIds.length
           ? map.queryRenderedFeatures(box, { layers: junctionIds }).find((f) => typeof f.properties?.sim_node === 'number')
           : undefined;
@@ -382,7 +386,11 @@ export function useMapInit(ctx: MapInitContext): void {
               properties: { ...props, sim_node: st.pickedNode },
             });
           } else if (st.picked.length && seg !== undefined) {
-            const line = map.queryRenderedFeatures(box, { layers: lineIds }).find((f) => f.properties?.seg === (st.picked.includes(seg) ? seg : st.picked[st.picked.length - 1]));
+            const wanted = st.picked.includes(seg) ? seg : st.picked[st.picked.length - 1];
+            const line =
+              map.queryRenderedFeatures(box, { layers: lineIds }).find((f) => f.properties?.seg === wanted) ??
+              // clicked on the drawn lanes, away from the thin inventory line: take the segment's attributes from the tiles
+              map.querySourceFeatures(ROAD_INV_SOURCE_ID, { sourceLayer: 'road_inventory', filter: ['==', ['get', 'seg'], wanted] })[0];
             if (line) {
               setSelectedFeature({
                 layerId: 'road-inventory',

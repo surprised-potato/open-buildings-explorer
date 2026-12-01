@@ -17,11 +17,27 @@ import {
   MODE_LENGTH_M,
   MODE_WIDTH_M,
   PARTICLE_LIFT_M,
+  SIDEWALK_MARGIN_M,
+  SIDEWALK_MIN_OFFSET_M,
   SIDEWALK_OFFSET_M,
 } from './constants';
 import { MobilitySimDemand } from './demand';
 
 export abstract class MobilitySimKinematics extends MobilitySimDemand {
+  /**
+   * How far right of an edge's drawn line walkers keep: just outside the kerb. A two-way road's line is its
+   * centre and the carriageway of this direction is `widthM` wide to the right of it; a one-way road's line is
+   * the middle of its carriageway, so the kerb is half a width out. Wide roads push the footway out and
+   * narrow ones pull it in.
+   */
+  protected sidewalkOffsetM(edgeId: number): number {
+    const net = this.junctionGeometry();
+    if (edgeId < 0 || edgeId >= net.widthM.length) return SIDEWALK_OFFSET_M;
+    const w = net.widthM[edgeId];
+    const kerb = net.oneWay[edgeId] ? 0.5 * w : w;
+    return Math.max(SIDEWALK_MIN_OFFSET_M, kerb + SIDEWALK_MARGIN_M);
+  }
+
   /** Put slot i's current trip into the lane engine at its present cursor and progress. */
   protected placeInLane(i: number, signalsEnabled: boolean): void {
     const eng = this.lane!;
@@ -220,7 +236,7 @@ export abstract class MobilitySimKinematics extends MobilitySimDemand {
     }
 
     const inLane = this.laneRan && modeIdx !== 0 && this.lane !== null && this.lane.active[slot] === 1;
-    const lateralOffsetM = modeIdx === 0 ? SIDEWALK_OFFSET_M : inLane ? this.lane!.offsetFromLine(slot) : CARRIAGEWAY_OFFSET_M;
+    const lateralOffsetM = modeIdx === 0 ? this.sidewalkOffsetM(edgeId) : inLane ? this.lane!.offsetFromLine(slot) : CARRIAGEWAY_OFFSET_M;
     const edgeLenM = edgeId < ds.edgeLenKm.length ? ds.edgeLenKm[edgeId] * 1000 : 0;
 
     let offEastM = segLenM > 0.25 ? uy * lateralOffsetM : 0;
@@ -234,7 +250,7 @@ export abstract class MobilitySimKinematics extends MobilitySimDemand {
       if (distToEndM < cornerZoneM && cursor + 1 < route.length) {
         const nextEid = route[cursor + 1];
         if (nextEid < ds.nEdges) {
-          this.computeEdgeEndRightOffsetM(nextEid, false, lateralOffsetM, mPerDegLon, mPerDegLat);
+          this.computeEdgeEndRightOffsetM(nextEid, false, modeIdx === 0 ? this.sidewalkOffsetM(nextEid) : lateralOffsetM, mPerDegLon, mPerDegLat);
           const midEast = 0.5 * (offEastM + this.cornerOffScratch[0]);
           const midNorth = 0.5 * (offNorthM + this.cornerOffScratch[1]);
           const t = smoothstep(1 - distToEndM / cornerZoneM);
@@ -244,7 +260,7 @@ export abstract class MobilitySimKinematics extends MobilitySimDemand {
       } else if (distFromStartM < cornerZoneM && cursor > 0) {
         const prevEid = route[cursor - 1];
         if (prevEid < ds.nEdges) {
-          this.computeEdgeEndRightOffsetM(prevEid, true, lateralOffsetM, mPerDegLon, mPerDegLat);
+          this.computeEdgeEndRightOffsetM(prevEid, true, modeIdx === 0 ? this.sidewalkOffsetM(prevEid) : lateralOffsetM, mPerDegLon, mPerDegLat);
           const midEast = 0.5 * (this.cornerOffScratch[0] + offEastM);
           const midNorth = 0.5 * (this.cornerOffScratch[1] + offNorthM);
           const t = smoothstep(distFromStartM / cornerZoneM);

@@ -42,8 +42,12 @@ export const BPR_ALPHA = 0.15;
 export const MAX_BPR_MULT = 8.0;
 /** Right-hand carriageway offset (Philippines RHT) so opposing directions separate cleanly. */
 export const CARRIAGEWAY_OFFSET_M = 2.0;
-/** Pedestrian sidewalk offset outside the motorized carriageway. */
+/** Pedestrian sidewalk offset used when an edge has no width data. */
 export const SIDEWALK_OFFSET_M = 4.2;
+/** Distance from the kerb to the walkers' line on the footway. */
+export const SIDEWALK_MARGIN_M = 1.5;
+/** Walkers never get closer to the road's line than this. */
+export const SIDEWALK_MIN_OFFSET_M = 2.5;
 /** Stop-line setback from junction center node before the first queued vehicle. */
 export const STOP_LINE_SETBACK_M = 5.0;
 /** Physical vehicle capsule lengths (m) by mode: walk, motorcycle, tricycle, car, puv. */
