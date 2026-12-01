@@ -28,7 +28,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 from shapely import concave_hull
-from shapely.geometry import LineString, MultiPolygon, Point, Polygon, mapping
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon, mapping, shape
 from shapely.ops import polygonize, unary_union
 from shapely.strtree import STRtree
 
@@ -40,6 +40,7 @@ from campus_naming import name_campus, normalise, same_name  # noqa: E402
 from place import add_place_argument  # noqa: E402
 
 CATEGORIES = ("school", "higher_ed", "mall", "sugar_mill", "hospital")
+NOT_A_MILL = re.compile(r"power|energy|reliability|diesel|electric|solar|utility|biopower|bioenergy|geotherm", re.I)
 MILL_NAME = re.compile(r"sugar|milling|\bcentral\b|refinery|distillery|biscom|sonedco|ursumco|hdj|vmc|lopez sugar", re.I)
 BRAND_MALL = re.compile(r"\bsm\b|sm city|robinson|ayala|gaisano|citymall|city mall|savemore|\bmall\b|plaza", re.I)
 HIGHER_NAME = re.compile(r"universit|college|polytechnic|state univ", re.I)
@@ -52,7 +53,7 @@ BUILDING_CLASSES = {
     "hospital": {"hospital", "clinic"},
 }
 # Area limits (m²) for one campus outline of each category.
-MAX_AREA = {"school": 500_000, "higher_ed": 1_500_000, "mall": 250_000, "sugar_mill": 1_500_000, "hospital": 300_000}
+MAX_AREA = {"industrial": 1_500_000, "school": 500_000, "higher_ed": 1_500_000, "mall": 250_000, "sugar_mill": 1_500_000, "hospital": 300_000}
 PITCH_VALUES = {"pitch", "track", "stadium", "sports_centre"}
 ARTERIAL_EPS_M = 30.0
 MIN_SCORE = 0.5
@@ -60,8 +61,9 @@ LAYER_VERSION = 1
 
 
 # ------------------------------------------------------------------ OSM outlines
-def category_of(tags: dict[str, str]) -> str | None:
-    """Campus category of an OSM element, or None."""
+def category_of(tags: dict[str, str], industrial_any: bool = False) -> str | None:
+    """Campus category of an OSM element, or None. With industrial_any, unnamed industrial outlines come back as "industrial"
+    (possible mill sites: kept only where a bagasse power plant confirms them, see seed_mills)."""
     amenity, shop = tags.get("amenity", ""), tags.get("shop", "")
     name = tags.get("name", "")
     if amenity in ("school", "kindergarten"):
@@ -74,6 +76,7 @@ def category_of(tags: dict[str, str]) -> str | None:
         return "mall"
     if tags.get("industrial") == "sugar_mill" or (
         (tags.get("man_made") == "works" or tags.get("landuse") == "industrial") and MILL_NAME.search(name)
+        and not NOT_A_MILL.search(name)
     ):
         return "sugar_mill"
     if tags.get("landuse") in ("education", "institutional") and name:
@@ -83,6 +86,8 @@ def category_of(tags: dict[str, str]) -> str | None:
             return "school"
     if tags.get("landuse") == "education":
         return "school"
+    if industrial_any and (tags.get("landuse") == "industrial" or tags.get("man_made") == "works"):
+        return "industrial"
     return None
 
 
@@ -90,7 +95,7 @@ def _coords(pts: list[dict[str, Any]]) -> list[tuple[float, float]]:
     return [(float(p["lon"]), float(p["lat"])) for p in pts if "lon" in p and "lat" in p]
 
 
-def parse_outlines(elements: list[dict[str, Any]], to_m, coerce) -> list[dict[str, Any]]:
+def parse_outlines(elements: list[dict[str, Any]], to_m, coerce, industrial_any: bool = False) -> list[dict[str, Any]]:
     """Campus outlines with id / tags kept (enrich_osm_buildings.parse_osm_compounds drops them)."""
     out: list[dict[str, Any]] = []
     seen: set[tuple[str, Any]] = set()
@@ -99,7 +104,7 @@ def parse_outlines(elements: list[dict[str, Any]], to_m, coerce) -> list[dict[st
         if typ not in ("way", "relation") or eid is None or (typ, eid) in seen:
             continue
         seen.add((typ, eid))
-        cat = category_of(tags)
+        cat = category_of(tags, industrial_any)
         if cat is None:
             continue
         poly = None
@@ -161,6 +166,87 @@ def merge_outlines(outlines: list[dict[str, Any]]) -> list[dict[str, Any]]:
                        "generic": all(m["generic"] for m in members),
                        "tags": members[0]["tags"]})
     return merged
+
+
+# ------------------------------------------------------------------ sugar mills from bagasse power plants
+IND_CLASSES = {"industrial", "factory", "warehouse", "manufacture"}
+MILL_RADIUS_M = 300.0
+PLANTS = SCRIPTS_DIR.parent / "data" / "power" / "sources" / "plants.geojson"
+PLANT_REPORT = SCRIPTS_DIR.parent / "data" / "power" / "plants_report.json"
+
+
+def load_mill_plants(place_slug: str, bbox: tuple[float, float, float, float]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Bagasse cogeneration plants (they sit at sugar mills): (those with a location in this place's bbox, those the DOE list
+    names in this municipality but nobody has placed yet). From scripts/build_power_plants.py."""
+    located, unlocated = [], []
+    if PLANTS.exists():
+        w, s_, e, n = bbox
+        for f in json.loads(PLANTS.read_text(encoding="utf-8"))["features"]:
+            p = f["properties"]
+            tech = str(p.get("technology") or "").lower()
+            if p.get("plant_source") != "biomass" or "bagasse" not in tech or f["geometry"]["type"] not in ("Point", "Polygon"):
+                continue
+            c = f["geometry"]["coordinates"] if f["geometry"]["type"] == "Point" else shape(f["geometry"]).representative_point().coords[0]
+            if w <= c[0] <= e and s_ <= c[1] <= n:
+                located.append({"name": p.get("name", ""), "owner": p.get("owner", ""), "mw": p.get("installed_mw"), "lon": c[0], "lat": c[1]})
+    if PLANT_REPORT.exists():
+        for r in json.loads(PLANT_REPORT.read_text(encoding="utf-8")).get("needs_placement", []):
+            slug = re.sub(r"[^a-z0-9]+", "-", str(r.get("municipality", "")).lower()).strip("-")
+            if slug == place_slug and "bagasse" in str(r.get("technology", "")).lower():
+                unlocated.append({"name": r["name"], "owner": r.get("owner", ""), "mw": r.get("mw")})
+    return located, unlocated
+
+
+def _mill_name(owner: str, plant: str) -> str:
+    return re.sub(r"\s*\([^)]*\)\s*$", "", owner or plant).strip() or plant
+
+
+def seed_mills(outlines: list[dict[str, Any]], located: list[dict[str, Any]], unlocated: list[dict[str, Any]], to_m: Any,
+               geoms_m: list[Any], areas: np.ndarray, bclass: list[str], barrier: Any) -> list[dict[str, Any]]:
+    """Confirm or create sugar-mill campuses from bagasse plants. A located plant confirms the industrial outline it sits in or
+    within MILL_RADIUS_M of, else the cluster of industrial buildings around it; an unlocated one (DOE names only a municipality)
+    confirms the outline whose name or short_name matches its owner. Unconfirmed industrial outlines are dropped."""
+    from build_power_plants import name_similarity
+
+    out = [o for o in outlines if o["category"] != "industrial"]
+    ind = [o for o in outlines if o["category"] == "industrial"]
+    mills = [o for o in out if o["category"] == "sugar_mill"]
+    note = lambda pl: f"Bagasse power plant {pl['name']}" + (f" ({pl['mw']:g} MW)" if isinstance(pl.get("mw"), (int, float)) else "")  # noqa: E731
+
+    def confirm(o: dict[str, Any], pl: dict[str, Any], how: str) -> None:
+        o.update(category="sugar_mill", source="plant")
+        o["evidence"] = [*o.get("evidence", []), f"{note(pl)} {how}"]
+        o["name"] = o["name"] or _mill_name(pl["owner"], pl["name"])
+        if o not in out:
+            out.append(o)
+
+    for pl in located:
+        center = to_m(Point(pl["lon"], pl["lat"]))
+        zone = center.buffer(MILL_RADIUS_M)
+        hits = [o for o in mills + ind if o["poly_m"].intersects(zone)]
+        if hits:
+            confirm(max(hits, key=lambda o: o["poly_m"].area), pl, "at the site")
+            continue
+        idx = [i for i in range(len(geoms_m)) if bclass[i] in IND_CLASSES and areas[i] >= 300 and geoms_m[i].distance(center) <= MILL_RADIUS_M]
+        groups = [g for g in cluster_buildings(idx, geoms_m, areas, barrier)
+                  if len(g) >= 2 or float(areas[g].max()) >= 3000]
+        if groups:
+            g = min(groups, key=lambda grp: min(geoms_m[i].distance(center) for i in grp))
+            foot = unary_union([geoms_m[i] for i in g]).buffer(8)
+            hull = (foot if len(g) < 3 else concave_hull(foot, ratio=0.3)).buffer(10)
+            o = {"osm_ids": [f"plant/{pl['name']}"], "category": "sugar_mill", "name": _mill_name(pl["owner"], pl["name"]), "poly_m": hull,
+                 "generic": False, "tags": {}, "source": "plant", "evidence": [f"{note(pl)} with {len(g)} industrial buildings around it"]}
+            out.append(o)
+    for pl in unlocated:
+        best, best_sim = None, 0.0
+        for o in mills + ind:
+            t = o.get("tags") or {}
+            sim = max([name_similarity(x, y) for x in (pl["owner"], pl["name"]) for y in (o["name"], t.get("short_name", ""), t.get("alt_name", "")) if y], default=0.0)
+            if sim > best_sim:
+                best, best_sim = o, sim
+        if best is not None and best_sim >= 0.5:
+            confirm(best, pl, "(site matched by name; the DOE list gives no coordinates)")
+    return out
 
 
 # ------------------------------------------------------------------ buildings
@@ -326,7 +412,9 @@ def build(eob, ids, geoms_deg, geoms_m, props, roads_m, hide_verified: bool = Fa
     # ---- Stage A
     verified: list[dict[str, Any]] = []
     owner: dict[int, int] = {}
-    outlines = merge_outlines(parse_outlines(eob.fetch_osm_compounds(), to_m, eob.coerce_polygonal))
+    outlines = merge_outlines(parse_outlines(eob.fetch_osm_compounds(), to_m, eob.coerce_polygonal, industrial_any=True))
+    located, unlocated = load_mill_plants(eob.PLACE.slug, eob.PLACE.bbox)
+    outlines = seed_mills(outlines, located, unlocated, to_m, geoms_m, areas, bclass, arterial_barrier(roads_m))
     owner = assign_buildings(outlines, geoms_m)
     counts: dict[int, int] = {}
     for ci in owner.values():
@@ -360,9 +448,11 @@ def build(eob, ids, geoms_deg, geoms_m, props, roads_m, hide_verified: bool = Fa
         nm = name_campus([names[i] for i in mem if names[i]],
                          [(s[2], s[1]) for s in seeds if s[2] and o["poly_m"].buffer(50).contains(s[0])], o["category"],
                          osm_name=o["name"], fallback="")
-        verified.append({"id": f"osm:{o['osm_ids'][0]}", "status": "verified", "category": o["category"], "score": 1.0,
+        verified.append({"id": (f"plant:{o['osm_ids'][0].split('/', 1)[1]}" if str(o["osm_ids"][0]).startswith("plant/") else f"osm:{o['osm_ids'][0]}"), "status": "verified", "category": o["category"], "score": 1.0,
                          "osm_ids": o["osm_ids"], "poly_m": o["poly_m"], "members": mem,
-                         "evidence": [f"OSM {', '.join(o['osm_ids'][:3])}"], **nm})
+                         "source": o.get("source", "osm"),
+                         "evidence": (o.get("evidence", []) if str(o["osm_ids"][0]).startswith("plant/")
+                                      else [f"OSM {', '.join(o['osm_ids'][:3])}", *o.get("evidence", [])]), **nm})
 
     # ---- Stage B (auto-detected candidates): off unless asked for; the published layer is OSM-verified campuses only
     pool_owner = {} if hide_verified else owner
@@ -425,7 +515,7 @@ def write_outputs(eob, campuses: list[dict[str, Any]], members: dict[str, list[s
     feats, labels = [], []
     for c in campuses:
         poly = transform(lambda x, y, z=None: (np.asarray(x) / eob.M_PER_DEG_LON, np.asarray(y) / eob.M_PER_DEG_LAT), c["poly_m"])
-        props = {k: c[k] for k in ("id", "name", "category", "status", "score", "n_buildings", "name_source",
+        props = {k: c[k] for k in ("id", "name", "category", "status", "score", "n_buildings", "name_source", "source",
                                    "name_confidence", "name_alternatives", "evidence") if k in c}
         if "osm_ids" in c:
             props["osm_ids"] = c["osm_ids"]

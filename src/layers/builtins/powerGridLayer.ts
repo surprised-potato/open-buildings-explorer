@@ -1,5 +1,5 @@
 import type { ExpressionSpecification } from 'maplibre-gl';
-import { POWER_COLORS } from '../../theme/palette';
+import { POWER_COLORS, POWER_FUEL_COLORS, POWER_FUEL_LABELS } from '../../theme/palette';
 import type { PowerGridFilterKey, PowerGridFilters, TwinLayerDefinition } from '../types';
 import { DATA_BASE } from '../../utils/appBase';
 
@@ -41,6 +41,28 @@ export const POWER_GRID_FILTER_OPTIONS: Array<{
   { key: 'substations', label: 'Substations', color: POWER_COLORS.substations },
   { key: 'plants', label: 'Power Plants', color: POWER_COLORS.plants },
 ];
+
+/** Plant colour by fuel (plant_source); fuels without a colour keep the plant green. */
+export const PLANT_COLOR_EXPR: ExpressionSpecification = [
+  'match',
+  ['get', 'plant_source'],
+  ...Object.entries(POWER_FUEL_COLORS).flat(),
+  POWER_COLORS.plants,
+] as unknown as ExpressionSpecification;
+
+/** Marker radius grows with installed capacity (MW); plants with no figure get the small size. */
+const plantRadius = (small: number, big: number): ExpressionSpecification =>
+  [
+    'interpolate',
+    ['linear'],
+    ['coalesce', ['to-number', ['get', 'installed_mw']], 5],
+    0,
+    small,
+    50,
+    small + (big - small) * 0.45,
+    200,
+    big,
+  ] as unknown as ExpressionSpecification;
 
 const LINE_COLOR_EXPR: ExpressionSpecification = [
   'case',
@@ -104,7 +126,7 @@ export const powerGridLayer: TwinLayerDefinition = {
     { label: '69 kV Sub-transmission', color: POWER_COLORS.subTx, shape: 'line' },
     { label: 'Submarine / Dist / Inferred (dashed)', color: POWER_COLORS.dist, shape: 'line' },
     { label: 'Substation', color: POWER_COLORS.substations, shape: 'circle' },
-    { label: 'Power Plant', color: POWER_COLORS.plants, shape: 'swatch' },
+    ...Object.keys(POWER_FUEL_COLORS).map((f) => ({ label: `Plant: ${POWER_FUEL_LABELS[f]}`, color: POWER_FUEL_COLORS[f], shape: 'swatch' as const })),
   ],
   maplibre(ctx) {
     const { map, visible, opacity, powerGridFilters, theme } = ctx;
@@ -189,7 +211,7 @@ export const powerGridLayer: TwinLayerDefinition = {
             ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]],
           ],
           layout: { visibility: plantVis },
-          paint: { 'fill-color': POWER_COLORS.plants, 'fill-opacity': opacity * 0.28 },
+          paint: { 'fill-color': PLANT_COLOR_EXPR, 'fill-opacity': opacity * 0.4 },
         },
         belowBuildings
       );
@@ -204,7 +226,7 @@ export const powerGridLayer: TwinLayerDefinition = {
             ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]],
           ],
           layout: { visibility: plantVis },
-          paint: { 'line-color': POWER_COLORS.plants, 'line-width': 1.5, 'line-opacity': opacity },
+          paint: { 'line-color': PLANT_COLOR_EXPR, 'line-width': 1.8, 'line-opacity': opacity },
         },
         belowBuildings
       );
@@ -309,8 +331,8 @@ export const powerGridLayer: TwinLayerDefinition = {
         filter: ['all', ['==', ['get', 'kind'], 'plant'], ['==', ['geometry-type'], 'Point']],
         layout: { visibility: plantVis },
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 4.0, 14, 7.0],
-          'circle-color': POWER_COLORS.plants,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, plantRadius(3.5, 7), 14, plantRadius(6, 14)],
+          'circle-color': PLANT_COLOR_EXPR,
           'circle-stroke-color': strokeColor,
           'circle-stroke-width': 1.6,
           'circle-opacity': opacity,

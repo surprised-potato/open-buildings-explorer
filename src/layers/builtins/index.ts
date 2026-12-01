@@ -10,6 +10,7 @@ import { landmarksLayer, placeLandmarks } from './landmarksLayer';
 import { mobilityLayer } from './mobilityLayer';
 import { newBuildingsLayer } from './newBuildingsLayer';
 import { campusesLayer } from './campusesLayer';
+import { powerProjectsLayer } from './powerProjectsLayer';
 import { poiHeatmapLayer } from './poiHeatmapLayer';
 import { powerGridLayer } from './powerGridLayer';
 import { recordsOverlayLayer } from './recordsOverlayLayer';
@@ -43,6 +44,7 @@ export const BUILTIN_LAYERS: TwinLayerDefinition[] = [
   buildingsLayer,
   newBuildingsLayer,
   campusesLayer,
+  powerProjectsLayer,
   recordsOverlayLayer,
   landmarksLayer,
   mobilityLayer,
@@ -65,6 +67,7 @@ export {
   mobilityLayer,
   newBuildingsLayer,
   campusesLayer,
+  powerProjectsLayer,
   poiHeatmapLayer,
   powerGridLayer,
   recordsOverlayLayer,

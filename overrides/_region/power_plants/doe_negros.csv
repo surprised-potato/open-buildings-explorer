@@ -1,0 +1,27 @@
+id,name,fuel,technology,installed_mw,dependable_mw,owner,location,municipality,province,status,source_date
+doe/calumangan-dpp,CALUMANGAN DPP,diesel,Bunker/Diesel Internal Combustion Engine,31.0,25.9,"Central Negros Power Reliability, Inc. (CENPRI)","Barangay Calumangan, Bago City",Bago,Negros Occidental,operational,2024-05-31
+doe/first-farmers,FIRST FARMERS,biomass,Bagasse-fired Cogeneration Plant,21.8,11.4,First Farmers Holding Corporation (FFHC),"Barangay Dos Hermanas, Talisay City",Talisay,Negros Occidental,operational,2024-05-31
+doe/hpco,HPCo,biomass,Bagasse-fired Cogeneration Plant,28.0,17.7,Hawaiian Philippines Company (HPCo),"Silay-Hawaiian Central, Silay City",Silay,Negros Occidental,operational,2024-05-31
+doe/scbi,SAN CARLOS BIOENERGY (SCBI),biomass,Rice Husk-fired Cogeneration Plant,8.3,4.4,"San Carlos Bioenergy, Inc. (SCBI)","San Carlos Ecozone, Barangays Palampas and Punao, San Carlos City",San Carlos,Negros Occidental,operational,2024-05-31
+doe/scbp,SAN CARLOS BIOPOWER (SCBP),biomass,Multi-feedstock Power Plant,20.0,18.0,"San Carlos Biopower, Inc.",San Carlos City,San Carlos,Negros Occidental,operational,2024-05-31
+doe/south-negros-biopower,SOUTH NEGROS BIOPOWER,biomass,Multi-feedstock Power Plant,25.0,22.4,"South Negros Biopower, Inc.","Barangay Cubay, La Carlota City",La Carlota,Negros Occidental,operational,2024-05-31
+doe/north-negros-biopower,NORTH NEGROS BIOPOWER,biomass,Multi-feedstock Power Plant,25.0,22.4,"North Negros Biopower, Inc.","Barangay Sta. Teresa, Manapla",Manapla,Negros Occidental,operational,2024-05-31
+doe/urc,URC,biomass,Bagasse-fired Cogeneration Plant,46.0,20.0,Universal Robina Corporation (URC),"San Juan, Barangay Camuga, Kabankalan",Kabankalan,Negros Occidental,operational,2024-05-31
+doe/vmc,VMC,biomass,Bagasse-fired Cogeneration Plant,23.0,2.5,"Victorias Milling Company, Inc. (VMCI)","VMC Compound, JJ Osorio St., Barangay XVI, Victorias City",Victorias,Negros Occidental,operational,2024-05-31
+doe/vmc-expansion,VMC EXPANSION,biomass,Bagasse-fired Cogeneration Plant,40.0,40.0,"Victorias Milling Company, Inc. (VMCI)","Barangay XVI, Victorias City",Victorias,Negros Occidental,operational,2024-05-31
+doe/biscom,BISCOM,biomass,Bagasse-fired Cogeneration Plant,48.5,12.3,"BISCOM, Inc.","Binalbagan, Himamaylan",Binalbagan,Negros Occidental,operational,2024-05-31
+doe/helios,HELIOS,solar,Ground Mounted Solar PVs,132.5,108.0,Helios Solar Energy Corporation (HSEC),"Brgy. Tinampa-an, Cadiz City",Cadiz,Negros Occidental,operational,2024-05-31
+doe/islasol-ii,ISLASOL II,solar,Ground Mounted Solar PVs,32.0,24.7,Negros Island Solar Power Inc. (ISLASOL),"Barangay Cubay, La Carlota City",La Carlota,Negros Occidental,operational,2024-05-31
+doe/islasol-iii,ISLASOL III,solar,Ground Mounted Solar PVs,48.0,33.9,Negros Island Solar Power Inc. (ISLASOL),"Barangay Sta. Teresa, Manapla",Manapla,Negros Occidental,operational,2024-05-31
+doe/sacasol-1a,SACASOL I - A,solar,Ground Mounted Solar PVs,13.0,9.3,San Carlos Solar Energy Inc. (SACASOL),"Barangay Punao, San Carlos",San Carlos,Negros Occidental,operational,2024-05-31
+doe/sacasol-1b,SACASOL I - B,solar,Ground Mounted Solar PVs,9.0,4.4,San Carlos Solar Energy Inc. (SACASOL),"Barangay Punao, San Carlos",San Carlos,Negros Occidental,operational,2024-05-31
+doe/sacasol-1cd,SACASOL I - C & D,solar,Ground Mounted Solar PVs,23.0,17.1,San Carlos Solar Energy Inc. (SACASOL),"Barangay Punao, San Carlos",San Carlos,Negros Occidental,operational,2024-05-31
+doe/sacasun,SACASUN,solar,Ground Mounted Solar PVs,46.8,13.7,San Carlos Sun Power Inc. (SACASUN),"Ecozone Blvd., San Carlos Ecozone, Barangay Punao, San Carlos",San Carlos,Negros Occidental,operational,2024-05-31
+doe/silay-solar,SILAY SOLAR,solar,Ground Mounted Solar PVs,25.0,20.0,Citicore Solar Negros Occidental Inc. (formerly Silay Solar Power Inc.),"Barangay Rizal, Silay City",Silay,Negros Occidental,operational,2024-05-31
+doe/kabankalan-bess,KABANKALAN BESS,battery,Lithium-Ion BESS,22.5,22.5,SMCGP Philippines Energy Storage Co. Ltd.,"Barangay Binucuil, Kabankalan",Kabankalan,Negros Occidental,operational,2024-05-31
+doe/kabankalan-ph2-bess,KABANKALAN PH2 BESS,battery,Lithium-Ion BESS,12.2,12.2,SMCGP Philippines Energy Storage Co. Ltd.,"Barangay Binucuil, Kabankalan",Kabankalan,Negros Occidental,operational,2024-05-31
+doe/cab,CAB,biomass,Bagasse-fired Cogeneration Plant,25.0,12.0,Central Azucarera de Bais (CAB),"Barangay Calasga-an, Bais City",Bais,Negros Oriental,operational,2024-05-31
+doe/montesol,MONTESOL,solar,Ground Mounted Solar PVs,18.0,13.2,Monte Solar Energy Inc. (MONTESOL),"Barangay Tamisu, Bais City",Bais,Negros Oriental,operational,2024-05-31
+doe/nasulo,NASULO GPP,geothermal,Single Flash,49.4,48.3,Energy Development Corporation (EDC),"Puhagan, Valencia",Valencia,Negros Oriental,operational,2024-05-31
+doe/palinpinon,PALINPINON GPP,geothermal,Single Flash,192.5,172.5,Green Core Geothermal Inc. (GCGI),"Puhagan, Valencia",Valencia,Negros Oriental,operational,2024-05-31
+doe/amlan-hepp,AMLAN HEPP,hydro,Run-of-River type HEPP,0.8,0.8,ICS Renewables Inc.,"Sitio Pasalan, Barangay Silab, Amlan",Amlan,Negros Oriental,operational,2024-05-31

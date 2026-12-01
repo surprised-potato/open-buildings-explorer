@@ -31,6 +31,7 @@ import { decodeSegment, roadClassLabel, type RoadIndexPlace, type RoadInventoryF
 import { getRecordsState } from '../records/store';
 import { summarizeGovernanceRecords } from '../records/rptCalculator';
 import type { WatershedCandidates } from '../watershed/types';
+import { energyReport, type PowerPoints } from './energy';
 import type { ReportContext, ReportOutput, ReportSection, ReportTable, ReportTile, UnelectrifiedCluster } from './types';
 import { CLASS_LABELS, PURPOSE_LABELS, d, rankAmong, type ReportUnit, type ScopeData, type ScopeLevel } from './units';
 
@@ -180,6 +181,8 @@ export interface TopicInput {
   roadIndex?: RoadInventoryIndex | null;
   /** Province-wide screened water resource candidates (undefined while loading). */
   water?: WatershedCandidates | null;
+  /** Province power plants and substations for the energy report (undefined while loading, null if not built). */
+  power?: PowerPoints | null;
 }
 
 export interface Topic {
@@ -1328,6 +1331,13 @@ const roads: Topic = {
   },
 };
 
+const energy: Topic = {
+  id: 'energy',
+  title: 'Energy',
+  description: 'Installed and dependable generation capacity by fuel and LGU, sugar-mill cogeneration, residents per MW.',
+  build: ({ data, power }): ReportOutput => energyReport(power, data),
+};
+
 const water: Topic = {
   id: 'water',
   title: 'Water resources',
@@ -1514,7 +1524,7 @@ const water: Topic = {
   },
 };
 
-export const TOPICS: Topic[] = [overview, people, buildings, property, electricity, hazards, water, business, mobility, roads, quality];
+export const TOPICS: Topic[] = [overview, people, buildings, property, electricity, energy, hazards, water, business, mobility, roads, quality];
 
 export function findTopic(id: string | null | undefined): Topic {
   return TOPICS.find((t) => t.id === id) ?? TOPICS[0];

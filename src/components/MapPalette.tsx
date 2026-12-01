@@ -5,6 +5,7 @@
 import {
   Building2,
   ClipboardList,
+  Construction,
   Droplets,
   Eye,
   FileJson,
@@ -67,6 +68,7 @@ const LAYER_ICONS: Record<string, LucideIcon> = {
   'new-building-sites': SquarePlus,
   'poi-heatmap': Flame,
   'power-grid': Zap,
+  'power-projects': Construction,
   'records-overlay': ClipboardList,
   'road-inventory': Route,
   roads: Signpost,

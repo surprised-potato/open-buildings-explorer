@@ -8,7 +8,8 @@
   `data` branch (default without --remote): a single commit force-pushed to origin/data; the Pages workflow
       combines main (app) with it. The Pages site must stay under 1 GB, so this stops at 950 MB.
 
-Both skip the per-LGU buildings, roads and base tiles and building labels when province-wide tiles exist
+Both skip the per-LGU buildings, roads and base tiles, building labels and overlay GeoJSON (new sites, hazards,
+transit, campuses) when province-wide tiles exist
 (_region/tiles.json, scripts/build_region_tiles.py): the app reads the region tiles instead, and the pipeline
 keeps using the local per-LGU files.
 Run: uv run python scripts/publish_data.py [--remote r2:bucket] [--dry-run]
@@ -45,6 +46,15 @@ def superseded_by_region() -> set[Path]:
         out.update(p for p in place_dir.glob("*_roads.pmtiles"))
         out.update(p for p in place_dir.glob("*_base.pmtiles"))
         out.update(p for p in place_dir.glob("building_labels.geojson"))
+        # Pipeline-only: nothing in the app reads these.
+        out.update(p for p in place_dir.glob("campus_labels.geojson"))
+        out.update(p for p in place_dir.glob("campus_members.json"))
+        # The overlay layers (new building sites, surge hazards, transit, campuses) read the province-wide
+        # overlays.pmtiles when it exists (src/utils/regionTiles.ts overlaySource); the per-LGU GeoJSON is only
+        # their fallback without region tiles.
+        if (DATA / "_region" / "overlays.pmtiles").exists():
+            for name in ("new_building_sites.geojson", "hazards.geojson", "transit_routes.geojson", "campuses.geojson"):
+                out.update(p for p in place_dir.glob(name))
     return out
 
 

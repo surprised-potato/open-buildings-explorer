@@ -1,5 +1,6 @@
 /** Inspector for the campuses layer: one verified (OSM) campus or auto-detected candidate. */
 import { ChartCard, KvTable } from './charts';
+import { asValue } from './featureProps';
 
 const CATEGORY_LABEL: Record<string, string> = {
   school: 'School',
@@ -13,18 +14,6 @@ const STATUS_LABEL: Record<string, string> = {
   reviewed: 'Candidate accepted by review',
   candidate: 'Candidate: auto-detected, needs a human check',
 };
-
-/** Province-wide vector tiles store lists and objects as JSON text; the per-LGU GeoJSON keeps them as is. */
-function asValue<T>(v: unknown, fallback: T): T {
-  if (typeof v === 'string') {
-    try {
-      return JSON.parse(v) as T;
-    } catch {
-      return fallback;
-    }
-  }
-  return (v ?? fallback) as T;
-}
 
 export function CampusInspector({ props }: { props: Record<string, unknown> }) {
   const category = String(props.category ?? '');

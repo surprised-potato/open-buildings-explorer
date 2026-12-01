@@ -50,6 +50,7 @@ import {
 import { PLACE_SLUG, placeFile, setActivePlace } from '../utils/place';
 import { ReportView } from './reports/ReportView';
 import { DATA_BASE } from '../utils/appBase';
+import { loadPowerPoints, type PowerPoints } from '../reports/energy';
 
 
 const TOPIC_ICONS: Record<string, LucideIcon> = {
@@ -207,6 +208,7 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
   }, [wantsRoads, lgu]);
   const [roadIndex, setRoadIndex] = useState<RoadInventoryIndex | null | undefined>(undefined);
   const [waterCandidates, setWaterCandidates] = useState<WatershedCandidates | null | undefined>(undefined);
+  const [powerPoints, setPowerPoints] = useState<PowerPoints | null | undefined>(undefined);
   const wantsRoadIndex = Boolean(topic.needs?.roads && level === 'province');
   useEffect(() => {
     if (!wantsRoadIndex) return;
@@ -297,6 +299,17 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
     };
   }, [topic.id, waterCandidates]);
 
+  useEffect(() => {
+    if (topic.id !== 'energy' || powerPoints !== undefined) return;
+    let live = true;
+    void loadPowerPoints(DATA_BASE).then((p) => {
+      if (live) setPowerPoints(p);
+    });
+    return () => {
+      live = false;
+    };
+  }, [topic.id, powerPoints]);
+
   const report = useMemo<ReportOutput | null>(() => {
     if (!data) return null;
     const ctx = data.bundle
@@ -311,14 +324,14 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
         })
       : null;
     try {
-      return topic.build({ data, ctx, view: view?.id ?? null, isActivePlace, roads: roadInventory, roadIndex, water: waterCandidates });
+      return topic.build({ data, ctx, view: view?.id ?? null, isActivePlace, roads: roadInventory, roadIndex, water: waterCandidates, power: powerPoints });
     } catch (e) {
       console.error('Report failed', e);
       return { title: topic.title, subtitle: 'This report could not be built for this place.', sections: [], caveats: [] };
     }
     // simVersion: background run finished, stats object changed in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, topic, view, isActivePlace, pois, clusters, roadInventory, roadIndex, waterCandidates, mobilityStats, tripGen, corridors, corridorA, corridorB, simVersion]);
+  }, [data, topic, view, isActivePlace, pois, clusters, roadInventory, roadIndex, waterCandidates, powerPoints, mobilityStats, tripGen, corridors, corridorA, corridorB, simVersion]);
 
   // ------------------------------------------------------------ actions
   const go = useCallback((next: ReportScope) => {

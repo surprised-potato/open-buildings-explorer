@@ -38,6 +38,7 @@ import { BarangayInspector } from './inspector/BarangayInspector';
 import { LguInspector } from './inspector/LguInspector';
 import { RoadInspector } from './inspector/RoadInspector';
 import { CampusInspector } from './inspector/CampusInspector';
+import { PowerPlantInspector, PowerProjectInspector } from './inspector/PowerPlantInspector';
 import { useRecordsState } from '../records/store';
 import type { EntityType, RecordTrack } from '../records/types';
 import { roadClassLabel } from '../utils/roadInventory';
@@ -1135,6 +1136,10 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
 
         {selectedFeature.layerId === 'campuses' && <CampusInspector props={props} />}
 
+        {isPowerGrid && powerKind === 'plant' && <PowerPlantInspector props={props} />}
+
+        {selectedFeature.layerId === 'power-projects' && <PowerProjectInspector props={props} />}
+
         {!isMobility && !isBuildingFeature && !isBarangay && !isLgu && !isRoadInventory && selectedFeature.layerId !== 'campuses' &&
           (effectiveHeight !== null ||
           numFloors !== null ||
@@ -1177,7 +1182,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
                 </div>
               </div>
             )}
-            {isPowerGrid && (powerPlantSource !== null || powerOutputMw !== null) && (
+            {isPowerGrid && powerKind !== 'plant' && (powerPlantSource !== null || powerOutputMw !== null) && (
               <div className="metric-box">
                 <div className="metric-label">Generation</div>
                 <div className="metric-value" style={{ fontSize: 12.5 }}>

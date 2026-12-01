@@ -66,6 +66,8 @@ import { BuildingCrudForm } from './BuildingCrudForm';
 import { MODE_COLORS, NEUTRAL } from '../../theme/palette';
 import { useRecordsState } from '../../records/store';
 import { DATA_BASE } from '../../utils/appBase';
+import { loadPowerPoints, nearestPower, type NearestPower } from '../../reports/energy';
+import { POWER_FUEL_LABELS } from '../../theme/palette';
 
 const gersIndexCache = new WeakMap<MobilityBuildings, Map<string, number>>();
 
@@ -280,6 +282,20 @@ export function BuildingInspector({
   const [bundle, setBundle] = useState<BarangayBundle | null>(null);
   const [poisExpanded, setPoisExpanded] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  const [power, setPower] = useState<NearestPower | null>(null);
+
+  // Nearest power plant and substation (straight line) from the province power layer.
+  useEffect(() => {
+    setPower(null);
+    if (!coords) return;
+    let live = true;
+    void loadPowerPoints(DATA_BASE).then((pts) => {
+      if (live && pts) setPower(nearestPower(pts, coords[0], coords[1]));
+    });
+    return () => {
+      live = false;
+    };
+  }, [coords]);
 
   useEffect(() => {
     setZonal(null);
@@ -903,6 +919,20 @@ export function BuildingInspector({
             Modelled, not surveyed: LGU totals from the province&apos;s 2022 socio-economic profile (LTO 2021 registrations, PSA 2018
             poverty, PHO 2021 water and sanitation) spread over homes by residents, BIR zonal value and barangay density.
           </p>
+        </DetailSection>
+      )}
+
+      {power && (power.plant || power.substation) && (
+        <DetailSection title="Power">
+          <KvTable
+            rows={[
+              ...(power.substation ? [['Nearest substation', `${power.substation.name} · ${power.substation.km.toFixed(1)} km`]] : []),
+              ...(power.plant
+                ? [['Nearest power plant', `${power.plant.name} (${POWER_FUEL_LABELS[power.plant.fuel] ?? (power.plant.fuel || 'unknown fuel')}${power.plant.mw ? `, ${power.plant.mw.toLocaleString('en-PH', { maximumFractionDigits: 1 })} MW` : ''}) · ${power.plant.km.toFixed(1)} km`]]
+                : []),
+            ]}
+          />
+          <p className="insp-chart-note">Straight-line distance to the nearest plant or substation on the Power Grid layer; not the length of a connection.</p>
         </DetailSection>
       )}
 

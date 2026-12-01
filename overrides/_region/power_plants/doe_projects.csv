@@ -1,0 +1,9 @@
+id,name,fuel,owner,location,municipality,province,capacity_mw,target_testing,target_commercial,status,remarks,source_date
+doe-proj/bago-binary-geothermal,Bago Binary Geothermal Power Plant,geothermal,Energy Development Corporation,"Brgy. Mailum, Bago",Bago,Negros Occidental,5.645,Sep 2024,Dec 2024,testing,Grid compliance test 3-5 Aug 2024 (formerly Northern Negros Geothermal Project),2024-08-30
+doe-proj/vmc-expansion-30mw,70-MW Biomass Cogeneration Plant (30-MW Expansion),biomass,"Victorias Milling Company, Inc.",Victorias City,Victorias,Negros Occidental,30.0,Apr 2025,May 2025,construction,Construction 67%; WESM registration of the additional 30 MW ongoing,2024-08-30
+doe-proj/calatrava-solar,Calatrava Solar Power Project,solar,"Aboitiz Solar Power, Inc.",Calatrava,Calatrava,Negros Occidental,137.48,Dec 2024,Mar 2025,construction,Construction 83%,2024-08-30
+doe-proj/silay-2b-solar,Silay 2b Solar Power Project,solar,"Citicore Solar Negros Occidental 2, Inc.",Silay City,Silay,Negros Occidental,20.0,Jul 2026,Dec 2026,construction,GEA-2; early works,2024-08-30
+doe-proj/silay-2a-solar,Silay 2a Solar Power Project,solar,"Citicore Solar Negros Occidental 2, Inc.",Silay City,Silay,Negros Occidental,30.0,Jul 2026,Dec 2026,construction,GEA-2; early works,2024-08-30
+doe-proj/bago-wind,Bago Wind Power Project,wind,FirstMaxpower International Corporation,Bago City,Bago,Negros Occidental,150.0,Oct 2026,Dec 2026,proposed,Under GEA-2,2024-08-30
+doe-proj/northern-negros-bess,Northern Negros Energy Storage System,battery,Energy Development Corporation,"Brgy. Mailum, Bago",Bago,Negros Occidental,30.0,Feb 2026,Feb 2026,proposed,,2024-08-30
+doe-proj/san-carlos-bess,San Carlos Battery Energy Storage System,battery,SMGP BESS Power Inc.,San Carlos City,San Carlos,Negros Occidental,20.0,TBD,TBD,proposed,On hold pending NGCP ancillary service requirement,2024-08-30

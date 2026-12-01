@@ -189,6 +189,30 @@ export const POWER_COLORS = {
   unknown: NEUTRAL.other,
 } as const;
 
+/** Power plants and projects by fuel (plant_source): one colour per fuel, same in the layer, legend and reports. */
+export const POWER_FUEL_COLORS: Record<string, string> = {
+  coal: '#4b5563',
+  diesel: CAT.orange,
+  gas: CAT.violet,
+  biomass: CAT.green,
+  solar: CAT.yellow,
+  geothermal: CAT.red,
+  hydro: CAT.blue,
+  wind: CAT.aqua,
+  battery: CAT.magenta,
+};
+export const POWER_FUEL_LABELS: Record<string, string> = {
+  coal: 'Coal',
+  diesel: 'Diesel / oil',
+  gas: 'Gas',
+  biomass: 'Biomass (bagasse, rice husk)',
+  solar: 'Solar',
+  geothermal: 'Geothermal',
+  hydro: 'Hydro',
+  wind: 'Wind',
+  battery: 'Battery storage',
+};
+
 /** "#rrggbb" -> [r, g, b] for deck.gl. */
 export function hexToRgb(hex: string): [number, number, number] {
   return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];

@@ -23,6 +23,9 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 VALID_KINDS = {"line", "minor_line", "cable", "tower", "substation", "plant"}
+# Extra plant attributes a drop-in source (scripts/build_power_plants.py) can carry through to the layer.
+PLANT_EXTRA_KEYS = ("installed_mw", "dependable_mw", "owner", "technology", "municipality", "province", "lgu", "sources",
+                    "conflicts", "location_source", "match", "units")
 LINE_KINDS = {"line", "minor_line", "cable"}
 POLYGON_MARKER_KINDS = {"substation", "plant"}
 KEEP_NODE_KINDS = {"tower", "substation"}
@@ -172,6 +175,7 @@ def _normalize_feature(
     notes: str | None = None,
     replaces: list[str] | None = None,
     suppress: bool = False,
+    extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     kv = parse_voltage_kv(voltage_kv_override if voltage_kv_override is not None else voltage_raw)
     tier = voltage_tier(kv, kind)
@@ -216,6 +220,9 @@ def _normalize_feature(
         props["replaces"] = [str(r) for r in replaces if r]
     if suppress:
         props["suppress"] = True
+    for k, v in (extra or {}).items():
+        if v not in (None, "", []):
+            props[k] = v
 
     return {"type": "Feature", "geometry": clean_geom, "properties": props}
 
@@ -361,6 +368,7 @@ def load_geojson_source(
                 notes=props.get("notes"),
                 replaces=replaces,
                 suppress=bool(props.get("suppress")),
+                extra={k: props[k] for k in PLANT_EXTRA_KEYS if k in props} if kind == "plant" else None,
             )
         )
     return out
