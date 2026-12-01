@@ -16,8 +16,14 @@ export const INTRAZONAL_DECAY_KM = 0.8;
 /** Travel-model purposes -> the simulation's three purpose labels (hbw, hbe, hbo). */
 export const MODEL_PURPOSE_TO_SIM: Record<string, number> = { hbw: 0, hbe_basic: 1, hbe_tertiary: 1, hbe: 1, hbo: 2, nhb: 2 };
 export const CONGESTION_EVERY_N_STEPS = 3;
-/** One destination tree is re-solved on live congested times every this many steps. */
-export const REROUTE_EVERY_N_STEPS = 6;
+/**
+ * Every zone's route trees (all variants) are re-solved on live congested times once per this many simulated
+ * seconds, one tree at a time. Paced by simulated time, so a run in long steps (the Compare run, fast-forward)
+ * re-routes as often as the live view.
+ */
+export const ROUTE_TREE_CYCLE_SEC = 300;
+/** At most this many trees are re-solved in one step (each is a Dijkstra over the whole network). */
+export const MAX_TREES_PER_STEP = 4;
 /**
  * Each destination keeps this many route trees, solved on differently perturbed edge costs, and a
  * trip picks one at random. Near-equal corridors (e.g. Burgos vs C.L. Montelibano) then share

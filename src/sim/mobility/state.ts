@@ -264,6 +264,8 @@ export abstract class MobilitySimState {
   protected nextRerouteZone = 0;
 
   protected reroutedTrees = 0;
+  /** Route trees owed to the refresh cycle (fractional; see ROUTE_TREE_CYCLE_SEC). */
+  protected treeRefreshAccum = 0;
 
   protected lastCongestion = { congestedEdgeCount: 0, peakVcRatio: 0 };
 

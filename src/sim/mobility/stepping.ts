@@ -19,7 +19,9 @@ import {
   MINOR_YIELD_PATIENCE_SEC,
   MIN_BUMPER_GAP_M,
   MODE_LENGTH_M,
-  REROUTE_EVERY_N_STEPS,
+  MAX_TREES_PER_STEP,
+  ROUTE_TREE_CYCLE_SEC,
+  ROUTE_VARIANTS,
   ROLE_INDEX,
   STOP_LINE_SETBACK_M,
   UNSIGNALIZED_BOX_HEADWAY_SEC,
@@ -163,11 +165,14 @@ export abstract class MobilitySimStepping extends MobilitySimKinematics {
       );
       this.congAccumDtSec = 0;
     }
-    if (
-      (params.congestionEnabled ?? true) &&
-      this.congStepCounter % REROUTE_EVERY_N_STEPS === 0
-    ) {
-      this.refreshRoutingTree();
+    if ((params.congestionEnabled ?? true) && this.dataset.nZones > 0) {
+      // re-solve route trees on live times, paced by simulated time (a full cycle every ROUTE_TREE_CYCLE_SEC)
+      const slots = this.dataset.nZones * ROUTE_VARIANTS;
+      this.treeRefreshAccum = Math.min(MAX_TREES_PER_STEP, this.treeRefreshAccum + (dtSimSec / ROUTE_TREE_CYCLE_SEC) * slots);
+      for (let k = 0; k < MAX_TREES_PER_STEP && this.treeRefreshAccum >= 1; k += 1) {
+        this.refreshRoutingTree();
+        this.treeRefreshAccum -= 1;
+      }
     }
     const { congestedEdgeCount, peakVcRatio } = this.lastCongestion;
 

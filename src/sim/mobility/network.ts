@@ -305,7 +305,7 @@ export abstract class MobilitySimNetwork extends MobilitySimState {
 
   /**
    * Re-solve one destination zone's motorized hub tree on live congested car times, so new trips
-   * route around jams. Round-robin: a full cycle takes nZones x REROUTE_EVERY_N_STEPS steps.
+   * route around jams. Round-robin over zones and variants: a full cycle takes ROUTE_TREE_CYCLE_SEC simulated seconds.
    */
   protected refreshRoutingTree(): void {
     const ds = this.dataset;
