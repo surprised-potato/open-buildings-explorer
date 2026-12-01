@@ -21,7 +21,7 @@ import {
   attachHomeVehicles,
 } from './constants';
 import type { ViewportContext } from './context';
-import { laneDetailTick } from '../../layers/builtins/laneDetailLayer';
+import { laneDetailTick, setLaneDetailExtras } from '../../layers/builtins/laneDetailLayer';
 import { sampleLive } from '../../scenario/liveLog';
 import {
   MAX_CACHED_SIM_LGUS,
@@ -102,6 +102,16 @@ export function useMobilityLoader(ctx: MobilityLoaderContext): void {
       mobilityFrameTickRef.current += 1;
       if (statsList.length > 0) setMobilityStats(aggregateMobilityStats(statsList));
       overlayRef.current?.setProps({ layers: buildAllDeckLayers() });
+      // the neighbouring LGUs in view get their lanes and signal panels drawn too
+      const map = mapRef.current;
+      if (map) {
+        const extras = mobilityVisibleSlugsRef.current
+          .filter((slug) => slug !== PLACE_SLUG)
+          .map((slug) => mobilitySimsRef.current.get(slug))
+          .filter((e): e is NonNullable<typeof e> => Boolean(e))
+          .map((e) => ({ ds: e.dataset, sim: e.sim }));
+        setLaneDetailExtras(map, extras);
+      }
     };
 
     const syncVisibleLgus = async () => {

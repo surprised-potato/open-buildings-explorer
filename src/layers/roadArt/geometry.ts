@@ -265,6 +265,46 @@ export function laneMask(c: ArtContext, e: number, i: number): number {
 
 // ------------------------------------------------------------------ bodies, plates, markings
 
+/**
+ * The line moved `right` metres to the right of its direction of travel, in map coordinates. The map's own
+ * `line-offset` is in screen pixels and drifts from the ground on a heavily tilted map (near the camera the
+ * road bodies slid sideways off the junction), so offsets are baked into the geometry instead.
+ */
+export function offsetLine(c: ArtContext, line: LL[], right: number): LL[] {
+  if (!right || line.length < 2) return line;
+  const segs: Array<[number, number]> = [];
+  for (let i = 0; i + 1 < line.length; i += 1) {
+    const dx = (line[i + 1][0] - line[i][0]) * c.kx;
+    const dy = (line[i + 1][1] - line[i][1]) * c.ky;
+    const len = Math.hypot(dx, dy);
+    segs.push(len > 1e-9 ? [dy / len, -dx / len] : [0, 0]);
+  }
+  return line.map((p, i) => {
+    const a = segs[Math.max(0, i - 1)];
+    const b = segs[Math.min(segs.length - 1, i)];
+    let nx = b[0];
+    let ny = b[1];
+    const m = Math.hypot(a[0] + b[0], a[1] + b[1]);
+    if (m > 1e-9) {
+      // miter: the averaged normal, stretched so both segments keep their distance (capped at sharp bends)
+      const mx = (a[0] + b[0]) / m;
+      const my = (a[1] + b[1]) / m;
+      const k = Math.min(3, 1 / Math.max(1e-6, mx * b[0] + my * b[1]));
+      nx = mx * k;
+      ny = my * k;
+    }
+    return [p[0] + (nx * right) / c.kx, p[1] + (ny * right) / c.ky] as LL;
+  });
+}
+
+/**
+ * Widths are drawn in classes of 0.5 m. MapLibre evaluates a width that depends on both the feature and the
+ * zoom per tile, and that drifts from the ground on a heavily tilted map (near the camera roads came out about
+ * three times too wide), so the map draws one layer per width class with a plain zoom-only width instead.
+ */
+export const WIDTH_CLASS_M = 0.5;
+export const widthClass = (w: number) => Math.max(WIDTH_CLASS_M, Math.round(w / WIDTH_CLASS_M) * WIDTH_CLASS_M);
+
 /** Road bodies: one feature per carriageway (an edge and its opposing edge drawn once). */
 export function roadBodies(c: ArtContext): FC {
   const features: Feature[] = [];
@@ -280,8 +320,8 @@ export function roadBodies(c: ArtContext): FC {
     const wb = o >= 0 ? net.widthM[o] : 0;
     features.push({
       type: 'Feature',
-      geometry: { type: 'LineString', coordinates: line },
-      properties: { fwd, bwd, w: wf + wb, off: o >= 0 ? (wf - wb) / 2 : 0, open: isOpen(c, e) || (o >= 0 && isOpen(c, o)) ? 1 : 0 },
+      geometry: { type: 'LineString', coordinates: offsetLine(c, line, o >= 0 ? (wf - wb) / 2 : 0) },
+      properties: { fwd, bwd, w: wf + wb, wc: widthClass(wf + wb), off: o >= 0 ? (wf - wb) / 2 : 0, open: isOpen(c, e) || (o >= 0 && isOpen(c, o)) ? 1 : 0 },
     });
   }
   return { type: 'FeatureCollection', features };
@@ -307,7 +347,7 @@ export function carriagewayOutlines(c: ArtContext, edges: Iterable<number>, kind
     if (!line) continue;
     const wf = net.widthM[e];
     const wb = o >= 0 ? net.widthM[o] : 0;
-    features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: { kind, w: wf + wb, off: o >= 0 ? (wf - wb) / 2 : 0 } });
+    features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: offsetLine(c, line, o >= 0 ? (wf - wb) / 2 : 0) }, properties: { kind, w: wf + wb, wc: widthClass(wf + wb), off: o >= 0 ? (wf - wb) / 2 : 0 } });
   }
   return features;
 }
@@ -357,6 +397,43 @@ export function junctionPlates(c: ArtContext): FC {
     const h = hull(plateCorners(c, n));
     if (h.length < 3) continue;
     features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[...h, h[0]]] }, properties: { node: n } });
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+/**
+ * Junction paving as lines: each carriageway continued from where its body stops to the node (same width and
+ * offset as the body), plus a disc at the node. Screen-space line widths and map-plane polygons do not scale
+ * alike on a tilted map, so the old filled plate stuck out past the roads; paving drawn with the same line
+ * primitive as the bodies lines up at every zoom and tilt.
+ */
+export function junctionPaving(c: ArtContext): FC {
+  const features: Feature[] = [];
+  const { ds, net } = c;
+  for (let e = 0; e < ds.nEdges; e += 1) {
+    const o = c.pairOf[e];
+    if ((o >= 0 && o < e) || c.ghostOf[e] >= 0) continue;
+    const wf = net.widthM[e];
+    const wb = o >= 0 ? net.widthM[o] : 0;
+    const off = o >= 0 ? (wf - wb) / 2 : 0;
+    const props = { kind: 'stub', w: wf + wb, wc: widthClass(wf + wb), off };
+    const src = ds.edgeSrc[e];
+    const dst = ds.edgeDst[e];
+    if (c.junction[src] && c.trim[src] > 0) {
+      const p = pointOn(c, e, c.trim[src], false);
+      features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: offsetLine(c, [[ds.nodeLon[src], ds.nodeLat[src]], [p.lon, p.lat]], off) }, properties: { ...props, node: src } });
+    }
+    if (c.junction[dst] && c.trim[dst] > 0) {
+      const p = pointOn(c, e, c.trim[dst], true);
+      features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: offsetLine(c, [[p.lon, p.lat], [ds.nodeLon[dst], ds.nodeLat[dst]]], off) }, properties: { ...props, node: dst } });
+    }
+  }
+  for (let n = 0; n < ds.nNodes; n += 1) {
+    if (!c.junction[n]) continue;
+    // a near-zero line with round caps is a disc of the line's width
+    const lon = ds.nodeLon[n];
+    const lat = ds.nodeLat[n];
+    features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: [[lon, lat], [lon + 1e-7, lat]] }, properties: { kind: 'core', w: 1.4 * c.trim[n], wc: widthClass(1.4 * c.trim[n]), off: 0, node: n } });
   }
   return { type: 'FeatureCollection', features };
 }
@@ -545,14 +622,14 @@ export function junctionHighlight(c: ArtContext, n: number): FC {
 
 // ------------------------------------------------------------------ lanes along edges
 
-/** Lane `i` of edge e as a line along its centre (trimmed at junctions); offset is applied by the map. */
+/** Lane `i` of edge e as a line along its centre (trimmed at junctions), moved sideways by the lane offset. */
 function laneFeature(c: ArtContext, e: number, i: number, props: Record<string, unknown>): Feature[] {
   const line = trimmed(c, e, c.trim[c.ds.edgeSrc[e]] + 0.5, c.trim[c.ds.edgeDst[e]] + 0.5);
   if (!line) return [];
   const end = pointOn(c, e, c.trim[c.ds.edgeDst[e]] + 0.5, true);
   const off = laneOffset(c, e, i);
   return [
-    { type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: { ...props, off } },
+    { type: 'Feature', geometry: { type: 'LineString', coordinates: offsetLine(c, line, off) }, properties: { ...props, off } },
     { type: 'Feature', geometry: { type: 'Point', coordinates: shift(c, end, off) }, properties: { ...props, kind: `${props.kind}-head`, rot: bearingOf(end) } },
   ];
 }
@@ -740,7 +817,7 @@ export function congestionTint(c: ArtContext, vc: ArrayLike<number>, bbox: [numb
     const line = trimmed(c, e, c.trim[ds.edgeSrc[e]], c.trim[ds.edgeDst[e]]);
     if (!line) continue;
     const off = net.oneWay[e] ? 0 : 0.5 * net.widthM[e];
-    out.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: { kind: 'tint', vc: Math.round(v * 100) / 100, w: net.widthM[e], off } });
+    out.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: offsetLine(c, line, off) }, properties: { kind: 'tint', vc: Math.round(v * 100) / 100, w: net.widthM[e], wc: widthClass(net.widthM[e]), off } });
   }
   return out;
 }

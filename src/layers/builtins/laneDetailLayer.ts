@@ -17,6 +17,8 @@ import {
   congestionTint,
   exitsOf,
   junctionHighlight,
+  junctionPaving,
+  widthClass,
   junctionPlates,
   junctionsIn,
   laneConnections,
@@ -36,6 +38,7 @@ import { ARROW_PX_PER_M, ASPHALT, type ArtTheme } from '../roadArt/svg';
 
 const SRC_BODY = 'la-bodies';
 const SRC_PLATE = 'la-plates';
+const SRC_PAVE = 'la-paving';
 const SRC_MARK = 'la-marks';
 const SRC_DYN = 'la-dynamic';
 
@@ -45,10 +48,7 @@ export const LANE_ARROW_LAYER = 'la-arrows';
 export const LANE_PLATE_LAYER = 'la-plate';
 
 const LAYERS = [
-  'la-casing',
   'la-plate',
-  'la-body',
-  'la-tint',
   'la-zebra',
   'la-stop',
   'la-teeth',
@@ -109,11 +109,21 @@ function currentDataset(): MobilityDataset | null {
 
 // ------------------------------------------------------------------ static sources (per dataset)
 
-const staticCache = new WeakMap<MobilityDataset, { bodies: FC; plates: FC; marks: FC }>();
+/** Neighbouring LGUs whose simulation runs in view: their roads and signal panels are drawn too. */
+let liveExtras: Array<{ ds: MobilityDataset; sim: MobilitySimulation | null }> = [];
+
+/** Set the LGUs drawn beside the active one (the other simulations in view); redraws when the set changed. */
+export function setLaneDetailExtras(map: maplibregl.Map, list: Array<{ ds: MobilityDataset; sim: MobilitySimulation | null }>): void {
+  const same = list.length === liveExtras.length && list.every((x, i) => x.ds === liveExtras[i].ds);
+  liveExtras = list;
+  if (!same && map.getZoom() >= MIN_ZOOM - 0.5) refreshLaneDetail(map);
+}
+
+const staticCache = new WeakMap<MobilityDataset, { bodies: FC; plates: FC; paving: FC; marks: FC }>();
 function staticOf(c: ArtContext) {
   let s = staticCache.get(c.ds);
   if (!s) {
-    s = { bodies: roadBodies(c), plates: junctionPlates(c), marks: approachMarkings(c) };
+    s = { bodies: roadBodies(c), plates: junctionPlates(c), paving: junctionPaving(c), marks: approachMarkings(c) };
     staticCache.set(c.ds, s);
   }
   return s;
@@ -219,6 +229,25 @@ function dynamicFeatures(map: maplibregl.Map, c: ArtContext): FC {
       }).features
     );
   }
+  if (zoom >= SIGN_ZOOM) {
+    for (const x of liveExtras) {
+      if (x.ds === c.ds) continue;
+      const c2 = artContext(x.ds);
+      const nodes = [...c2.signals.keys()].filter((n) => {
+        const lon = c2.ds.nodeLon[n];
+        const lat = c2.ds.nodeLat[n];
+        return lon >= bbox[0] && lon <= bbox[2] && lat >= bbox[1] && lat <= bbox[3];
+      });
+      const sim = x.sim;
+      features.push(
+        ...signalPanels(c2, nodes, bearing, {
+          split: () => false,
+          live: sim && sim.dataset === c2.ds ? (n, e) => liveSignal(c2, sim, n, e) : undefined,
+          greenSec: () => null,
+        }).features
+      );
+    }
+  }
   if (live.trace) features.push(...live.trace.features);
   features.push(...live.tint);
   return { type: 'FeatureCollection', features };
@@ -230,6 +259,8 @@ interface MapState {
   ready: boolean;
   theme: ArtTheme;
   ds: MobilityDataset | null;
+  /** The other LGUs drawn beside the active one (see setLaneDetailExtras). */
+  extraDs: MobilityDataset[];
   visible: boolean;
   loading: boolean;
 }
@@ -253,13 +284,21 @@ export function refreshLaneDetail(map: maplibregl.Map): void {
   const ds = currentDataset();
   if (!ds) return;
   const c = artContext(ds);
-  if (ms.ds !== ds) {
+  const extras = liveExtras.filter((x) => x.ds !== ds).map((x) => x.ds);
+  if (ms.ds !== ds || extras.length !== ms.extraDs.length || extras.some((x, i) => x !== ms.extraDs[i])) {
     ms.ds = ds;
-    const s = staticOf(c);
-    setData(map, SRC_BODY, s.bodies);
-    setData(map, SRC_PLATE, s.plates);
-    setData(map, SRC_MARK, s.marks);
+    ms.extraDs = extras;
+    const parts = [ds, ...extras].map((d) => {
+      const ctx = artContext(d);
+      return { ctx, s: staticOf(ctx) };
+    });
+    const cat = (pick: (s: ReturnType<typeof staticOf>) => FC): FC => ({ type: 'FeatureCollection', features: parts.flatMap((p) => pick(p.s).features) });
+    setData(map, SRC_BODY, cat((s) => s.bodies));
+    setData(map, SRC_PLATE, cat((s) => s.plates));
+    setData(map, SRC_PAVE, cat((s) => s.paving));
+    setData(map, SRC_MARK, cat((s) => s.marks));
     applyScale(map, c.lat0);
+    addWidthLayers(map, ms.theme, c.lat0, [...new Set(parts.flatMap((p) => widthClassesOf(p.ctx, p.s)))].sort((a, b) => a - b));
   }
   if (map.getZoom() >= MIN_ZOOM - 0.5) setData(map, SRC_DYN, dynamicFeatures(map, c));
 }
@@ -301,20 +340,105 @@ export function laneDetailTick(map: maplibregl.Map, sim: MobilitySimulation | nu
 let traceSamples: Array<{ index: number; serial?: number; lon: number; lat: number; n: number }> = [];
 
 function applyScale(map: maplibregl.Map, lat: number) {
-  if (!map.getLayer('la-body')) return;
-  map.setPaintProperty('la-body', 'line-width', metresPx(lat, ['get', 'w']));
-  map.setPaintProperty('la-body', 'line-offset', metresPx(lat, ['get', 'off']));
-  // outlines: the body plus a rim that stays visible when zoomed out (at least 3 px each side)
-  map.setPaintProperty('la-casing', 'line-width', metresPx(lat, ['get', 'w'], 7));
-  map.setPaintProperty('la-casing', 'line-offset', metresPx(lat, ['get', 'off']));
+  if (!map.getLayer('la-zebra')) return;
   map.setPaintProperty('la-zebra', 'line-width', metresPx(lat, 3));
-  map.setPaintProperty('la-tint', 'line-width', metresPx(lat, ['get', 'w']));
-  map.setPaintProperty('la-tint', 'line-offset', metresPx(lat, ['get', 'off']));
   map.setPaintProperty('la-stop', 'line-width', metresPx(lat, 0.5));
   map.setPaintProperty('la-teeth', 'line-width', metresPx(lat, 0.7));
   map.setLayoutProperty(LANE_ARROW_LAYER, 'icon-size', metresPx(lat, 1 / ARROW_PX_PER_M));
-  map.setPaintProperty('la-reach', 'line-offset', metresPx(lat, ['get', 'off']));
-  map.setPaintProperty('la-trace', 'line-offset', metresPx(lat, ['get', 'off']));
+}
+
+// ------------------------------------------------------------------ width classes
+
+const W_PREFIX = 'la-w-';
+const WIDTH_PARTS = ['casing', 'core', 'stub', 'body', 'tint'] as const;
+type WidthPart = (typeof WIDTH_PARTS)[number];
+const classesOfMap = new WeakMap<maplibregl.Map, string>();
+
+/** A width in metres as a screen width that follows the zoom, with no per-feature input. */
+function metresPxConst(lat: number, metres: number, extraPx = 0): maplibregl.ExpressionSpecification {
+  const c = (40_075_016.686 * Math.cos((lat * Math.PI) / 180)) / 512;
+  const at = (z: number) => (metres * 2 ** z) / c + extraPx;
+  return ['interpolate', ['exponential', 2], ['zoom'], 10, at(10), 24, at(24)] as unknown as maplibregl.ExpressionSpecification;
+}
+
+/** The width classes (metres) the dataset's roads, paving and tints use. */
+function widthClassesOf(c: ArtContext, s: { bodies: FC; paving: FC }): number[] {
+  const set = new Set<number>();
+  for (const f of s.bodies.features) set.add(f.properties.wc as number);
+  for (const f of s.paving.features) set.add(f.properties.wc as number);
+  for (let e = 0; e < c.ds.nEdges; e += 1) set.add(widthClass(c.net.widthM[e]));
+  return [...set].sort((a, b) => a - b);
+}
+
+function widthLayerIds(map: maplibregl.Map, part?: WidthPart): string[] {
+  const out: string[] = [];
+  for (const l of map.getStyle().layers) if (l.id.startsWith(part ? `${W_PREFIX}${part}-` : W_PREFIX)) out.push(l.id);
+  return out;
+}
+
+/** Layers in drawing order: casings under the plate, then paving, bodies, tints, then the markings. */
+function orderedLayerIds(map: maplibregl.Map): string[] {
+  return [
+    ...widthLayerIds(map, 'casing'),
+    'la-plate',
+    ...widthLayerIds(map, 'core'),
+    ...widthLayerIds(map, 'stub'),
+    ...widthLayerIds(map, 'body'),
+    ...widthLayerIds(map, 'tint'),
+    ...LAYERS.filter((id) => id !== 'la-plate'),
+  ];
+}
+
+function addWidthLayers(map: maplibregl.Map, theme: ArtTheme, lat: number, classes: number[]) {
+  const key = `${theme}|${lat}|${classes.join(',')}`;
+  if (classesOfMap.get(map) === key && widthLayerIds(map).length > 0) return;
+  for (const id of widthLayerIds(map)) map.removeLayer(id);
+  classesOfMap.set(map, key);
+  const wc = ['get', 'wc'] as unknown as maplibregl.ExpressionSpecification;
+  const of = (k: string, w: number) => ['all', ['==', kind, k], ['==', wc, w]] as unknown as maplibregl.FilterSpecification;
+  for (const w of classes) {
+    const tag = String(w).replace('.', '_');
+    map.addLayer({
+      id: `${W_PREFIX}casing-${tag}`,
+      type: 'line',
+      source: SRC_DYN,
+      filter: ['all', ['in', kind, ['literal', ['out-edited', 'out-hover', 'out-selected']]], ['==', wc, w]] as unknown as maplibregl.FilterSpecification,
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      // the body plus a rim that stays visible when zoomed out (at least 3 px each side)
+      paint: {
+        'line-color': ['match', kind, 'out-selected', '#38bdf8', 'out-hover', '#e2e8f0', '#a78bfa'],
+        'line-opacity': ['match', kind, 'out-hover', 0.55, 1],
+        'line-width': metresPxConst(lat, w, 7),
+      },
+    });
+    map.addLayer({ id: `${W_PREFIX}core-${tag}`, type: 'line', source: SRC_PAVE, minzoom: MIN_ZOOM, filter: of('core', w), layout: { 'line-cap': 'round' }, paint: { 'line-color': ASPHALT[theme], 'line-width': metresPxConst(lat, w) } });
+    map.addLayer({ id: `${W_PREFIX}stub-${tag}`, type: 'line', source: SRC_PAVE, minzoom: MIN_ZOOM, filter: of('stub', w), layout: { 'line-cap': 'butt' }, paint: { 'line-color': ASPHALT[theme], 'line-width': metresPxConst(lat, w) } });
+    map.addLayer({
+      id: `${W_PREFIX}body-${tag}`,
+      type: 'line',
+      source: SRC_BODY,
+      minzoom: MIN_ZOOM,
+      filter: ['==', wc, w] as unknown as maplibregl.FilterSpecification,
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: { 'line-pattern': stripExpr(theme), 'line-width': metresPxConst(lat, w), 'line-opacity': ['case', ['==', ['get', 'open'], 1], 1, 0.45] },
+    });
+    map.addLayer({
+      id: `${W_PREFIX}tint-${tag}`,
+      type: 'line',
+      source: SRC_DYN,
+      minzoom: MIN_ZOOM,
+      filter: of('tint', w),
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: {
+        'line-color': ['interpolate', ['linear'], ['get', 'vc'], 0.35, '#22c55e', 0.7, '#eab308', 0.95, '#f97316', 1.2, '#dc2626'],
+        'line-opacity': ['interpolate', ['linear'], ['get', 'vc'], 0.35, 0.18, 1, 0.42],
+        'line-width': metresPxConst(lat, w),
+      },
+    });
+  }
+  for (const id of orderedLayerIds(map)) if (map.getLayer(id)) map.moveLayer(id);
+  map.setLayoutProperty('la-plate', 'visibility', mapStates.get(map)?.visible ? 'visible' : 'none');
+  for (const id of widthLayerIds(map)) map.setLayoutProperty(id, 'visibility', mapStates.get(map)?.visible ? 'visible' : 'none');
 }
 
 const kind = ['get', 'kind'] as unknown as maplibregl.ExpressionSpecification;
@@ -330,46 +454,16 @@ const offsetExpr = (prop: string) =>
 const stripExpr = (theme: ArtTheme) =>
   ['concat', 'la-lanes-', ['to-string', ['get', 'fwd']], '-', ['to-string', ['get', 'bwd']], '-', theme[0]] as unknown as maplibregl.ExpressionSpecification;
 
-function addLayers(map: maplibregl.Map, theme: ArtTheme) {
-  for (const id of [SRC_BODY, SRC_PLATE, SRC_MARK, SRC_DYN]) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: EMPTY as never });
-  map.addLayer({
-    id: 'la-casing',
-    type: 'line',
-    source: SRC_DYN,
-    filter: ['in', kind, ['literal', ['out-edited', 'out-hover', 'out-selected']]],
-    layout: { 'line-join': 'round', 'line-cap': 'round' },
-    paint: {
-      'line-color': ['match', kind, 'out-selected', '#38bdf8', 'out-hover', '#e2e8f0', '#a78bfa'],
-      'line-opacity': ['match', kind, 'out-hover', 0.55, 1],
-      'line-width': 6,
-    },
-  });
-  map.addLayer({ id: 'la-plate', type: 'fill', source: SRC_PLATE, minzoom: MIN_ZOOM, paint: { 'fill-color': ASPHALT[theme], 'fill-opacity': 0.98 } });
-  map.addLayer({
-    id: 'la-body',
-    type: 'line',
-    source: SRC_BODY,
-    minzoom: MIN_ZOOM,
-    layout: { 'line-join': 'round', 'line-cap': 'butt' },
-    paint: {
-      'line-pattern': stripExpr(theme),
-      'line-width': 4,
-      'line-opacity': ['case', ['==', ['get', 'open'], 1], 1, 0.45],
-    },
-  });
-  map.addLayer({
-    id: 'la-tint',
-    type: 'line',
-    source: SRC_DYN,
-    minzoom: MIN_ZOOM,
-    filter: ['==', kind, 'tint'],
-    layout: { 'line-join': 'round', 'line-cap': 'butt' },
-    paint: {
-      'line-color': ['interpolate', ['linear'], ['get', 'vc'], 0.35, '#22c55e', 0.7, '#eab308', 0.95, '#f97316', 1.2, '#dc2626'],
-      'line-opacity': ['interpolate', ['linear'], ['get', 'vc'], 0.35, 0.18, 1, 0.42],
-      'line-width': 4,
-    },
-  });
+/**
+ * The road bodies, junction plates and markings come from separate sources. geojson-vt simplifies each of them
+ * differently at every zoom below its max zoom (up to ~0.5 m at zoom 16), so the roads drifted off the junction
+ * plates at some zoom levels. `tolerance: 0` keeps every vertex, and the wider buffer keeps offset lines joined
+ * across tile seams.
+ */
+function addLayers(map: maplibregl.Map) {
+  for (const id of [SRC_BODY, SRC_PLATE, SRC_PAVE, SRC_MARK, SRC_DYN]) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: EMPTY as never, tolerance: 0, buffer: 256 });
+  // invisible: kept so a click on a junction still finds its node
+  map.addLayer({ id: 'la-plate', type: 'fill', source: SRC_PLATE, minzoom: MIN_ZOOM, paint: { 'fill-color': '#000000', 'fill-opacity': 0 } });
   map.addLayer({ id: 'la-zebra', type: 'line', source: SRC_MARK, minzoom: ARROW_ZOOM - 0.5, filter: ['==', kind, 'zebra'], paint: { 'line-pattern': 'la-zebra', 'line-width': 4 } });
   map.addLayer({ id: 'la-stop', type: 'line', source: SRC_MARK, minzoom: MIN_ZOOM + 0.5, filter: ['==', kind, 'stopline'], paint: { 'line-color': '#f8fafc', 'line-width': 2 } });
   map.addLayer({ id: 'la-teeth', type: 'line', source: SRC_MARK, minzoom: ARROW_ZOOM - 0.5, filter: ['==', kind, 'teeth'], paint: { 'line-pattern': 'la-teeth', 'line-width': 2 } });
@@ -510,7 +604,7 @@ function addLayers(map: maplibregl.Map, theme: ArtTheme) {
 }
 
 function setVisible(map: maplibregl.Map, visible: boolean) {
-  for (const id of LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
+  for (const id of orderedLayerIds(map)) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
 }
 
 const wired = new WeakSet<maplibregl.Map>();
@@ -543,24 +637,24 @@ export const laneDetailLayer: TwinLayerDefinition = {
     let ms = mapStates.get(map);
     if (!ms) {
       if (!visible) return [];
-      ms = { ready: false, theme: artTheme, ds: null, visible, loading: false };
+      ms = { ready: false, theme: artTheme, ds: null, extraDs: [], visible, loading: false };
       mapStates.set(map, ms);
     }
     ms.visible = visible;
     const state = ms;
-    if (!map.getLayer('la-body') && state.ready) state.ready = false; // style reloaded
+    if (!map.getLayer('la-plate') && state.ready) state.ready = false; // style reloaded
     if (!state.ready) {
       if (state.loading) return [];
       state.loading = true;
       void ensureSprites(map, artTheme)
         .then(() => {
-          if (!map.getLayer('la-body')) addLayers(map, artTheme);
+          if (!map.getLayer('la-plate')) addLayers(map);
           state.ready = true;
           state.theme = artTheme;
           state.ds = null;
           wire(map);
           setVisible(map, state.visible);
-          for (const id of LAYERS) if (map.getLayer(id)) map.moveLayer(id);
+          for (const id of orderedLayerIds(map)) if (map.getLayer(id)) map.moveLayer(id);
           refreshLaneDetail(map);
         })
         .finally(() => {
@@ -571,13 +665,13 @@ export const laneDetailLayer: TwinLayerDefinition = {
     if (state.theme !== artTheme) {
       state.theme = artTheme;
       void ensureSprites(map, artTheme).then(() => {
-        if (!map.getLayer('la-body') || state.theme !== artTheme) return;
-        map.setPaintProperty('la-body', 'line-pattern', stripExpr(artTheme));
-        map.setPaintProperty('la-plate', 'fill-color', ASPHALT[artTheme]);
+        if (!map.getLayer('la-plate') || state.theme !== artTheme) return;
+        for (const id of widthLayerIds(map, 'body')) map.setPaintProperty(id, 'line-pattern', stripExpr(artTheme));
+        for (const part of ['core', 'stub'] as const) for (const id of widthLayerIds(map, part)) map.setPaintProperty(id, 'line-color', ASPHALT[artTheme]);
       });
     }
     setVisible(map, visible);
-    for (const id of LAYERS) if (map.getLayer(id)) map.moveLayer(id);
+    for (const id of orderedLayerIds(map)) if (map.getLayer(id)) map.moveLayer(id);
     if (visible) refreshLaneDetail(map);
     return [];
   },

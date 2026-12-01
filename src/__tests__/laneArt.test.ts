@@ -6,6 +6,7 @@ import { emptyScenario, type Scenario, type ScenarioEdit } from '../scenario/typ
 import {
   approachMarkings,
   artContext,
+  junctionPaving,
   junctionPlates,
   laneConnections,
   plannedLanes,
@@ -117,6 +118,11 @@ describe('lane-detail geometry', () => {
     expect(bodies).toHaveLength(4);
     expect(bodies.every((f) => f.properties.fwd === 2 && f.properties.bwd === 2 && f.properties.off === 0)).toBe(true);
     expect(junctionPlates(c).features).toHaveLength(1);
+    // paving: one stub per road end at the junction (same width and offset as the body) and one disc
+    const paving = junctionPaving(c).features;
+    expect(paving.filter((f) => f.properties.kind === 'stub')).toHaveLength(4);
+    expect(paving.filter((f) => f.properties.kind === 'core')).toHaveLength(1);
+    expect(paving.filter((f) => f.properties.kind === 'stub').every((f) => f.properties.w === 12 && f.properties.off === 0)).toBe(true);
   });
 
   it('paints lane arrows from the lane rules: right from the kerb lane, left from the inner lane', () => {

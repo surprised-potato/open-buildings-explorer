@@ -44,6 +44,23 @@ export type BuildDeckLayersContext = Pick<
   | 'setTripBuildingHighlights'
 >;
 
+const filterMemo = new WeakMap<object, Map<string, unknown[]>>();
+
+/** Filter that returns the same array while the source array is unchanged, so deck.gl sees stable layer data. */
+function memoFilter<T>(source: T[], key: string, keep: (item: T) => boolean): T[] {
+  let byKey = filterMemo.get(source);
+  if (!byKey) {
+    byKey = new Map();
+    filterMemo.set(source, byKey);
+  }
+  let out = byKey.get(key) as T[] | undefined;
+  if (!out) {
+    out = source.filter(keep);
+    byKey.set(key, out);
+  }
+  return out;
+}
+
 export function buildDeckLayers(ctx: BuildDeckLayersContext) {
   const {
     latestRef,
@@ -179,7 +196,7 @@ export function buildDeckLayers(ctx: BuildDeckLayersContext) {
         snap.mobilityCongestionEnabled &&
         entry.congestedRoads.length > 0
       ) {
-        const jammed = entry.congestedRoads.filter((d) => d.vc >= 0.85);
+        const jammed = memoFilter(entry.congestedRoads, 'jammed', (d) => d.vc >= 0.85);
         if (jammed.length > 0) {
           mobilityLayers.push(
             new PathLayer<CongestedEdgeSegment>({
@@ -388,7 +405,7 @@ export function buildDeckLayers(ctx: BuildDeckLayersContext) {
           }
         }
 
-        const queuedJunctions = sigItems.junctions.filter((j) => j.enabled && j.queuePcu > 2);
+        const queuedJunctions = memoFilter(sigItems.junctions, 'queued', (j) => j.enabled && j.queuePcu > 2);
         if (queuedJunctions.length > 0) {
           mobilityLayers.push(
             new ScatterplotLayer<SignalJunctionRenderItem>({
@@ -495,7 +512,7 @@ export function buildDeckLayers(ctx: BuildDeckLayersContext) {
           zoom >= 14.2
             ? sigItems.countdownArcs
             : selJunctionId >= 0
-              ? sigItems.countdownArcs.filter((a) => a.junctionId === selJunctionId)
+              ? memoFilter(sigItems.countdownArcs, `arcs:${selJunctionId}`, (a) => a.junctionId === selJunctionId)
               : [];
         if (visibleArcs.length > 0) {
           mobilityLayers.push(

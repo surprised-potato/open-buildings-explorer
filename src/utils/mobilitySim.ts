@@ -57,6 +57,9 @@ export function getActiveSimulation(): MobilitySimulation | null {
   return activeSimulation;
 }
 
+/** Minimum wall-clock gap between rebuilds of the signal heads, stop bars and countdown arcs. */
+const SIGNAL_ITEMS_REFRESH_MS = 120;
+
 /**
  * Agent-based traffic simulation of one LGU on the exported road network. The implementation is layered in
  * src/sim/mobility (state, network, demand, kinematics, stepping); this class adds the read-only queries the
@@ -93,8 +96,37 @@ export class MobilitySimulation extends MobilitySimStepping {
     countdownArcs: SignalCountdownArcRenderItem[];
     junctions: SignalJunctionRenderItem[];
   } {
-    return this.signals.getRenderItems(terrainEnabled, terrainExaggeration);
+    // Signal geometry is rebuilt at most ~8 times a second, not every animation frame: the arrays keep their
+    // identity in between, so deck.gl skips re-running every accessor and re-uploading the buffers.
+    const now = performance.now();
+    const c = this.signalItemsCache;
+    if (
+      c &&
+      c.signals === this.signals &&
+      c.terrain === terrainEnabled &&
+      c.exaggeration === terrainExaggeration &&
+      now - c.atMs < SIGNAL_ITEMS_REFRESH_MS
+    ) {
+      return c.items;
+    }
+    const items = this.signals.getRenderItems(terrainEnabled, terrainExaggeration);
+    this.signalItemsCache = {
+      signals: this.signals,
+      terrain: terrainEnabled,
+      exaggeration: terrainExaggeration,
+      atMs: now,
+      items,
+    };
+    return items;
   }
+
+  private signalItemsCache: {
+    signals: unknown;
+    terrain: boolean;
+    exaggeration: number;
+    atMs: number;
+    items: ReturnType<MobilitySimulation['getSignalRenderItems']>;
+  } | null = null;
 
   getSelectedJunctionApproaches(
     junctionId: number,
