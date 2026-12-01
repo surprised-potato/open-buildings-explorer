@@ -389,7 +389,7 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
             </div>
           )}
 
-          {(st.tool === 'junction' || (st.tool === 'select' && st.pickedNode !== null)) && <JunctionInspector key={st.pickedNode ?? -1} st={st} />}
+          {(st.tool === 'junction' || (st.tool === 'select' && st.pickedNode !== null)) && <JunctionInspector key={`${st.pickedNode ?? -1}:${JSON.stringify(st.scenario?.edits.filter((e) => (e.kind === 'junction' || e.kind === 'signal') && e.node === st.pickedNode) ?? [])}`} st={st} />}
           {st.tool === 'select' && st.pickedNode === null && st.picked.length > 0 && (
             <ul style={{ margin: 0, paddingLeft: 16, fontSize: 11.5 }}>
               {st.picked.map((sg) => (

@@ -162,6 +162,8 @@ export function buildDeckLayers(ctx: BuildDeckLayersContext) {
 
   if (mobilityVisible) {
     const zoom = mapRef.current?.getZoom() ?? 13.5;
+    // the lane-detail layer draws signal panels and stop lines from zoom 16; the 3D sprites step aside there
+    const laneDetailSignals = Boolean(snap.layerState['lane-detail']?.visible) && zoom >= 16;
     const isStreetZoom = zoom >= 14.3;
     const tick = mobilityFrameTickRef.current;
     const selJunctionSlug =
@@ -430,7 +432,7 @@ export function buildDeckLayers(ctx: BuildDeckLayersContext) {
           return true;
         };
 
-        if (zoom >= 13.5 && sigItems.stopBars.length > 0) {
+        if (zoom >= 13.5 && !laneDetailSignals && sigItems.stopBars.length > 0) {
           mobilityLayers.push(
             new PathLayer<SignalStopBarRenderItem>({
               id: `mobility-signal-stopbars-${slug}`,
@@ -448,7 +450,7 @@ export function buildDeckLayers(ctx: BuildDeckLayersContext) {
           );
         }
 
-        if (zoom >= 13.5 && sigItems.heads.length > 0) {
+        if (zoom >= 13.5 && !laneDetailSignals && sigItems.heads.length > 0) {
           mobilityLayers.push(
             new IconLayer<SignalHeadRenderItem>({
               id: `mobility-signal-sprites-${slug}`,
@@ -468,7 +470,7 @@ export function buildDeckLayers(ctx: BuildDeckLayersContext) {
               },
             })
           );
-        } else if (sigItems.heads.length > 0) {
+        } else if (!laneDetailSignals && sigItems.heads.length > 0) {
           mobilityLayers.push(
             new ScatterplotLayer<SignalHeadRenderItem>({
               id: `mobility-signal-heads-${slug}`,

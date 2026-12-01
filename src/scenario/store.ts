@@ -18,8 +18,8 @@ import {
 import { applyScenario, baselineDataset, type ScenarioResult } from './applyScenario';
 import { AM_PEAK, compareKpis, edgeVolumeDelta, runHeadless, type KpiDelta, type RunResult } from './compare';
 import { CLOSED_T0_SEC } from './modeSpeeds';
-import { junctionInfo, scenarioRulesAt } from './junctionInfo';
-import { emptyScenario, validateScenario, type JunctionEdit, type Scenario, type ScenarioEdit, type SnapTarget, type UtilitySpec } from './types';
+import { junctionInfo, scenarioControlAt, scenarioRulesAt } from './junctionInfo';
+import { emptyScenario, TURN_KINDS, validateScenario, type JunctionControl, type JunctionEdit, type Scenario, type ScenarioEdit, type SnapTarget, type TurnKind, type UtilitySpec } from './types';
 
 export type PlanTool = 'none' | 'select' | 'close' | 'modify' | 'direction' | 'junction' | 'road';
 
@@ -64,6 +64,10 @@ export interface PlanState {
   showVolumeDelta: boolean;
   compare: CompareState;
   overlayVersion: number;
+  /** Exit edge whose lane reachability the lane-detail layer draws (Plan view), or null. */
+  reachTarget: number | null;
+  /** Approach edge whose lane connections are drawn (hovered on the map), or null. */
+  hoverApproach: number | null;
 }
 
 const DRAFT_KEY = (place: string) => `twin.scenario.draft.${place}`;
@@ -89,6 +93,8 @@ const initial = (): PlanState => ({
   showVolumeDelta: true,
   compare: { status: 'idle', progress: 0, phase: '', deltas: [] },
   overlayVersion: 0,
+  reachTarget: null,
+  hoverApproach: null,
 });
 
 let state: PlanState = initial();
@@ -232,8 +238,72 @@ export function setJunctionEdit(edit: Omit<JunctionEdit, 'id' | 'kind'>): void {
   if (!s) return;
   const kept = s.edits.filter((e) => !((e.kind === 'junction' || e.kind === 'signal') && e.node === edit.node));
   const id = `e${Date.now().toString(36)}${Math.floor(Math.random() * 1e3)}`;
-  const empty = !edit.control && !edit.approaches?.some((a) => a.banTurns?.length || a.priority) && !edit.cycleSec && !edit.greenSplitsSec;
+  const empty =
+    !edit.control && !edit.approaches?.some((a) => a.banTurns?.length || a.priority) && !edit.cycleSec && !edit.greenSplitsSec && edit.signalMode !== 'split';
   updateScenario({ ...s, edits: empty ? kept : [...kept, { ...edit, id, kind: 'junction' }] });
+}
+
+const CONTROL_CYCLE: JunctionControl[] = ['signal', 'priority', 'allway-stop', 'yield', 'uncontrolled'];
+
+/**
+ * A click on a junction sign or signal panel on the map: the control sign cycles the control type, a turn sign
+ * bans or allows that turn from its approach, and the panel's mode button switches single and split heads.
+ * Returns false for signs of rules the simulation does not model.
+ */
+export function clickJunctionSign(node: number, edge: number, sign: string): boolean {
+  const s = state.scenario;
+  const ds = state.applied?.dataset ?? state.base;
+  if (!s || !ds || !state.base || node < 0 || node >= ds.nNodes) return false;
+  if (sign.startsWith('na-')) return false;
+  const prev = [...s.edits].reverse().find((e): e is JunctionEdit => e.kind === 'junction' && e.node === node && e.enabled !== false);
+  const today = junctionInfo(state.base, node)?.todayControl ?? 'priority';
+  const current = scenarioControlAt(s, node) ?? today;
+  const next: Omit<JunctionEdit, 'id' | 'kind'> = {
+    node,
+    ...(prev?.control ? { control: prev.control } : current !== today ? { control: current } : {}),
+    ...(prev?.approaches ? { approaches: prev.approaches.map((a) => ({ ...a, ...(a.banTurns ? { banTurns: [...a.banTurns] } : {}) })) } : {}),
+    ...(prev?.cycleSec ? { cycleSec: prev.cycleSec } : {}),
+    ...(prev?.greenSplitsSec ? { greenSplitsSec: prev.greenSplitsSec } : {}),
+    ...(prev?.signalMode ? { signalMode: prev.signalMode } : {}),
+  };
+  if (sign === 'control') {
+    const c = CONTROL_CYCLE[(CONTROL_CYCLE.indexOf(current) + 1) % CONTROL_CYCLE.length];
+    if (c === today) delete next.control;
+    else next.control = c;
+  } else if (sign === 'mode') {
+    next.signalMode = next.signalMode === 'split' ? 'single' : 'split';
+    if (next.signalMode === 'single') delete next.signalMode;
+  } else if ((TURN_KINDS as string[]).includes(sign)) {
+    const t = sign as TurnKind;
+    const approaches = next.approaches ?? [];
+    let a = approaches.find((x) => x.edge === edge);
+    if (!a) {
+      a = { edge };
+      approaches.push(a);
+    }
+    const bans = new Set(a.banTurns ?? []);
+    if (bans.has(t)) bans.delete(t);
+    else bans.add(t);
+    a.banTurns = TURN_KINDS.filter((k) => bans.has(k));
+    if (!a.banTurns.length) delete a.banTurns;
+    next.approaches = approaches.filter((x) => x.banTurns?.length || x.priority);
+    if (!next.approaches.length) delete next.approaches;
+  } else {
+    return false;
+  }
+  setJunctionEdit(next);
+  if (state.pickedNode !== node) set({ pickedNode: node, picked: [], reachTarget: null }, true);
+  return true;
+}
+
+/** Exit edge to draw lane reachability for (null to clear). */
+export function setReachTarget(edge: number | null): void {
+  if (state.reachTarget !== edge) set({ reachTarget: edge });
+}
+
+/** Approach whose lane connections to draw (null to clear). */
+export function setHoverApproach(edge: number | null): void {
+  if (state.hoverApproach !== edge) set({ hoverApproach: edge });
 }
 
 /** Set the scoring weights saved with the scenario. */
@@ -405,7 +475,7 @@ export function handlePlanClick(c: PlanClick): boolean {
   if (tool === 'select') {
     // inspect: a junction if one is under the cursor, else the road
     const node = c.junctionNode ?? nearestNode(state.base, c.lngLat[0], c.lngLat[1], 25);
-    if (node >= 0 && c.segment === null) set({ pickedNode: node, picked: [] }, true);
+    if (node >= 0 && c.segment === null) set({ pickedNode: node, picked: [], reachTarget: node === state.pickedNode ? state.reachTarget : null }, true);
     else if (c.segment !== null) set({ picked: [c.segment], pickedNode: null }, true);
     return true;
   }
@@ -417,7 +487,7 @@ export function handlePlanClick(c: PlanClick): boolean {
   }
   if (tool === 'junction') {
     const node = c.junctionNode ?? nearestNode(state.base, c.lngLat[0], c.lngLat[1], 25);
-    set({ pickedNode: node >= 0 ? node : null }, true);
+    set({ pickedNode: node >= 0 ? node : null, reachTarget: node === state.pickedNode ? state.reachTarget : null }, true);
     return true;
   }
   // road: first and last clicks snap to the network; clicks in between are free shape points

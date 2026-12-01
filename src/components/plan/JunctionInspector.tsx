@@ -3,7 +3,9 @@ import { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUp, CornerUpLeft, RotateCcw } from 'lucide-react';
 import { buildJunctionConfigs } from '../../utils/junctionSignals';
 import { junctionInfo, scenarioControlAt, scenarioRulesAt, type JunctionLeg } from '../../scenario/junctionInfo';
-import { setJunctionEdit, type PlanState } from '../../scenario/store';
+import { setJunctionEdit, setReachTarget, type PlanState } from '../../scenario/store';
+import { artContext, bearingOf, isOpen, pointOn } from '../../layers/roadArt/geometry';
+import { compassName } from '../../scenario/junctionInfo';
 import { JUNCTION_CONTROLS, type ApproachRule, type JunctionControl, type TurnKind } from '../../scenario/types';
 import { STATUS } from '../../theme/palette';
 import { CONTROL_HELP, CONTROL_NAMES, TURN_NAMES, edgeStreet, junctionName } from './describeEdit';
@@ -30,6 +32,18 @@ export function JunctionInspector({ st }: { st: PlanState }) {
   const info = useMemo(() => (ds && node !== null ? junctionInfo(st.base ?? ds, node) : null), [ds, st.base, node]);
   const config = useMemo(() => (ds && node !== null ? buildJunctionConfigs(ds).junctions.find((j) => j.nodeId === node) ?? null : null), [ds, node]);
   const edit = st.scenario?.edits.find((e) => e.kind === 'junction' && e.node === node);
+  // exits of the junction, for the lane reachability view
+  const exits = useMemo(() => {
+    if (!ds || node === null || node >= ds.nNodes) return [];
+    const c = artContext(ds);
+    const out: Array<{ edge: number; compass: string }> = [];
+    for (let k = c.outOffs[node]; k < c.outOffs[node + 1]; k += 1) {
+      const x = c.outEdges[k];
+      if (isOpen(c, x)) out.push({ edge: x, compass: compassName(bearingOf(pointOn(c, x, 5, false))) });
+    }
+    return out;
+  }, [ds, node]);
+  const [split, setSplit] = useState<boolean>(() => Boolean(edit && edit.kind === 'junction' && edit.signalMode === 'split'));
   const [control, setControl] = useState<JunctionControl | ''>(() => (st.scenario && node !== null ? scenarioControlAt(st.scenario, node) ?? '' : ''));
   const [rules, setRules] = useState<Map<number, LegRule>>(() => (node !== null ? initialRules(st, node) : new Map()));
   const [cycle, setCycle] = useState<string>(() => String(edit && edit.kind === 'junction' && edit.cycleSec ? edit.cycleSec : ''));
@@ -72,6 +86,7 @@ export function JunctionInspector({ st }: { st: PlanState }) {
       ...(approaches.length ? { approaches } : {}),
       ...(effective === 'signal' && cycle ? { cycleSec: Number(cycle) } : {}),
       ...(effective === 'signal' && greens ? { greenSplitsSec: greens } : {}),
+      ...(effective === 'signal' && split ? { signalMode: 'split' as const } : {}),
     });
   };
   const revert = () => {
@@ -80,6 +95,7 @@ export function JunctionInspector({ st }: { st: PlanState }) {
     setRules(new Map());
     setCycle('');
     setGreens(null);
+    setSplit(false);
   };
 
   return (
@@ -208,6 +224,34 @@ export function JunctionInspector({ st }: { st: PlanState }) {
             <div style={{ color: 'var(--text-muted)' }}>Phases are worked out from the approaches once the signal exists; set the cycle now.</div>
           )}
         </div>
+      )}
+
+      {effective === 'signal' && (
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }} title="Draw one arrow head per turn group instead of one head per approach (display only: phases are per approach)">
+          <input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
+          Arrow heads per turn group
+        </label>
+      )}
+
+      {exits.length > 0 && (
+        <label style={{ display: 'grid', gap: 2 }}>
+          <span style={{ color: 'var(--text-secondary)' }}>Lane reachability to an exit (drawn on the map)</span>
+          <select
+            aria-label="Lane reachability exit"
+            value={st.reachTarget !== null && exits.some((x) => x.edge === st.reachTarget) ? String(st.reachTarget) : ''}
+            onChange={(e) => setReachTarget(e.target.value === '' ? null : Number(e.target.value))}
+          >
+            <option value="">Off</option>
+            {exits.map((x) => (
+              <option key={x.edge} value={x.edge}>
+                {x.compass} · {edgeStreet(st, x.edge)}
+              </option>
+            ))}
+          </select>
+          <span style={{ color: 'var(--text-muted)', fontSize: 10.5 }}>
+            Green lanes reach the exit without changing lanes, red lanes must change lanes first. Hover a painted arrow to see where its lanes go.
+          </span>
+        </label>
       )}
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

@@ -21,6 +21,7 @@ import {
   attachHomeVehicles,
 } from './constants';
 import type { ViewportContext } from './context';
+import { laneDetailTick } from '../../layers/builtins/laneDetailLayer';
 import {
   MAX_CACHED_SIM_LGUS,
   MAX_VISIBLE_SIM_LGUS,
@@ -574,6 +575,11 @@ export function useMobilityAnimation(ctx: MobilityAnimationContext): void {
             map.jumpTo({ center: [c.lng + (pos[0] - c.lng) * k, c.lat + (pos[1] - c.lat) * k] });
           }
         }
+      }
+
+      if (mapRef.current) {
+        const active = getActiveSimulation();
+        laneDetailTick(mapRef.current, active, selAgent && selAgentSim === active ? { index: selAgent.index, serial: selAgent.serial } : null);
       }
 
       mobilityFrameTickRef.current += 1;

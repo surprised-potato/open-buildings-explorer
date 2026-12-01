@@ -155,6 +155,40 @@ describe.skipIf(!have)('Plan view store and panel (Bacolod)', () => {
     act(() => plan.setTool('none'));
   }, 120000);
 
+  it('edits a junction from its signs on the map', async () => {
+    const { junctionInfo } = await import('../scenario/junctionInfo');
+    const base = plan.getPlanState().base!;
+    const node = 10403; // Fortich St x Palanca Ave, priority control today
+    const info = junctionInfo(base, node)!;
+    expect(info.todayControl).toBe('priority');
+    const leg = info.legs.find((l) => l.turns.includes('left'))!;
+    const before = plan.getPlanState().scenario!.edits.length;
+    const nodeEdit = () => plan.getPlanState().scenario!.edits.find((e) => e.kind === 'junction' && e.node === node);
+
+    expect(plan.clickJunctionSign(node, leg.edge, 'left')).toBe(true);
+    let edit = nodeEdit();
+    expect(edit && edit.kind === 'junction' && edit.approaches).toEqual([{ edge: leg.edge, banTurns: ['left'] }]);
+    expect(plan.getPlanState().pickedNode).toBe(node);
+    expect(plan.getPlanState().applied!.dataset.turnBans!.length).toBeGreaterThan(0);
+
+    // the control sign cycles the control and keeps the bans
+    expect(plan.clickJunctionSign(node, leg.edge, 'control')).toBe(true);
+    edit = nodeEdit();
+    expect(edit && edit.kind === 'junction' && edit.control).toBe('allway-stop');
+    expect(edit && edit.kind === 'junction' && edit.approaches?.[0].banTurns).toEqual(['left']);
+
+    // signs for rules the simulation does not model do nothing
+    expect(plan.clickJunctionSign(node, leg.edge, 'na-blocked')).toBe(false);
+
+    // allow the turn again, then cycle back round to today's control: the edit goes away
+    plan.clickJunctionSign(node, leg.edge, 'left');
+    edit = nodeEdit();
+    expect(edit && edit.kind === 'junction' && edit.approaches).toBeUndefined();
+    for (let k = 0; k < 4; k += 1) plan.clickJunctionSign(node, leg.edge, 'control');
+    expect(nodeEdit()).toBeUndefined();
+    expect(plan.getPlanState().scenario!.edits.length).toBe(before);
+  }, 120000);
+
   it('compares the scenario with today', async () => {
     const compare = await import('../scenario/compare');
     // a short run keeps the test quick

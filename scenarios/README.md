@@ -31,6 +31,17 @@ Open the **Plan** view (key 5). Pick roads or junctions on the map with the Sele
 (D), Junction (J), New road (R) and Lanes (L) tools; Esc leaves the tool. The Junction tool shows each approach
 with its turns (click an arrow to ban or allow it), priority, the control type and the signal timing. Changed
 junctions show their control on the map, banned turns are red dashed paths, and one-way roads carry arrows.
+
+The **Lane Detail** layer (on in the Plan view, zoom 16 and closer) draws every road lane by lane from SVG
+textures, with junction plates, stop lines, give-way teeth, zebra crossings at signals and painted arrows showing
+which turns each lane may make (the simulation's lane rules, without banned turns). The picked junction and edited
+junctions get TM:PE-style signs on each approach: click the control sign to cycle the control, or a turn sign to ban
+or allow that turn; greyed signs (lane changing, blocked junction, crossing, turn on red) are not modelled. Signal
+junctions show a head, a counter and a "change mode" button (`signalMode: "split"` draws one arrow head per turn
+group; display only). The inspector's "Lane reachability" picks an exit and colours each upstream lane green
+(reaches it without changing lanes) or red; hovering a painted arrow shows where that approach's lanes go. In
+Simulate, the panels show the live aspect and seconds left, and a followed vehicle shows its planned lanes.
+
 Edits can be switched off with their checkbox to test the scenario without them. The **Score** card sets the
 weights of the scoring function and, after a comparison, shows what moved the score. Every edit re-routes the network at once, and the panel lists barangay pairs that lose their
 connection. **Compare AM peak** runs today's network and the scenario through the same morning simulation

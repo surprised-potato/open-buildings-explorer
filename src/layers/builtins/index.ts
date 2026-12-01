@@ -14,6 +14,7 @@ import { powerGridLayer } from './powerGridLayer';
 import { recordsOverlayLayer } from './recordsOverlayLayer';
 import { roadsLayer } from './roadsLayer';
 import { getRoadInventoryLegend, roadInventoryLayer } from './roadInventoryLayer';
+import { laneDetailLayer } from './laneDetailLayer';
 import { scenarioLayer } from './scenarioLayer';
 import { getSocioHeatmapLegend, socioHeatmapLayer } from './socioHeatmapLayer';
 import { terrainLayer } from './terrainLayer';
@@ -43,6 +44,7 @@ export const BUILTIN_LAYERS: TwinLayerDefinition[] = [
   recordsOverlayLayer,
   landmarksLayer,
   mobilityLayer,
+  laneDetailLayer,
   scenarioLayer,
 ];
 

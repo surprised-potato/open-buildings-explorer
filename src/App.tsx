@@ -25,6 +25,7 @@ import { TopBar } from './components/TopBar';
 import { TwinViewport } from './components/TwinViewport';
 import { ViewControl } from './components/ViewControl';
 import { TwinStoreProvider, useTwinStore } from './layers/registry';
+import { setLaneDetailPlanView } from './layers/builtins/laneDetailLayer';
 
 function TwinWorkspace() {
   const { theme, layerState, activeView, setActiveView, toggleLayer, setMobilityPlaying, setSelectedFeature } =
@@ -66,10 +67,12 @@ function TwinWorkspace() {
 
   // Plan view: show the road inventory (to pick roads) and the scenario drawing; map tools end with the view.
   useEffect(() => {
+    setLaneDetailPlanView(activeView === 'plan');
     if (activeView === 'plan') {
       toggleLayer('road-inventory', true);
       toggleLayer('roads', false);
       toggleLayer('scenario', true);
+      toggleLayer('lane-detail', true);
     } else {
       setTool('none');
     }

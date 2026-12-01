@@ -16,7 +16,8 @@ import type {
 } from '../../layers/types';
 import { pickMapFeature } from '../../utils/mapPick';
 import { getPlaceMeta } from '../../utils/place';
-import { getPlanState, handlePlanClick } from '../../scenario/store';
+import { clickJunctionSign, getPlanState, handlePlanClick, setHoverApproach } from '../../scenario/store';
+import { LANE_ARROW_LAYER, LANE_PANEL_LAYER, LANE_SIGN_LAYER } from '../../layers/builtins/laneDetailLayer';
 import {
   RECORDS_3D_EXTRUSION_ID,
   RECORDS_CIRCLE_LAYER_ID,
@@ -235,6 +236,18 @@ export function useMapInit(ctx: MapInitContext): void {
         return;
       }
       cursorPendingRef.current = [e.lngLat.lng, e.lngLat.lat];
+      // Lane detail: hovering a painted lane arrow shows that approach's lane connections; signs get a pointer.
+      if (getPlanState().scenario && map.getLayer(LANE_ARROW_LAYER)) {
+        const box: [maplibregl.PointLike, maplibregl.PointLike] = [
+          [e.point.x - 6, e.point.y - 6],
+          [e.point.x + 6, e.point.y + 6],
+        ];
+        const arrow = map.queryRenderedFeatures(box, { layers: [LANE_ARROW_LAYER] })[0];
+        setHoverApproach(arrow ? Number(arrow.properties?.edge) : null);
+        const overSign = map.getLayer(LANE_SIGN_LAYER) ? map.queryRenderedFeatures(e.point, { layers: [LANE_SIGN_LAYER, LANE_PANEL_LAYER] }).some((f) => f.properties?.kind === 'sign' || f.properties?.kind === 'mode') : false;
+        if (overSign) map.getCanvas().style.cursor = 'pointer';
+        else if (map.getCanvas().style.cursor === 'pointer') map.getCanvas().style.cursor = '';
+      }
       if (cursorRafRef.current === null) {
         cursorRafRef.current = window.requestAnimationFrame(() => {
           cursorRafRef.current = null;
@@ -318,6 +331,18 @@ export function useMapInit(ctx: MapInitContext): void {
       if (latestRef.current.sitePickMode && onPickSite) {
         onPickSite([e.lngLat.lng, e.lngLat.lat]);
         return;
+      }
+
+      // Lane detail: junction signs and the signal panels' mode button edit the scenario's junction.
+      if (getPlanState().scenario) {
+        const signIds = [LANE_SIGN_LAYER, LANE_PANEL_LAYER].filter((id) => Boolean(map.getLayer(id)));
+        const hit = signIds.length
+          ? map
+              .queryRenderedFeatures(e.point, { layers: signIds })
+              .map((f) => f.properties)
+              .find((p) => p && (p.kind === 'sign' || p.kind === 'mode'))
+          : undefined;
+        if (hit && clickJunctionSign(Number(hit.node), Number(hit.edge), hit.kind === 'mode' ? 'mode' : String(hit.sign))) return;
       }
 
       // Plan view tools: pick roads / junctions, draw a road.

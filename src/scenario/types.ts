@@ -97,6 +97,9 @@ export interface JunctionEdit extends EditBase {
   approaches?: ApproachRule[];
   cycleSec?: number;
   greenSplitsSec?: number[];
+  /** How the signal heads are drawn: one head per approach, or one arrow head per turn group. Display only:
+   *  phases are per approach, so every head of an approach shows the same aspect. */
+  signalMode?: 'single' | 'split';
 }
 
 /** Make roads one-way in a stated direction (or two-way), given as the node the traffic flows towards. */
@@ -197,6 +200,7 @@ export function validateScenario(raw: unknown): string[] {
       case 'junction':
         if (typeof e.node !== 'number') errs.push(`${where}: missing node`);
         if (e.control !== undefined && !JUNCTION_CONTROLS.includes(e.control)) errs.push(`${where}: unknown control ${String(e.control)}`);
+        if (e.signalMode !== undefined && e.signalMode !== 'single' && e.signalMode !== 'split') errs.push(`${where}: signalMode must be single or split`);
         for (const a of e.approaches ?? []) {
           if (typeof a.edge !== 'number') errs.push(`${where}: an approach has no edge`);
           for (const t of a.banTurns ?? []) if (!TURN_KINDS.includes(t)) errs.push(`${where}: unknown turn ${String(t)}`);

@@ -127,6 +127,8 @@ export const scenarioLayer: TwinLayerDefinition = {
         id: LEG_ID,
         type: 'line',
         source: SCENARIO_SOURCE_ID,
+        // closer in, the lane-detail layer shows the approaches with their priority signs
+        maxzoom: 16.5,
         filter: ['in', kind, ['literal', ['leg-major', 'leg-minor']]],
         layout: { 'line-cap': 'round' },
         paint: {

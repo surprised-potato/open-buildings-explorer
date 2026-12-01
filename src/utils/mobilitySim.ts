@@ -402,6 +402,15 @@ export class MobilitySimulation extends MobilitySimStepping {
     };
   }
 
+  /** The route of an agent slot and the index of the edge it is on (lane-detail trace). */
+  getAgentRouteCursor(agentIndex: number, expectedSerial?: number): { route: Uint16Array; cursor: number } | null {
+    if (agentIndex < 0 || agentIndex >= this.activeDrawCount || !this.agentActive[agentIndex]) return null;
+    if (expectedSerial !== undefined && this.agentTripSerial[agentIndex] !== expectedSerial) return null;
+    const route = this.agentRoutes[agentIndex];
+    if (!route || route.length === 0) return null;
+    return { route, cursor: Math.min(route.length - 1, this.agentEdgeCursor[agentIndex]) };
+  }
+
   /** Live 3D position of an agent slot (for follow camera / highlight ring). */
   getAgentPosition(
     agentIndex: number,
