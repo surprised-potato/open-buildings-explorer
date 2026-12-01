@@ -300,7 +300,18 @@ def apply_edits(P: Project, scenario: dict[str, Any], res: Resolver, base_signal
                 e = res.state_edge(b)
                 if e < 0:
                     continue
-                if edit.get("lanesPerDir"):
+                d = res.edge_dir(b)
+                dir_lanes = edit.get("lanesBwd") if d == -1 else edit.get("lanesFwd")
+                if dir_lanes:
+                    # per-direction lanes (along / against the OSM way); a reverse carriageway a direction edit
+                    # added earlier follows with the other count
+                    old = res.lanes_dir(b) or max(1, round(ed.cap[e] / 800))
+                    ed.cap[e] = ed.cap[e] / max(1, old) * float(dir_lanes)
+                    tw = ed.twin(e)
+                    other = edit.get("lanesFwd") if d == -1 else edit.get("lanesBwd")
+                    if other and tw >= len(ed.src) - len(ed.appended_from):
+                        ed.cap[tw] = ed.cap[tw] / max(1, old) * float(other)
+                elif edit.get("lanesPerDir"):
                     old = res.lanes_dir(b) or max(1, round(ed.cap[e] / 800))
                     ed.cap[e] = ed.cap[e] / max(1, old) * float(edit["lanesPerDir"])
                 if edit.get("capacityFactor"):
@@ -308,7 +319,6 @@ def apply_edits(P: Project, scenario: dict[str, Any], res: Resolver, base_signal
                 if edit.get("speedKmh"):
                     ed.t0ref[e] = max(ed.length[e] / float(edit["speedKmh"]) * 60.0, 1e-4)
                 ow = edit.get("oneway")
-                d = res.edge_dir(b)
                 if ow == "forward" and d == -1 or ow == "backward" and d == 1:
                     ed.closed.add(e)
                 if ow == "both" and ed.twin(e) < 0:

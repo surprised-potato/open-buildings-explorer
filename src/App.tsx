@@ -19,7 +19,7 @@ import { WaterPanel } from './components/WaterPanel';
 import { cancelBuildingDraw, loadRecordsForPlace, setPlaceBuildingMode } from './records/store';
 import { getSpectralLens } from './spectral/catalog';
 import { toggleSpectralDock, useSpectralState } from './spectral/store';
-import { setTool } from './scenario/store';
+import { getPlanState, setPlanViewActive, setTool } from './scenario/store';
 import { setDamDrawMode, setHydroPickMode } from './watershed/store';
 import { TopBar } from './components/TopBar';
 import { TwinViewport } from './components/TwinViewport';
@@ -68,11 +68,13 @@ function TwinWorkspace() {
   // Plan view: show the road inventory (to pick roads) and the scenario drawing; map tools end with the view.
   useEffect(() => {
     setLaneDetailPlanView(activeView === 'plan');
+    setPlanViewActive(activeView === 'plan');
     if (activeView === 'plan') {
       toggleLayer('road-inventory', true);
       toggleLayer('roads', false);
       toggleLayer('scenario', true);
       toggleLayer('lane-detail', true);
+      if (getPlanState().tool === 'none') setTool('select');
     } else {
       setTool('none');
     }

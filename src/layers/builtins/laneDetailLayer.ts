@@ -13,6 +13,7 @@ import type { MobilityDataset } from '../../utils/mobilityTypes';
 import {
   approachMarkings,
   artContext,
+  carriagewayOutlines,
   exitsOf,
   junctionHighlight,
   junctionPlates,
@@ -40,8 +41,10 @@ const SRC_DYN = 'la-dynamic';
 export const LANE_SIGN_LAYER = 'la-signs';
 export const LANE_PANEL_LAYER = 'la-panels';
 export const LANE_ARROW_LAYER = 'la-arrows';
+export const LANE_PLATE_LAYER = 'la-plate';
 
 const LAYERS = [
+  'la-casing',
   'la-plate',
   'la-body',
   'la-zebra',
@@ -78,9 +81,11 @@ const SIGN_ZOOM = 16;
 const PANEL_TEXT_PX = 12;
 
 /** Map zoom expression: `metres` (an expression or number) in screen pixels at the place's latitude. */
-function metresPx(lat: number, metres: unknown): maplibregl.ExpressionSpecification {
+function metresPx(lat: number, metres: unknown, extraPx = 0): maplibregl.ExpressionSpecification {
   const c = (40_075_016.686 * Math.cos((lat * Math.PI) / 180)) / 512;
-  return ['interpolate', ['exponential', 2], ['zoom'], 10, ['*', metres, 2 ** 10 / c], 24, ['*', metres, 2 ** 24 / c]] as unknown as maplibregl.ExpressionSpecification;
+  // a constant added at both stops stays exact under base-2 interpolation: A * 2^(z - 10) + extra
+  const at = (z: number) => (extraPx ? ['+', ['*', metres, 2 ** z / c], extraPx] : ['*', metres, 2 ** z / c]);
+  return ['interpolate', ['exponential', 2], ['zoom'], 10, at(10), 24, at(24)] as unknown as maplibregl.ExpressionSpecification;
 }
 
 // ------------------------------------------------------------------ which network
@@ -93,7 +98,8 @@ export function setLaneDetailPlanView(on: boolean): void {
 
 function currentDataset(): MobilityDataset | null {
   const st = getPlanState();
-  const plan = st.applied?.dataset ?? st.base;
+  // while a live edit waits for re-routing, draw the quick network-only preview
+  const plan = (st.pending ? st.preview?.dataset : null) ?? st.applied?.dataset ?? st.base;
   if (viewIsPlan && plan) return plan;
   const sim = getActiveSimulation();
   return sim?.dataset ?? plan ?? null;
@@ -164,6 +170,22 @@ function dynamicFeatures(map: maplibregl.Map, c: ArtContext): FC {
   const features: FC['features'] = [];
   const inPlan = viewIsPlan && st.scenario !== null;
 
+  if (inPlan && st.link) {
+    // edited roads (violet), the hovered road and the selection, as outlines under the road bodies
+    const result = st.pending ? st.preview : st.applied;
+    const edited = new Set<number>();
+    for (const e of st.scenario?.edits ?? []) {
+      if (e.enabled === false || (e.kind !== 'modify' && e.kind !== 'direction' && e.kind !== 'close')) continue;
+      for (const x of result?.diagnostics.editEdges[e.id] ?? []) edited.add(x);
+      if ('segments' in e) for (const sg of e.segments ?? []) for (const x of st.link.segmentEdges(sg)) edited.add(x);
+    }
+    features.push(...carriagewayOutlines(c, edited, 'out-edited'));
+    if (st.hoverSegment !== null && !st.picked.includes(st.hoverSegment)) features.push(...carriagewayOutlines(c, st.link.segmentEdges(st.hoverSegment), 'out-hover'));
+    const sel: number[] = [];
+    for (const sg of st.picked) sel.push(...st.link.segmentEdges(sg));
+    features.push(...carriagewayOutlines(c, sel, 'out-selected'));
+  }
+
   if (inPlan) {
     const nodes = new Set<number>();
     if (zoom >= SIGN_ZOOM) {
@@ -208,6 +230,11 @@ interface MapState {
   loading: boolean;
 }
 const mapStates = new WeakMap<maplibregl.Map, MapState>();
+
+/** Whether the lane drawing is on for this map (other layers step aside at close zoom). */
+export function laneDetailVisible(map: maplibregl.Map): boolean {
+  return Boolean(mapStates.get(map)?.visible);
+}
 
 function setData(map: maplibregl.Map, id: string, data: FC) {
   (map.getSource(id) as maplibregl.GeoJSONSource | undefined)?.setData(data as never);
@@ -263,6 +290,9 @@ function applyScale(map: maplibregl.Map, lat: number) {
   if (!map.getLayer('la-body')) return;
   map.setPaintProperty('la-body', 'line-width', metresPx(lat, ['get', 'w']));
   map.setPaintProperty('la-body', 'line-offset', metresPx(lat, ['get', 'off']));
+  // outlines: the body plus a rim that stays visible when zoomed out (at least 3 px each side)
+  map.setPaintProperty('la-casing', 'line-width', metresPx(lat, ['get', 'w'], 7));
+  map.setPaintProperty('la-casing', 'line-offset', metresPx(lat, ['get', 'off']));
   map.setPaintProperty('la-zebra', 'line-width', metresPx(lat, 3));
   map.setPaintProperty('la-stop', 'line-width', metresPx(lat, 0.5));
   map.setPaintProperty('la-teeth', 'line-width', metresPx(lat, 0.7));
@@ -286,6 +316,18 @@ const stripExpr = (theme: ArtTheme) =>
 
 function addLayers(map: maplibregl.Map, theme: ArtTheme) {
   for (const id of [SRC_BODY, SRC_PLATE, SRC_MARK, SRC_DYN]) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: EMPTY as never });
+  map.addLayer({
+    id: 'la-casing',
+    type: 'line',
+    source: SRC_DYN,
+    filter: ['in', kind, ['literal', ['out-edited', 'out-hover', 'out-selected']]],
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: {
+      'line-color': ['match', kind, 'out-selected', '#38bdf8', 'out-hover', '#e2e8f0', '#a78bfa'],
+      'line-opacity': ['match', kind, 'out-hover', 0.55, 1],
+      'line-width': 6,
+    },
+  });
   map.addLayer({ id: 'la-plate', type: 'fill', source: SRC_PLATE, minzoom: MIN_ZOOM, paint: { 'fill-color': ASPHALT[theme], 'fill-opacity': 0.98 } });
   map.addLayer({
     id: 'la-body',

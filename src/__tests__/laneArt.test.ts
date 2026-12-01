@@ -166,6 +166,21 @@ describe('lane-detail geometry', () => {
     expect(approachMarkings(c).features.filter((f) => f.properties.kind === 'zebra')).toHaveLength(4);
   });
 
+  it('sets lanes per direction and redraws them', () => {
+    const ds = apply(base, [{ id: 'm', kind: 'modify', edges: [N_IN], lanesFwd: 3 }]);
+    expect(ds.edgeLanes![N_IN]).toBe(3);
+    expect(ds.edgeCapacity[N_IN]).toBeCloseTo((600 / 2) * 3, 3);
+    const body = roadBodies(artContext(ds)).features.find((f) => (f.properties.fwd === 3 && f.properties.bwd === 2) || (f.properties.fwd === 2 && f.properties.bwd === 3));
+    expect(body).toBeTruthy();
+  });
+
+  it('builds the edited network without re-routing for the live preview', () => {
+    const s: Scenario = { ...emptyScenario('t', { nNodes: base.nNodes, nEdges: base.nEdges }), edits: [{ id: 'j', kind: 'junction', node: 0, approaches: [{ edge: N_IN, banTurns: ['left'] }] }] };
+    const r = applyScenario(base, s, { networkOnly: true });
+    expect(r.dataset.fromHubPrevEdge.length).toBe(0);
+    expect(Array.from(r.dataset.turnBans!)).toEqual([N_IN, E_OUT]);
+  });
+
   it('shows which lanes reach an exit without a lane change', () => {
     const c = artContext(base);
     const f = reachability(c, E_OUT).features;

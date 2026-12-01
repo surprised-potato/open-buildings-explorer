@@ -84,6 +84,11 @@ export interface ScenarioContext {
   inventory?: RoadInventoryFile | null;
   /** Reachability to compare against (skip to compare with the base dataset's own skims). */
   baselineOdKm?: number[][];
+  /**
+   * Build the edited network only, without re-routing (route trees, skims and reachability keep the base's).
+   * Fast enough to redraw the map while an edit is being changed; never hand the result to a simulation.
+   */
+  networkOnly?: boolean;
 }
 
 const R_EARTH_KM = 6371.0088;
@@ -470,9 +475,32 @@ function applyFlow(b: NetworkBuilder, edges: number[], flow: 'ab' | 'ba' | 'both
 function applyModify(b: NetworkBuilder, edit: ModifyEdit, ctx: ScenarioContext, d: ScenarioDiagnostics): number[] {
   const edges = targetEdges(edit, ctx.link, d.warnings, edit.id);
   const touched = new Set<number>();
+  // per-direction lanes: the edge's direction along the OSM way; reverse lanes a direction edit added
+  // earlier are not in the link, so they follow their twin with the direction flipped
+  const dirOf = new Map<number, number>();
+  if (edit.lanesFwd !== undefined || edit.lanesBwd !== undefined) {
+    for (const e of [...edges]) {
+      const dir = ctx.link && e < ctx.link.edgeDir.length ? ctx.link.edgeDir[e] : 0;
+      dirOf.set(e, dir);
+      const tw = e >= 0 && e < b.nEdges ? b.twin(e) : -1;
+      if (tw >= b.baseEdges && !dirOf.has(tw)) {
+        dirOf.set(tw, dir === -1 ? 1 : -1);
+        edges.push(tw);
+      }
+    }
+  }
+  const setLanes = (e: number, n: number) => {
+    const seg = ctx.link && e < ctx.link.edgeSegment.length ? ctx.link.edgeSegment[e] : -1;
+    const oldLanes = (b.lane ? b.lane.lanes[e] : 0) || inventoryLanesDir(ctx.inventory, seg) || Math.max(1, Math.round(b.cap[e] / 800));
+    b.cap[e] = (b.cap[e] / Math.max(1, oldLanes)) * n;
+    if (b.lane) b.lane.lanes[e] = Math.min(255, Math.round(n));
+  };
   for (const e of edges) {
     if (e < 0 || e >= b.nEdges) continue;
-    if (edit.lanesPerDir !== undefined && edit.lanesPerDir > 0) {
+    const dirLanes = dirOf.has(e) ? (dirOf.get(e) === -1 ? edit.lanesBwd : edit.lanesFwd) : undefined;
+    if (dirLanes !== undefined && dirLanes > 0) {
+      setLanes(e, dirLanes);
+    } else if (edit.lanesPerDir !== undefined && edit.lanesPerDir > 0) {
       const seg = ctx.link && e < ctx.link.edgeSegment.length ? ctx.link.edgeSegment[e] : -1;
       const oldLanes = inventoryLanesDir(ctx.inventory, seg) ?? Math.max(1, Math.round(b.cap[e] / 800));
       b.cap[e] = (b.cap[e] / Math.max(1, oldLanes)) * edit.lanesPerDir;
@@ -669,6 +697,11 @@ export function applyScenario(base: MobilityDataset, scenario: Scenario, ctx: Sc
     meta: { ...base.meta, n_nodes: built.nNodes, n_edges: built.nEdges, n_pts: built.nPts },
     fromHubPrevEdge: new Uint16Array(0),
   };
+  if (ctx.networkOnly) {
+    if (base.osmSignals && !partial.osmSignals) partial.osmSignals = base.osmSignals;
+    d.ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
+    return { dataset: partial, diagnostics: d, signalTimings: timings };
+  }
   const routing = rebuildRouting(partial);
   partial.fromHubPrevEdge = routing.fromHubPrevEdge;
   partial.meta = { ...partial.meta, zones: routing.zones, skims: routing.skims };

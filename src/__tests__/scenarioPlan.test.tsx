@@ -35,6 +35,9 @@ vi.mock('../utils/roadInventory', async () => {
 
 import * as plan from '../scenario/store';
 import { ScenarioPanel } from '../components/ScenarioPanel';
+import { JunctionInspector } from '../components/plan/JunctionInspector';
+import { RoadEditor } from '../components/plan/RoadEditor';
+import { TwinStoreProvider } from '../layers/registry';
 
 describe.skipIf(!have)('Plan view store and panel (Bacolod)', () => {
   it('picks roads, draws a bridge, adds a signal, and draws the overlay', async () => {
@@ -100,18 +103,25 @@ describe.skipIf(!have)('Plan view store and panel (Bacolod)', () => {
     expect(plan.getPlanState().scenario!.edits).toHaveLength(2);
   }, 120000);
 
-  it('renders the panel with the edits', async () => {
-    render(<ScenarioPanel onClose={() => {}} onGoSimulate={() => {}} />);
+  it('renders the panel with the edits and the saved scenarios', async () => {
+    render(
+      <TwinStoreProvider>
+        <ScenarioPanel onClose={() => {}} onGoSimulate={() => {}} />
+      </TwinStoreProvider>
+    );
     expect(await screen.findByText(/Edits \(2\)/)).toBeTruthy();
     expect(screen.getByText(/Close Carlos Hilado Highway/)).toBeTruthy();
     expect(screen.getByText(/New bridge/)).toBeTruthy();
     expect(screen.getByRole('option', { name: /River bridges closed/ })).toBeTruthy();
-    // switching tools updates the help text
-    fireEvent.click(screen.getByRole('tab', { name: /Close/ }));
-    expect(screen.getByText(/Click roads on the map to pick them/)).toBeTruthy();
+    expect(screen.getByRole('region', { name: /Saved scenarios/ })).toBeTruthy();
+    // the panel only keeps Select and New road; road and junction controls live in the inspector
+    expect(screen.queryByRole('tab', { name: /Close/ })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /New road/ }));
+    expect(screen.getByText(/Click on an existing road to start/)).toBeTruthy();
+    act(() => plan.setTool('select'));
   }, 120000);
 
-  it('sets junction control, priority and a banned turn from the inspector, and draws them', async () => {
+  it('sets junction control, priority and a banned turn from the inspector, live, and draws them', async () => {
     const { junctionInfo } = await import('../scenario/junctionInfo');
     const base = plan.getPlanState().base!;
     let node = -1;
@@ -121,39 +131,148 @@ describe.skipIf(!have)('Plan view store and panel (Bacolod)', () => {
     }
     expect(node).toBeGreaterThanOrEqual(0);
     const before = plan.getPlanState().scenario!.edits.length;
-    plan.setTool('junction');
+    plan.setTool('select');
     plan.handlePlanClick({ lngLat: [base.nodeLon[node], base.nodeLat[node]], segment: null, junctionNode: node });
-    render(<ScenarioPanel onClose={() => {}} onGoSimulate={() => {}} />);
+    expect(plan.getPlanState().pickedNode).toBe(node);
+    const Live = () => <JunctionInspector st={plan.usePlanState()} node={node} />;
+    render(<Live />);
+    // no Apply button: each change is in the scenario at once, and the map preview is ready before re-routing
     fireEvent.click(await screen.findByRole('radio', { name: /All-way stop/ }));
-    const left = screen.getAllByRole('button', { name: /left: allowed/ })[0];
-    fireEvent.click(left);
-    expect(left.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(screen.getByRole('button', { name: /Apply to scenario/ }));
     let st = plan.getPlanState();
-    const edit = st.scenario!.edits.find((e) => e.kind === 'junction' && e.node === node);
+    let edit = st.scenario!.edits.find((e) => e.kind === 'junction' && e.node === node);
     expect(edit && edit.kind === 'junction' && edit.control).toBe('allway-stop');
+    expect(st.pending).toBe(true);
+    expect(st.preview).not.toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: /left: allowed/ })[0]);
+    expect(screen.getAllByRole('button', { name: /left: banned/ }).length).toBe(1);
+    act(() => plan.flushPlanApply());
+    st = plan.getPlanState();
+    edit = st.scenario!.edits.find((e) => e.kind === 'junction' && e.node === node);
     expect(edit && edit.kind === 'junction' && edit.approaches?.[0].banTurns).toEqual(['left']);
+    expect(st.pending).toBe(false);
     expect(st.applied!.diagnostics.turnsBanned).toBeGreaterThan(0);
     const kinds = plan.planOverlay().features.map((f) => f.properties.kind);
     expect(kinds).toContain('ctl-allway-stop');
     expect(kinds).toContain('turn-ban');
-    expect(kinds).toContain('leg-major');
-
-    // applying again replaces the node's edit rather than stacking another
-    fireEvent.click(screen.getByRole('button', { name: /Apply to scenario/ }));
+    // one edit per junction however many changes
     expect(plan.getPlanState().scenario!.edits.length).toBe(before + 1);
 
     // switching the edit off removes its effect without deleting it
-    fireEvent.click(await screen.findByRole('checkbox', { name: /Apply: .*all-way stop/i }));
+    act(() => plan.toggleEdit(edit!.id));
     st = plan.getPlanState();
-    expect(st.scenario!.edits.find((e) => e.kind === 'junction')!.enabled).toBe(false);
+    expect(st.scenario!.edits.find((e) => e.id === edit!.id)!.enabled).toBe(false);
     expect(st.applied!.dataset.turnBans).toBeUndefined();
+    act(() => plan.toggleEdit(edit!.id));
 
     // back to today removes the edit
     fireEvent.click(screen.getByRole('button', { name: /Back to today/ }));
+    act(() => plan.flushPlanApply());
     expect(plan.getPlanState().scenario!.edits.length).toBe(before);
-    act(() => plan.setTool('none'));
   }, 120000);
+
+  it('edits roads from the inspector: lanes each way, direction, speed and closure, one edit per change kind', async () => {
+    const st0 = plan.getPlanState();
+    const link = st0.link!;
+    // a two-way simulated segment
+    let seg = -1;
+    for (let s = 0; s < link.edgeSegment.length && seg < 0; s += 1) {
+      const edges = link.segmentEdges(s);
+      if (edges.length >= 2 && edges.some((e) => link.edgeDir[e] === 1) && edges.some((e) => link.edgeDir[e] === -1)) seg = s;
+    }
+    expect(seg).toBeGreaterThanOrEqual(0);
+    const before = st0.scenario!.edits.length;
+    const Live = () => <RoadEditor st={plan.usePlanState()} segs={[seg]} />;
+    render(<Live />);
+    const more = await screen.findAllByRole('button', { name: /More lanes/ });
+    const fwd0 = Number(screen.getAllByLabelText(/^Lanes /)[0].textContent);
+    fireEvent.click(more[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /More lanes/ })[0]);
+    let edits = plan.getPlanState().scenario!.edits;
+    expect(edits.length).toBe(before + 1);
+    const m = edits[edits.length - 1];
+    expect(m.kind === 'modify' && m.lanesFwd).toBe(fwd0 + 2);
+    // the preview network already has the new lanes along the way
+    const along = link.segmentEdges(seg).find((e) => link.edgeDir[e] === 1)!;
+    expect(plan.getPlanState().preview!.dataset.edgeLanes![along]).toBe(Math.min(255, fwd0 + 2));
+    expect(Number(screen.getAllByLabelText(/^Lanes /)[0].textContent)).toBe(fwd0 + 2);
+
+    // direction and closure each add one edit; changing them again replaces it
+    fireEvent.click(screen.getAllByRole('radio')[1]);
+    fireEvent.click(screen.getAllByRole('radio')[2]);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Closed' }));
+    edits = plan.getPlanState().scenario!.edits;
+    expect(edits.filter((e) => e.kind === 'direction')).toHaveLength(1);
+    expect(edits.filter((e) => e.kind === 'direction')[0]).toMatchObject({ segments: [seg], flow: 'ba' });
+    const mine = (e: (typeof edits)[number]) => 'segments' in e && Boolean(e.segments?.includes(seg));
+    expect(edits.filter((e) => e.kind === 'close' && mine(e))).toHaveLength(1);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Closed' }));
+    expect(plan.getPlanState().scenario!.edits.filter((e) => e.kind === 'close' && mine(e))).toHaveLength(0);
+
+    // back to today, field by field
+    fireEvent.click(screen.getAllByRole('radio')[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Reset lanes/ }));
+    act(() => plan.flushPlanApply());
+    expect(plan.getPlanState().scenario!.edits.length).toBe(before);
+    expect(plan.getPlanState().applied!.dataset.edgeLanes![along]).toBe(fwd0);
+
+    // a change to a bigger selection takes those roads out of the smaller edit's way without losing its other fields
+    plan.setRoadField([seg], 'speedKmh', 20);
+    plan.setRoadField([seg, seg + 1], 'lanesFwd', 3);
+    edits = plan.getPlanState().scenario!.edits.filter((e) => e.kind === 'modify');
+    expect(edits.find((e) => e.kind === 'modify' && e.speedKmh === 20)).toMatchObject({ segments: [seg] });
+    expect(edits.find((e) => e.kind === 'modify' && e.lanesFwd === 3)).toMatchObject({ segments: [seg, seg + 1] });
+    plan.setRoadField([seg], 'speedKmh', undefined);
+    plan.setRoadField([seg, seg + 1], 'lanesFwd', undefined);
+    act(() => plan.flushPlanApply());
+    expect(plan.getPlanState().scenario!.edits.length).toBe(before);
+  }, 120000);
+
+  it('undoes and redoes every change', () => {
+    const before = plan.getPlanState().scenario!.edits.length;
+    plan.setRoadClosed([10, 11], true);
+    plan.setRoadDirection([12], 'ab');
+    expect(plan.getPlanState().scenario!.edits.length).toBe(before + 2);
+    plan.undo();
+    expect(plan.getPlanState().scenario!.edits.length).toBe(before + 1);
+    plan.undo();
+    expect(plan.getPlanState().scenario!.edits.length).toBe(before);
+    expect(plan.getPlanState().canRedo).toBe(true);
+    plan.redo();
+    plan.redo();
+    expect(plan.getPlanState().scenario!.edits.length).toBe(before + 2);
+    expect(plan.getPlanState().canRedo).toBe(false);
+    plan.undo();
+    plan.undo();
+    act(() => plan.flushPlanApply());
+  });
+
+  it('saves scenarios in the browser and opens them again', () => {
+    plan.renameScenario('Lacson test');
+    plan.setRoadClosed([10], true);
+    expect(plan.hasUnsavedChanges()).toBe(true);
+    expect(plan.saveScenario()).toBe(true);
+    expect(plan.hasUnsavedChanges()).toBe(false);
+    const id = plan.getPlanState().scenario!.id;
+    const n = plan.getPlanState().scenario!.edits.length;
+    expect(plan.saveScenario('Lacson copy')).toBe(true);
+    const copyId = plan.getPlanState().scenario!.id;
+    expect(copyId).not.toBe(id);
+    expect(plan.getPlanState().saved.map((x) => x.name)).toEqual(['Lacson copy', 'Lacson test']);
+    plan.setRoadClosed([10], false);
+    expect(plan.hasUnsavedChanges()).toBe(true);
+    expect(plan.loadSavedScenario(id)).toBe(true);
+    expect(plan.getPlanState().scenario!.name).toBe('Lacson test');
+    expect(plan.getPlanState().scenario!.edits.length).toBe(n);
+    expect(plan.hasUnsavedChanges()).toBe(false);
+    plan.renameSavedScenario(id, 'Lacson renamed');
+    expect(plan.getPlanState().scenario!.name).toBe('Lacson renamed');
+    plan.deleteSavedScenario(copyId);
+    expect(plan.getPlanState().saved.map((x) => x.name)).toEqual(['Lacson renamed']);
+    // stored, so a reload finds them
+    expect(JSON.parse(localStorage.getItem('twin.scenario.saved.bacolod')!)).toHaveLength(1);
+    plan.setRoadClosed([10], false);
+    act(() => plan.flushPlanApply());
+  });
 
   it('edits a junction from its signs on the map', async () => {
     const { junctionInfo } = await import('../scenario/junctionInfo');
@@ -166,6 +285,7 @@ describe.skipIf(!have)('Plan view store and panel (Bacolod)', () => {
     const nodeEdit = () => plan.getPlanState().scenario!.edits.find((e) => e.kind === 'junction' && e.node === node);
 
     expect(plan.clickJunctionSign(node, leg.edge, 'left')).toBe(true);
+    plan.flushPlanApply();
     let edit = nodeEdit();
     expect(edit && edit.kind === 'junction' && edit.approaches).toEqual([{ edge: leg.edge, banTurns: ['left'] }]);
     expect(plan.getPlanState().pickedNode).toBe(node);

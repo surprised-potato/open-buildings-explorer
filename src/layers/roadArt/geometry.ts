@@ -273,6 +273,30 @@ export function roadBodies(c: ArtContext): FC {
   return { type: 'FeatureCollection', features };
 }
 
+/**
+ * Outlines of carriageways (selected, hovered or edited roads): the same lines and widths as the road bodies,
+ * drawn wider underneath them. Each carriageway once, however many of its edges are given.
+ */
+export function carriagewayOutlines(c: ArtContext, edges: Iterable<number>, kind: string): Feature[] {
+  const features: Feature[] = [];
+  const seen = new Set<number>();
+  const { ds, net } = c;
+  for (const e0 of edges) {
+    if (e0 < 0 || e0 >= ds.nEdges) continue;
+    const o0 = c.pairOf[e0];
+    const e = o0 >= 0 && o0 < e0 ? o0 : e0;
+    if (seen.has(e)) continue;
+    seen.add(e);
+    const o = c.pairOf[e];
+    const line = trimmed(c, e, c.trim[ds.edgeSrc[e]], c.trim[ds.edgeDst[e]]);
+    if (!line) continue;
+    const wf = net.widthM[e];
+    const wb = o >= 0 ? net.widthM[o] : 0;
+    features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: { kind, w: wf + wb, off: o >= 0 ? (wf - wb) / 2 : 0 } });
+  }
+  return features;
+}
+
 function hull(pts: LL[]): LL[] {
   const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   if (p.length < 3) return p;

@@ -2,6 +2,9 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { KvTable } from './charts';
+import { usePlanState } from '../../scenario/store';
+import { JunctionInspector } from '../plan/JunctionInspector';
+import { RoadEditor } from '../plan/RoadEditor';
 import { getActiveSimulation } from '../../utils/mobilitySim';
 import {
   JURISDICTION_LABEL,
@@ -101,6 +104,14 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
   const isJunction = typeof props.control === 'string';
   const seg = isJunction ? null : num(props.seg);
   const live = useLiveLoad(seg);
+  const plan = usePlanState();
+  // Plan view: the scenario controls for what was clicked
+  const planOn = plan.viewActive && plan.scenario !== null && plan.base !== null;
+  const planSection = !planOn ? null : isJunction ? (
+    num(props.sim_node) !== null ? <JunctionInspector st={plan} node={num(props.sim_node)} /> : null
+  ) : seg !== null && num(props.sim) !== 0 ? (
+    <RoadEditor st={plan} segs={plan.picked.includes(seg) ? plan.picked : [seg]} />
+  ) : null;
 
   if (isJunction) {
     const control = str(props.control);
@@ -140,6 +151,7 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
             No stop or give-way signs are mapped in OSM here, so "uncontrolled" may simply mean "not surveyed".
           </p>
         )}
+        {planSection}
       </section>
     );
   }
@@ -276,6 +288,7 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
           </div>
         </div>
       )}
+      {planSection}
       <KvTable rows={rows} />
     </section>
   );

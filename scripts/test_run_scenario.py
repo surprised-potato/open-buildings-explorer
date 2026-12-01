@@ -175,6 +175,14 @@ class ControlsAndUtility(unittest.TestCase):
         self.assertEqual((st["signals_added"], st["signals_removed"], st["controls_set"]), (1, 1, 2))
         self.assertEqual((st["controls_ignored"], st["turn_bans_ignored"], st["edits_off"]), (1, 2, 1))
 
+    def test_lanes_per_direction(self):
+        P, b = project()
+        cap0 = P.net.capacity[16]
+        app = apply_edits(P, scenario([{"id": "m", "kind": "modify", "edges": [16], "lanesFwd": 3}]), Resolver(P, b, None, None), set())
+        prepare(P, app["signals"], app["mode_closed"])
+        old = max(1, round(cap0 / 800))
+        self.assertAlmostEqual(P.net.capacity[16], cap0 / old * 3)
+
     def test_utility_scores_a_better_network_higher(self):
         base = {"pcu_hours": 1000.0, "avg_speed_kmh": 20.0, "links_vc_085": 100, "unreachable_trips": 0.0, "person_trips": 1e5}
         better = {**base, "pcu_hours": 900.0, "avg_speed_kmh": 22.0, "links_vc_085": 90}

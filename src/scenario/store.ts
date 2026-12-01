@@ -68,6 +68,31 @@ export interface PlanState {
   reachTarget: number | null;
   /** Approach edge whose lane connections are drawn (hovered on the map), or null. */
   hoverApproach: number | null;
+  /** Road segment under the cursor (hover outline), or null. */
+  hoverSegment: number | null;
+  /** The edited network without re-routing, drawn while a live edit waits for the full apply. */
+  preview: ScenarioResult | null;
+  /** A full apply (re-routing) is scheduled. */
+  pending: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  /** Scenarios saved in this browser for this place. */
+  saved: SavedScenario[];
+  /** Fingerprint of the scenario as last saved or loaded (unsaved changes when it differs). */
+  savedKey: string;
+  /** The Plan view is open (the inspector shows the scenario controls). */
+  viewActive: boolean;
+  /** Where the map should go (an edit clicked in the list); seq changes on every request. */
+  focus: { lon: number; lat: number; zoom: number; seq: number } | null;
+}
+
+/** A scenario kept in this browser's storage. */
+export interface SavedScenario {
+  id: string;
+  name: string;
+  savedAt: string;
+  edits: number;
+  scenario: Scenario;
 }
 
 const DRAFT_KEY = (place: string) => `twin.scenario.draft.${place}`;
@@ -95,6 +120,15 @@ const initial = (): PlanState => ({
   overlayVersion: 0,
   reachTarget: null,
   hoverApproach: null,
+  hoverSegment: null,
+  preview: null,
+  pending: false,
+  canUndo: false,
+  canRedo: false,
+  saved: [],
+  savedKey: '',
+  viewActive: false,
+  focus: null,
 });
 
 let state: PlanState = initial();
@@ -123,7 +157,7 @@ export function usePlanState(): PlanState {
 onPlaceChange(() => {
   compareAbort?.abort();
   baselineRun = null;
-  state = { ...initial(), place: PLACE_SLUG, overlayVersion: state.overlayVersion + 1, liveVersion: state.live ? state.liveVersion + 1 : state.liveVersion };
+  state = { ...initial(), place: PLACE_SLUG, viewActive: state.viewActive, overlayVersion: state.overlayVersion + 1, liveVersion: state.live ? state.liveVersion + 1 : state.liveVersion };
   for (const l of listeners) l();
 });
 
@@ -156,7 +190,11 @@ export function ensurePlanData(baseUrl: string): Promise<void> {
         /* storage blocked */
       }
       scenario ??= emptyScenario(place, { nNodes: base.nNodes, nEdges: base.nEdges, segments: inventory?.summary.segments });
-      set({ base, link, inventory, scenario, loading: false, place }, true);
+      const saved = readSaved(place);
+      const match = saved.find((x) => x.id === scenario!.id);
+      history.length = 0;
+      future.length = 0;
+      set({ base, link, inventory, scenario, loading: false, place, saved, savedKey: match ? fingerprint(match.scenario) : '', canUndo: false, canRedo: false }, true);
       reapply();
     } catch (e) {
       set({ loading: false, loadError: e instanceof Error ? e.message : String(e) });
@@ -188,10 +226,44 @@ function reapply(): void {
       inventory: state.inventory,
       baselineOdKm: bl?.meta.skims?.od_km,
     });
-    set({ applied, appliedKey: key, liveVersion: state.live ? state.liveVersion + 1 : state.liveVersion }, true);
+    set({ applied, appliedKey: key, preview: null, pending: false, liveVersion: state.live ? state.liveVersion + 1 : state.liveVersion }, true);
   } catch (e) {
-    set({ applied: null, appliedKey: '', loadError: e instanceof Error ? e.message : String(e) }, true);
+    set({ applied: null, appliedKey: '', preview: null, pending: false, loadError: e instanceof Error ? e.message : String(e) }, true);
   }
+}
+
+const LIVE_APPLY_MS = 300;
+let applyTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Run a scheduled full apply now (tests, or before comparing / simulating). */
+export function flushPlanApply(): void {
+  if (applyTimer) clearTimeout(applyTimer);
+  applyTimer = null;
+  if (state.pending) reapply();
+}
+
+/**
+ * A live edit: draw the edited network at once (no re-routing, a fraction of a second) and re-route it
+ * LIVE_APPLY_MS after the last change.
+ */
+function previewAndSchedule(): void {
+  const s = state.scenario;
+  if (!s || !state.base) return;
+  if (editsKey(s) === state.appliedKey && state.applied) {
+    set({ preview: null, pending: false }, true);
+    return;
+  }
+  try {
+    const preview = applyScenario(state.base, s, { link: state.link, inventory: state.inventory, networkOnly: true });
+    set({ preview, pending: true }, true);
+  } catch {
+    set({ pending: true }, true);
+  }
+  if (applyTimer) clearTimeout(applyTimer);
+  applyTimer = setTimeout(() => {
+    applyTimer = null;
+    reapply();
+  }, LIVE_APPLY_MS);
 }
 
 function saveDraft(s: Scenario): void {
@@ -202,11 +274,38 @@ function saveDraft(s: Scenario): void {
   }
 }
 
-function updateScenario(next: Scenario): void {
+const HISTORY_MAX = 100;
+const history: Scenario[] = [];
+const future: Scenario[] = [];
+
+function updateScenario(next: Scenario, opts: { live?: boolean; record?: boolean } = {}): void {
+  const prev = state.scenario;
+  if (prev && opts.record !== false && editsKey(prev) !== editsKey(next)) {
+    history.push(prev);
+    if (history.length > HISTORY_MAX) history.shift();
+    future.length = 0;
+  }
   const s = { ...next, updatedAt: new Date().toISOString() };
   saveDraft(s);
-  set({ scenario: s }, true);
-  reapply();
+  set({ scenario: s, canUndo: history.length > 0, canRedo: future.length > 0 }, true);
+  if (opts.live) previewAndSchedule();
+  else reapply();
+}
+
+/** Step back one change (any edit, toggle or removal). */
+export function undo(): void {
+  const prev = history.pop();
+  if (!prev || !state.scenario) return;
+  future.push(state.scenario);
+  updateScenario(prev, { live: true, record: false });
+}
+
+/** Re-do a change that was undone. */
+export function redo(): void {
+  const next = future.pop();
+  if (!next || !state.scenario) return;
+  history.push(state.scenario);
+  updateScenario(next, { live: true, record: false });
 }
 
 // ---------------------------------------------------------------- editing
@@ -233,14 +332,14 @@ export function toggleEdit(id: string): void {
 }
 
 /** Replace the edits that already set a junction's control or turns with one new edit for that node. */
-export function setJunctionEdit(edit: Omit<JunctionEdit, 'id' | 'kind'>): void {
+export function setJunctionEdit(edit: Omit<JunctionEdit, 'id' | 'kind'>, live = false): void {
   const s = state.scenario;
   if (!s) return;
   const kept = s.edits.filter((e) => !((e.kind === 'junction' || e.kind === 'signal') && e.node === edit.node));
   const id = `e${Date.now().toString(36)}${Math.floor(Math.random() * 1e3)}`;
   const empty =
     !edit.control && !edit.approaches?.some((a) => a.banTurns?.length || a.priority) && !edit.cycleSec && !edit.greenSplitsSec && edit.signalMode !== 'split';
-  updateScenario({ ...s, edits: empty ? kept : [...kept, { ...edit, id, kind: 'junction' }] });
+  updateScenario({ ...s, edits: empty ? kept : [...kept, { ...edit, id, kind: 'junction' }] }, { live });
 }
 
 const CONTROL_CYCLE: JunctionControl[] = ['signal', 'priority', 'allway-stop', 'yield', 'uncontrolled'];
@@ -291,9 +390,201 @@ export function clickJunctionSign(node: number, edge: number, sign: string): boo
   } else {
     return false;
   }
-  setJunctionEdit(next);
+  setJunctionEdit(next, true);
   if (state.pickedNode !== node) set({ pickedNode: node, picked: [], reachTarget: null }, true);
   return true;
+}
+
+// ---------------------------------------------------------------- road edits from the inspector
+
+/** Fields of a road a modify edit sets (per selection). */
+export type RoadField = 'lanesFwd' | 'lanesBwd' | 'speedKmh' | 'capacityFactor';
+const MODIFY_FIELDS = ['lanesPerDir', 'lanesFwd', 'lanesBwd', 'speedKmh', 'capacityFactor', 'oneway'] as const;
+type SegEdit = Extract<ScenarioEdit, { kind: 'modify' | 'direction' | 'close' }>;
+
+const sameSet = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+/**
+ * Take the selected segments out of every edit of `kind` that covers them: the edit keeps its other segments,
+ * and (when `keep` says the rest of it still means something) a copy for the selected ones keeps its other
+ * fields. Edits addressed by simulation edges are left alone.
+ */
+function carveSegments(edits: ScenarioEdit[], kind: SegEdit['kind'], segs: number[], strip: (e: SegEdit) => SegEdit | null): ScenarioEdit[] {
+  const out: ScenarioEdit[] = [];
+  const sel = new Set(segs);
+  for (const e of edits) {
+    if (e.kind !== kind || !('segments' in e) || !e.segments?.length || !e.segments.some((x) => sel.has(x))) {
+      out.push(e);
+      continue;
+    }
+    const outside = e.segments.filter((x) => !sel.has(x));
+    const inside = e.segments.filter((x) => sel.has(x));
+    if (outside.length) out.push({ ...e, segments: outside } as ScenarioEdit);
+    const rest = strip({ ...e, segments: inside, id: outside.length ? newId(kind) : e.id } as SegEdit);
+    if (rest) out.push(rest as ScenarioEdit);
+  }
+  return out;
+}
+
+/**
+ * Set (or with `value` undefined, reset to today) one field of the selected roads. Applied live: the map
+ * redraws at once and the network is re-routed a moment after the last change. Repeated changes to the same
+ * selection update one edit instead of stacking new ones.
+ */
+export function setRoadField(segs: number[], field: RoadField, value: number | undefined): void {
+  const s = state.scenario;
+  if (!s || !segs.length) return;
+  let edits = carveSegments(s.edits, 'modify', segs, (e) => {
+    const m = { ...(e as Extract<ScenarioEdit, { kind: 'modify' }>) };
+    delete m[field];
+    if (field === 'lanesFwd' || field === 'lanesBwd') {
+      // a both-ways lane count splits into the two directions so the other one survives
+      if (m.lanesPerDir !== undefined) {
+        m.lanesFwd ??= m.lanesPerDir;
+        m.lanesBwd ??= m.lanesPerDir;
+        delete m.lanesPerDir;
+        delete m[field];
+      }
+    }
+    return MODIFY_FIELDS.some((f) => m[f] !== undefined) ? m : null;
+  });
+  if (value !== undefined) {
+    const at = edits.findIndex((e) => e.kind === 'modify' && 'segments' in e && e.segments && sameSet(e.segments, segs));
+    if (at >= 0) {
+      const target = { ...(edits[at] as Extract<ScenarioEdit, { kind: 'modify' }>), [field]: value };
+      edits = [...edits.slice(0, at), ...edits.slice(at + 1), target];
+    } else {
+      edits = [...edits, { id: newId('modify'), kind: 'modify', segments: [...segs], [field]: value }];
+    }
+  }
+  updateScenario({ ...s, edits }, { live: true });
+}
+
+/** One-way along ('ab') or against ('ba') the OSM drawing direction, two-way ('both'), or undefined for today. */
+export function setRoadDirection(segs: number[], flow: 'ab' | 'ba' | 'both' | undefined): void {
+  const s = state.scenario;
+  if (!s || !segs.length) return;
+  let edits = carveSegments(s.edits, 'direction', segs, () => null);
+  // older modify edits may carry a one-way change too
+  edits = carveSegments(edits, 'modify', segs, (e) => {
+    const m = { ...(e as Extract<ScenarioEdit, { kind: 'modify' }>) };
+    delete m.oneway;
+    return MODIFY_FIELDS.some((f) => m[f] !== undefined) ? m : null;
+  });
+  if (flow) edits = [...edits, { id: newId('direction'), kind: 'direction', segments: [...segs], flow }];
+  updateScenario({ ...s, edits }, { live: true });
+}
+
+/** Close the selected roads (to all traffic, or only `modes`), or open them again. */
+export function setRoadClosed(segs: number[], closed: boolean, modes?: MobilityModeId[]): void {
+  const s = state.scenario;
+  if (!s || !segs.length) return;
+  let edits = carveSegments(s.edits, 'close', segs, () => null);
+  if (closed) edits = [...edits, { id: newId('close'), kind: 'close', segments: [...segs], ...(modes?.length ? { modes } : {}) }];
+  updateScenario({ ...s, edits }, { live: true });
+}
+
+/** Called by the app when the Plan view opens or closes. */
+export function setPlanViewActive(on: boolean): void {
+  if (state.viewActive !== on) set({ viewActive: on }, true);
+}
+
+/** The road segment under the cursor (hover outline). */
+export function setHoverSegment(seg: number | null): void {
+  if (state.hoverSegment !== seg) set({ hoverSegment: seg });
+}
+
+/** Select roads (replacing the selection, or adding / removing one with `additive`) or a junction. */
+export function selectRoads(segs: number[], additive = false): void {
+  const picked = additive
+    ? segs.reduce((acc, x) => (acc.includes(x) ? acc.filter((y) => y !== x) : [...acc, x]), state.picked)
+    : [...segs];
+  set({ picked, pickedNode: null, reachTarget: null }, true);
+}
+
+export function selectJunction(node: number | null): void {
+  set({ pickedNode: node, picked: [], reachTarget: node === state.pickedNode ? state.reachTarget : null }, true);
+}
+
+/** Ask the map to go to a point (an edit clicked in the list). */
+export function focusMap(lon: number, lat: number, zoom = 18): void {
+  set({ focus: { lon, lat, zoom, seq: (state.focus?.seq ?? 0) + 1 } });
+}
+
+// ---------------------------------------------------------------- saved scenarios (this browser)
+
+const SAVED_KEY = (place: string) => `twin.scenario.saved.${place}`;
+const fingerprint = (s: Scenario) => JSON.stringify([s.name, s.notes ?? '', s.edits, s.utility ?? null]);
+
+function readSaved(place: string): SavedScenario[] {
+  try {
+    const raw = localStorage.getItem(SAVED_KEY(place));
+    const list = raw ? (JSON.parse(raw) as SavedScenario[]) : [];
+    return Array.isArray(list) ? list.filter((x) => x && x.scenario && validateScenario(x.scenario).length === 0) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSaved(place: string, list: SavedScenario[]): boolean {
+  try {
+    localStorage.setItem(SAVED_KEY(place), JSON.stringify(list));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the working scenario differs from what was last saved or loaded. */
+export function hasUnsavedChanges(st: PlanState = state): boolean {
+  if (!st.scenario) return false;
+  if (!st.savedKey) return st.scenario.edits.length > 0;
+  return fingerprint(st.scenario) !== st.savedKey;
+}
+
+/**
+ * Save the working scenario in this browser under its name (replacing its earlier save), or as a new copy
+ * named `asName`. Returns false when the browser refused to store it.
+ */
+export function saveScenario(asName?: string): boolean {
+  let s = state.scenario;
+  if (!s) return false;
+  if (asName !== undefined) {
+    s = { ...s, id: `${s.place}-${Date.now().toString(36)}`, name: asName.trim() || s.name, createdAt: new Date().toISOString() };
+    saveDraft(s);
+    set({ scenario: s });
+  }
+  const entry: SavedScenario = { id: s.id, name: s.name, savedAt: new Date().toISOString(), edits: s.edits.length, scenario: s };
+  const list = [entry, ...readSaved(s.place).filter((x) => x.id !== s!.id)];
+  if (!writeSaved(s.place, list)) return false;
+  set({ saved: list, savedKey: fingerprint(s) });
+  return true;
+}
+
+/** Open a saved scenario as the working one. */
+export function loadSavedScenario(id: string): boolean {
+  const hit = readSaved(state.place).find((x) => x.id === id);
+  if (!hit) return false;
+  updateScenario(hit.scenario);
+  set({ savedKey: fingerprint(hit.scenario), picked: [], pickedNode: null, compare: { status: 'idle', progress: 0, phase: '', deltas: [] } }, true);
+  return true;
+}
+
+export function deleteSavedScenario(id: string): void {
+  const list = readSaved(state.place).filter((x) => x.id !== id);
+  writeSaved(state.place, list);
+  set({ saved: list, savedKey: state.scenario?.id === id ? '' : state.savedKey });
+}
+
+export function renameSavedScenario(id: string, name: string): void {
+  const list = readSaved(state.place).map((x) => (x.id === id ? { ...x, name, scenario: { ...x.scenario, name } } : x));
+  writeSaved(state.place, list);
+  set({ saved: list });
+  if (state.scenario?.id === id) {
+    const s = { ...state.scenario, name };
+    saveDraft(s);
+    set({ scenario: s, savedKey: fingerprint(s) });
+  }
 }
 
 /** Exit edge to draw lane reachability for (null to clear). */
@@ -321,10 +612,10 @@ export function removeEdit(id: string): void {
   updateScenario({ ...s, edits: s.edits.filter((e) => e.id !== id) });
 }
 
+/** Undo the last change and apply at once (the edit list's Undo). */
 export function undoLastEdit(): void {
-  const s = state.scenario;
-  if (!s || s.edits.length === 0) return;
-  updateScenario({ ...s, edits: s.edits.slice(0, -1) });
+  undo();
+  flushPlanApply();
 }
 
 export function renameScenario(name: string): void {
@@ -340,7 +631,7 @@ export function newScenario(): void {
   updateScenario(
     emptyScenario(state.place, { nNodes: state.base.nNodes, nEdges: state.base.nEdges, segments: state.inventory?.summary.segments })
   );
-  set({ compare: { status: 'idle', progress: 0, phase: '', deltas: [] } }, true);
+  set({ compare: { status: 'idle', progress: 0, phase: '', deltas: [] }, savedKey: '', picked: [], pickedNode: null }, true);
 }
 
 /** Load a scenario file; returns the problems (empty when loaded). */
@@ -351,7 +642,7 @@ export function loadScenario(raw: unknown): string[] {
   const warn: string[] = [];
   if (s.place !== state.place) warn.push(`Drawn for ${s.place}; the open place is ${state.place}.`);
   updateScenario({ ...s, place: state.place });
-  set({ compare: { status: 'idle', progress: 0, phase: '', deltas: [] } }, true);
+  set({ compare: { status: 'idle', progress: 0, phase: '', deltas: [] }, savedKey: '', picked: [], pickedNode: null }, true);
   return warn;
 }
 
@@ -386,6 +677,7 @@ export function setLive(on: boolean): void {
 
 /** The dataset and signal timings the Simulate view should run, or null for today's network. */
 export function liveScenario(): ScenarioResult | null {
+  flushPlanApply();
   return state.live && state.applied && state.scenario?.edits.length ? state.applied : null;
 }
 
@@ -466,6 +758,8 @@ export interface PlanClick {
   segment: number | null;
   /** Simulation node of a junction under the cursor, if any. */
   junctionNode: number | null;
+  /** Shift held: add the road to (or take it out of) the selection. */
+  additive?: boolean;
 }
 
 /** Handle a map click in the Plan view. Returns true when the click was used by a tool. */
@@ -474,9 +768,14 @@ export function handlePlanClick(c: PlanClick): boolean {
   if (tool === 'none' || !state.base) return false;
   if (tool === 'select') {
     // inspect: a junction if one is under the cursor, else the road
-    const node = c.junctionNode ?? nearestNode(state.base, c.lngLat[0], c.lngLat[1], 25);
-    if (node >= 0 && c.segment === null) set({ pickedNode: node, picked: [], reachTarget: node === state.pickedNode ? state.reachTarget : null }, true);
-    else if (c.segment !== null) set({ picked: [c.segment], pickedNode: null }, true);
+    // a junction if one is under the cursor, else the road (shift adds roads to the selection)
+    if (c.junctionNode !== null && c.junctionNode >= 0 && !c.additive) selectJunction(c.junctionNode);
+    else if (c.segment !== null) selectRoads([c.segment], c.additive);
+    else {
+      const node = nearestNode(state.base, c.lngLat[0], c.lngLat[1], 12);
+      if (node >= 0) selectJunction(node);
+      else set({ picked: [], pickedNode: null, reachTarget: null }, true);
+    }
     return true;
   }
   if (tool === 'close' || tool === 'modify' || tool === 'direction') {
@@ -514,6 +813,7 @@ export function cancelCompare(): void {
 
 /** Run today's network and the scenario through the AM-peak simulation and compare. */
 export async function runCompare(onDone?: () => void): Promise<void> {
+  flushPlanApply();
   const applied = state.applied;
   const bl = baseline();
   if (!applied || !bl || state.compare.status === 'running') return;

@@ -1,51 +1,37 @@
 /** Plan view: build a traffic scenario on the map and compare it with today's network. */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeftRight,
-  Ban,
-  Download,
-  FilePlus2,
   Gauge,
   MousePointer2,
-  Pencil,
   Play,
   Route,
   Square,
   TrafficCone,
   Undo2,
-  Upload,
   X,
 } from 'lucide-react';
-import { downloadText } from '../reports/export';
 import {
-  CLOSURE_MODE_OPTIONS,
   addEdit,
   cancelCompare,
-  clearPicked,
   ensurePlanData,
   getPlanState,
-  loadScenario,
-  newScenario,
   renameScenario,
+  redo,
   runCompare,
-  scenarioJson,
   setLive,
   setShowVolumeDelta,
   setTool,
+  undo,
   undoDraftPoint,
   usePlanState,
-  type PlanState,
   type PlanTool,
 } from '../scenario/store';
-import { DirectionInspector } from './plan/DirectionInspector';
 import { EditList } from './plan/EditList';
-import { JunctionInspector } from './plan/JunctionInspector';
+import { SavedScenarios } from './plan/SavedScenarios';
 import { ScoreCard } from './plan/ScoreCard';
-import { segmentName } from './plan/describeEdit';
 import { DEFAULT_SPEED } from '../scenario/modeSpeeds';
 import { SCENARIO_COLORS } from '../layers/builtins/scenarioLayer';
-import type { MobilityModeId } from '../utils/mobilityTypes';
-import { decodeSegment, roadClassLabel } from '../utils/roadInventory';
+import { roadClassLabel } from '../utils/roadInventory';
 import { STATUS } from '../theme/palette';
 import { APP_BASE } from '../utils/appBase';
 
@@ -53,53 +39,47 @@ import { APP_BASE } from '../utils/appBase';
 /** Example scenarios shipped in scenarios/<place>/*.json. */
 const EXAMPLES = import.meta.glob('../../scenarios/*/*.json', { eager: true, import: 'default' }) as Record<string, unknown>;
 
-const TOOLS: Array<{ id: PlanTool; label: string; icon: typeof Ban; key: string; help: string }> = [
-  { id: 'select', label: 'Select', icon: MousePointer2, key: 'V', help: 'Click a junction or road to look at it. Nothing changes until you apply an edit.' },
-  { id: 'close', label: 'Close', icon: Ban, key: 'C', help: 'Click roads on the map to pick them, then close them to all traffic or some modes.' },
-  { id: 'direction', label: 'Direction', icon: ArrowLeftRight, key: 'D', help: 'Click roads to pick them, then make them one-way (either way) or two-way.' },
-  { id: 'junction', label: 'Junction', icon: TrafficCone, key: 'J', help: 'Click a junction to set how it is controlled, which turns are allowed, who has priority and its signal timing.' },
+const TOOLS: Array<{ id: PlanTool; label: string; icon: typeof Route; key: string; help: string }> = [
+  { id: 'select', label: 'Select', icon: MousePointer2, key: 'V', help: 'Click a road or junction to change it in the inspector. Shift-click adds roads to the selection.' },
   { id: 'road', label: 'New road', icon: Route, key: 'R', help: 'Click on an existing road to start, add bend points, and finish on another road. Ends snap to the network.' },
-  { id: 'modify', label: 'Lanes', icon: Pencil, key: 'L', help: 'Click roads to pick them, then change lanes, speed limit or capacity.' },
 ];
 
 const ROAD_CLASSES = ['trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential'];
 
-function segLabel(st: PlanState, seg: number): string {
-  const s = st.inventory ? decodeSegment(st.inventory, seg) : null;
-  if (!s) return `Segment ${seg}`;
-  return `${segmentName(st, seg)}${s.bridge ? ' (bridge)' : ''} · ${Math.round(s.length_m)} m`;
-}
 
 const fmt = (v: number, unit: string) =>
   `${unit === '' && Math.abs(v) < 2 ? v.toFixed(2) : v >= 100 ? Math.round(v).toLocaleString() : v.toFixed(1)}${unit ? ` ${unit}` : ''}`;
 
 export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; onGoSimulate: () => void }) {
   const st = usePlanState();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     void ensurePlanData(APP_BASE);
   }, [st.place]);
 
-  // tool shortcuts (V C D J R L), Esc to leave the tool; ignored while typing
+  // tool shortcuts (V, R), Esc back to Select, Ctrl+Z / Ctrl+Shift+Z undo and redo; ignored while typing
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       const el = ev.target as HTMLElement | null;
-      if (ev.metaKey || ev.ctrlKey || ev.altKey || el?.closest('input, textarea, select, [contenteditable="true"]')) return;
-      if (ev.key === 'Escape') return setTool('none');
+      if (typeof el?.closest === 'function' && el.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
+        ev.preventDefault();
+        return ev.shiftKey ? redo() : undo();
+      }
+      if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === 'y') {
+        ev.preventDefault();
+        return redo();
+      }
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (ev.key === 'Escape') return setTool('select');
       const t = TOOLS.find((x) => x.key.toLowerCase() === ev.key.toLowerCase());
-      if (t) setTool(getPlanState().tool === t.id ? 'none' : t.id);
+      if (t) setTool(getPlanState().tool === t.id ? 'select' : t.id);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   // tool forms
-  const [closeModes, setCloseModes] = useState<MobilityModeId[]>([]);
-  const [lanes, setLanes] = useState('');
-  const [speed, setSpeed] = useState('');
-  const [capPct, setCapPct] = useState('');
   const [road, setRoad] = useState({ name: '', roadClass: 'secondary', lanes: 1, speed: 50, twoWay: true, structure: 'road' as 'road' | 'bridge' | 'tunnel' });
 
   const examples = useMemo(
@@ -154,15 +134,6 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
     );
   }
 
-  const onFile = async (f: File | undefined) => {
-    if (!f) return;
-    try {
-      const problems = loadScenario(JSON.parse(await f.text()));
-      setMessage(problems.length ? problems.join(' ') : `Loaded “${f.name}”.`);
-    } catch (e) {
-      setMessage(`Could not read ${f.name}: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  };
 
   const toolHelp = TOOLS.find((t) => t.id === st.tool)?.help;
 
@@ -170,54 +141,11 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
     <aside className="hud-analytics glass-panel" aria-label="Traffic scenario">
       {header}
       <div className="hud-inspector-body scrollable-panel">
-        <section className="layer-card">
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <button type="button" className="btn" onClick={() => newScenario()} title="Start an empty scenario">
-              <FilePlus2 size={13} /> New
-            </button>
-            <button type="button" className="btn" onClick={() => fileRef.current?.click()} title="Open a scenario JSON file">
-              <Upload size={13} /> Open
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => downloadText(`${scenario.name.replace(/[^\w-]+/g, '-').toLowerCase() || 'scenario'}.json`, 'application/json', scenarioJson())}
-              title="Save the scenario as a JSON file"
-            >
-              <Download size={13} /> Save
-            </button>
-            <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
-          </div>
-          {examples.length > 0 && (
-            <div className="control-row" style={{ marginTop: 8 }}>
-              <label htmlFor="scenario-example" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                Example
-              </label>
-              <select
-                id="scenario-example"
-                className="select-input"
-                value=""
-                onChange={(e) => {
-                  const ex = examples.find((x) => x.path === e.target.value);
-                  if (ex) setMessage(loadScenario(structuredClone(ex.json)).join(' ') || `Loaded “${ex.name}”.`);
-                }}
-                style={{ flex: 1, minWidth: 0, fontSize: 11 }}
-              >
-                <option value="">Load an example…</option>
-                {examples.map((x) => (
-                  <option key={x.path} value={x.path}>
-                    {x.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          {message && <p style={{ fontSize: 11, color: 'var(--text-secondary)', margin: '6px 0 0' }}>{message}</p>}
-        </section>
+        <SavedScenarios st={st} examples={examples} />
 
         <section className="layer-card">
           <h3 className="section-label" style={{ marginTop: 0 }}>
-            Add an edit
+            On the map
           </h3>
           <div className="segmented-control" role="tablist" aria-label="Map tool">
             {TOOLS.map(({ id, label, icon: Icon, key }) => (
@@ -229,90 +157,13 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
                 className={`segmented-btn ${st.tool === id ? 'active' : ''}`}
                 title={`${label} (${key})`}
                 aria-keyshortcuts={key}
-                onClick={() => setTool(st.tool === id ? 'none' : id)}
+                onClick={() => setTool(st.tool === id && id !== 'select' ? 'select' : id)}
               >
                 <Icon size={12} /> {label}
               </button>
             ))}
           </div>
           {toolHelp && <p style={{ fontSize: 11, color: 'var(--text-secondary)', margin: '6px 0' }}>{toolHelp}</p>}
-
-          {(st.tool === 'close' || st.tool === 'modify') && (
-            <div style={{ display: 'grid', gap: 6 }}>
-              {st.picked.length === 0 ? (
-                <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: 0 }}>No roads picked yet. Turn on Road Inventory in Layers if roads are hard to hit.</p>
-              ) : (
-                <ul style={{ margin: 0, paddingLeft: 16, fontSize: 11.5, maxHeight: 110, overflowY: 'auto' }}>
-                  {st.picked.map((s) => (
-                    <li key={s}>{segLabel(st, s)}</li>
-                  ))}
-                </ul>
-              )}
-              {st.tool === 'close' ? (
-                <>
-                  <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Closed to (none ticked = all traffic):</div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px', fontSize: 11 }}>
-                    {CLOSURE_MODE_OPTIONS.map((m) => (
-                      <label key={m.id} style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-                        <input
-                          type="checkbox"
-                          checked={closeModes.includes(m.id)}
-                          onChange={(e) => setCloseModes((cur) => (e.target.checked ? [...cur, m.id] : cur.filter((x) => x !== m.id)))}
-                        />
-                        {m.label}
-                      </label>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={st.picked.length === 0}
-                    onClick={() => addEdit({ kind: 'close', segments: st.picked, ...(closeModes.length ? { modes: closeModes } : {}) })}
-                  >
-                    <Ban size={13} /> Close {st.picked.length || ''} road piece{st.picked.length === 1 ? '' : 's'}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: 11 }}>
-                    <label>
-                      Lanes per direction
-                      <input className="text-input" type="number" min={1} max={6} value={lanes} placeholder="unchanged" onChange={(e) => setLanes(e.target.value)} />
-                    </label>
-                    <label>
-                      Speed limit (km/h)
-                      <input className="text-input" type="number" min={5} max={120} value={speed} placeholder="unchanged" onChange={(e) => setSpeed(e.target.value)} />
-                    </label>
-                    <label>
-                      Capacity (%)
-                      <input className="text-input" type="number" min={5} max={300} value={capPct} placeholder="100" onChange={(e) => setCapPct(e.target.value)} />
-                    </label>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={st.picked.length === 0 || (!lanes && !speed && !capPct)}
-                    onClick={() => {
-                      addEdit({
-                        kind: 'modify',
-                        segments: st.picked,
-                        ...(lanes ? { lanesPerDir: Number(lanes) } : {}),
-                        ...(speed ? { speedKmh: Number(speed) } : {}),
-                        ...(capPct ? { capacityFactor: Number(capPct) / 100 } : {}),
-                      });
-                    }}
-                  >
-                    <Pencil size={13} /> Apply change
-                  </button>
-                </>
-              )}
-              {st.picked.length > 0 && (
-                <button type="button" className="btn btn-ghost" onClick={clearPicked}>
-                  Clear picked roads
-                </button>
-              )}
-            </div>
-          )}
 
           {st.tool === 'road' && (
             <div style={{ display: 'grid', gap: 6, fontSize: 11 }}>
@@ -389,15 +240,15 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
             </div>
           )}
 
-          {(st.tool === 'junction' || (st.tool === 'select' && st.pickedNode !== null)) && <JunctionInspector key={`${st.pickedNode ?? -1}:${JSON.stringify(st.scenario?.edits.filter((e) => (e.kind === 'junction' || e.kind === 'signal') && e.node === st.pickedNode) ?? [])}`} st={st} />}
-          {st.tool === 'select' && st.pickedNode === null && st.picked.length > 0 && (
-            <ul style={{ margin: 0, paddingLeft: 16, fontSize: 11.5 }}>
-              {st.picked.map((sg) => (
-                <li key={sg}>{segLabel(st, sg)}</li>
-              ))}
-            </ul>
+          {st.tool === 'select' && (
+            <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: 0 }}>
+              {st.picked.length > 1
+                ? `${st.picked.length} roads selected: their controls are in the inspector.`
+                : st.picked.length || st.pickedNode !== null
+                  ? 'The controls for what you picked are in the inspector.'
+                  : 'Click a road or junction on the map; its controls open in the inspector. Shift-click to select several roads.'}
+            </p>
           )}
-          {st.tool === 'direction' && <DirectionInspector st={st} />}
         </section>
 
         <section className="layer-card">

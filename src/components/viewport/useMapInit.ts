@@ -16,8 +16,8 @@ import type {
 } from '../../layers/types';
 import { pickMapFeature } from '../../utils/mapPick';
 import { getPlaceMeta } from '../../utils/place';
-import { clickJunctionSign, getPlanState, handlePlanClick, setHoverApproach } from '../../scenario/store';
-import { LANE_ARROW_LAYER, LANE_PANEL_LAYER, LANE_SIGN_LAYER } from '../../layers/builtins/laneDetailLayer';
+import { clickJunctionSign, getPlanState, handlePlanClick, setHoverApproach, setHoverSegment } from '../../scenario/store';
+import { LANE_ARROW_LAYER, LANE_PANEL_LAYER, LANE_PLATE_LAYER, LANE_SIGN_LAYER } from '../../layers/builtins/laneDetailLayer';
 import {
   RECORDS_3D_EXTRUSION_ID,
   RECORDS_CIRCLE_LAYER_ID,
@@ -244,6 +244,10 @@ export function useMapInit(ctx: MapInitContext): void {
         ];
         const arrow = map.queryRenderedFeatures(box, { layers: [LANE_ARROW_LAYER] })[0];
         setHoverApproach(arrow ? Number(arrow.properties?.edge) : null);
+        if (getPlanState().tool === 'select' && map.getLayer(ROAD_INV_LINE_ID) && map.getZoom() >= 15) {
+          const road = arrow ? undefined : map.queryRenderedFeatures(box, { layers: [ROAD_INV_LINE_ID] }).find((f) => typeof f.properties?.seg === 'number');
+          setHoverSegment(road ? (road.properties!.seg as number) : null);
+        }
         const overSign = map.getLayer(LANE_SIGN_LAYER) ? map.queryRenderedFeatures(e.point, { layers: [LANE_SIGN_LAYER, LANE_PANEL_LAYER] }).some((f) => f.properties?.kind === 'sign' || f.properties?.kind === 'mode') : false;
         if (overSign) map.getCanvas().style.cursor = 'pointer';
         else if (map.getCanvas().style.cursor === 'pointer') map.getCanvas().style.cursor = '';
@@ -357,10 +361,42 @@ export function useMapInit(ctx: MapInitContext): void {
         const seg = lineIds.length
           ? map.queryRenderedFeatures(box, { layers: lineIds }).map((f) => f.properties?.seg).find((v) => typeof v === 'number')
           : undefined;
-        const node = junctionIds.length
-          ? map.queryRenderedFeatures(box, { layers: junctionIds }).map((f) => f.properties?.sim_node).find((v) => typeof v === 'number')
+        const junctionHit = junctionIds.length
+          ? map.queryRenderedFeatures(box, { layers: junctionIds }).find((f) => typeof f.properties?.sim_node === 'number')
           : undefined;
-        if (handlePlanClick({ lngLat: [e.lngLat.lng, e.lngLat.lat], segment: seg ?? null, junctionNode: node ?? null })) return;
+        // the lane-detail junction plate counts as the junction too
+        const plateHit = !junctionHit && map.getLayer(LANE_PLATE_LAYER) ? map.queryRenderedFeatures(e.point, { layers: [LANE_PLATE_LAYER] })[0] : undefined;
+        const node = junctionHit ? (junctionHit.properties!.sim_node as number) : plateHit ? Number(plateHit.properties?.node) : undefined;
+        const additive = Boolean((e.originalEvent as MouseEvent | undefined)?.shiftKey);
+        const used = handlePlanClick({ lngLat: [e.lngLat.lng, e.lngLat.lat], segment: seg ?? null, junctionNode: node ?? null, additive });
+        if (used && getPlanState().tool === 'select') {
+          // open the inspector on what was picked: its scenario section holds the controls
+          const st = getPlanState();
+          if (st.pickedNode !== null) {
+            const props = junctionHit?.properties ?? { control: 'none', sim_node: st.pickedNode, legs: null };
+            setSelectedFeature({
+              layerId: 'road-inventory',
+              layerName: 'Road Inventory',
+              id: `junction-${st.pickedNode}`,
+              coordinates: [e.lngLat.lng, e.lngLat.lat],
+              properties: { ...props, sim_node: st.pickedNode },
+            });
+          } else if (st.picked.length && seg !== undefined) {
+            const line = map.queryRenderedFeatures(box, { layers: lineIds }).find((f) => f.properties?.seg === (st.picked.includes(seg) ? seg : st.picked[st.picked.length - 1]));
+            if (line) {
+              setSelectedFeature({
+                layerId: 'road-inventory',
+                layerName: 'Road Inventory',
+                id: line.properties!.seg as number,
+                coordinates: [e.lngLat.lng, e.lngLat.lat],
+                properties: { ...line.properties },
+              });
+            }
+          } else if (!st.picked.length) {
+            setSelectedFeature(null);
+          }
+        }
+        if (used) return;
       }
 
       const recState = getRecordsState();

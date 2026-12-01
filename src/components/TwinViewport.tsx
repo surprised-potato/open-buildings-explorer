@@ -862,9 +862,14 @@ export function TwinViewport({
   // network (or back to today's) when "run in Simulate" changes.
   useEffect(() => {
     let overlaySeen = getPlanState().overlayVersion;
+    let focusSeen = getPlanState().focus?.seq ?? 0;
     return subscribePlan(() => {
       const st = getPlanState();
       const map = mapRef.current;
+      if (map && st.focus && st.focus.seq !== focusSeen) {
+        focusSeen = st.focus.seq;
+        map.easeTo({ center: [st.focus.lon, st.focus.lat], zoom: Math.max(map.getZoom(), st.focus.zoom), duration: 700 });
+      }
       if (map && st.overlayVersion !== overlaySeen) {
         overlaySeen = st.overlayVersion;
         updateScenarioOverlay(map);

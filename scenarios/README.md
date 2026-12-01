@@ -5,7 +5,8 @@ in `src/scenario/types.ts` (`Scenario`, `ScenarioEdit`) and applied by `src/scen
 browser.
 
 - `close`: closes roads (inventory `segments` or simulation `edges`), optionally only for some `modes`.
-- `modify`: changes `lanesPerDir`, `speedKmh`, `oneway` (`forward` / `backward` / `both`) or `capacityFactor`.
+- `modify`: changes `lanesPerDir`, `lanesFwd` / `lanesBwd` (lanes along / against the OSM way, segments only),
+  `speedKmh`, `oneway` (`forward` / `backward` / `both`) or `capacityFactor`.
 - `addRoad`: adds a road, bridge or tunnel between two ends snapped to a node (`{"node": n}`) or part-way
   along an edge (`{"edge": e, "t": 0.4}`).
 - `signal`: adds, removes or retimes the traffic signal at a simulation node (older form; `junction` covers it).
@@ -27,10 +28,19 @@ no longer matches (after an OSM refresh).
 
 ## In the app
 
-Open the **Plan** view (key 5). Pick roads or junctions on the map with the Select (V), Close (C), Direction
-(D), Junction (J), New road (R) and Lanes (L) tools; Esc leaves the tool. The Junction tool shows each approach
-with its turns (click an arrow to ban or allow it), priority, the control type and the signal timing. Changed
-junctions show their control on the map, banned turns are red dashed paths, and one-way roads carry arrows.
+Open the **Plan** view (key 5). Click a road or junction on the map: it is outlined, and the inspector shows
+its scenario controls under its facts. For a road: lanes in each direction (− / +), direction (two-way or
+one-way either way), speed limit, capacity and closure (to all traffic or some modes); shift-click more roads to
+change them together. For a junction: the control type, each approach's allowed turns and priority, signal
+timing and the lane reachability view. Every change applies at once: the map redraws the edited network right
+away and the routes are rebuilt a moment after the last change ("updating the network…"). Repeated changes to
+the same road or junction update its one edit; each field can go back to today on its own. Ctrl+Z / Ctrl+Shift+Z
+undo and redo. Edited roads keep a violet outline. The panel lists the edits (click the locate button to go to
+one and open it), switches each on or off, and keeps the New road tool (R) for drawing roads, bridges and tunnels.
+
+The working scenario is kept in the browser as a draft. **Save** stores it in this browser under its name,
+**Save as** makes a copy, and the saved list opens, renames or deletes them; **Export** / **Import** move it as a
+JSON file. Example files in this folder appear under "Load an example" for their place.
 
 The **Lane Detail** layer (on in the Plan view, zoom 16 and closer) draws every road lane by lane from SVG
 textures, with junction plates, stop lines, give-way teeth, zebra crossings at signals and painted arrows showing
@@ -43,12 +53,10 @@ group; display only). The inspector's "Lane reachability" picks an exit and colo
 Simulate, the panels show the live aspect and seconds left, and a followed vehicle shows its planned lanes.
 
 Edits can be switched off with their checkbox to test the scenario without them. The **Score** card sets the
-weights of the scoring function and, after a comparison, shows what moved the score. Every edit re-routes the network at once, and the panel lists barangay pairs that lose their
-connection. **Compare AM peak** runs today's network and the scenario through the same morning simulation
-and shows the change in trip time, congestion and signal delay, plus a map of where traffic moves.
-**Run in Simulate** makes the live simulation use the scenario network. **Save** downloads the scenario as
-a JSON file. Example files in this folder appear under "Load an example" for their place. The current draft
-is kept in the browser between visits.
+weights of the scoring function and, after a comparison, shows what moved the score. The panel lists barangay
+pairs that lose their connection. **Compare AM peak** runs today's network and the scenario through the same
+morning simulation and shows the change in trip time, congestion and signal delay, plus a map of where traffic
+moves. **Run in Simulate** makes the live simulation use the scenario network.
 
 ## Offline equilibrium check
 

@@ -1,40 +1,30 @@
-/** Junction tool: control type, priority and allowed turns per approach, and signal timing. */
-import { useMemo, useState } from 'react';
+/**
+ * The junction inspector's scenario section (Plan view): control type, priority and allowed turns per
+ * approach, signal timing and head mode, and the lane reachability view. Every change goes into the scenario
+ * at once (one edit per junction) and the map redraws while the network re-routes in the background.
+ */
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUp, CornerUpLeft, RotateCcw } from 'lucide-react';
 import { buildJunctionConfigs } from '../../utils/junctionSignals';
-import { junctionInfo, scenarioControlAt, scenarioRulesAt, type JunctionLeg } from '../../scenario/junctionInfo';
+import { compassName, junctionInfo, scenarioControlAt, scenarioRulesAt, type JunctionLeg } from '../../scenario/junctionInfo';
 import { setJunctionEdit, setReachTarget, type PlanState } from '../../scenario/store';
+import { JUNCTION_CONTROLS, type ApproachRule, type JunctionControl, type JunctionEdit, type TurnKind } from '../../scenario/types';
 import { artContext, bearingOf, isOpen, pointOn } from '../../layers/roadArt/geometry';
-import { compassName } from '../../scenario/junctionInfo';
-import { JUNCTION_CONTROLS, type ApproachRule, type JunctionControl, type TurnKind } from '../../scenario/types';
 import { STATUS } from '../../theme/palette';
 import { CONTROL_HELP, CONTROL_NAMES, TURN_NAMES, edgeStreet, junctionName } from './describeEdit';
 
 const TURN_ICON: Record<TurnKind, typeof ArrowUp> = { left: ArrowLeft, straight: ArrowUp, right: ArrowRight, u: CornerUpLeft };
 const TURN_ORDER: TurnKind[] = ['left', 'straight', 'right', 'u'];
 
-interface LegRule {
-  ban: TurnKind[];
-  priority: '' | 'major' | 'minor';
-}
+type Patch = Partial<Pick<JunctionEdit, 'control' | 'approaches' | 'cycleSec' | 'greenSplitsSec' | 'signalMode'>>;
 
-/** The legs and rules the junction currently has, as editable state. */
-function initialRules(st: PlanState, node: number): Map<number, LegRule> {
-  const out = new Map<number, LegRule>();
-  if (!st.scenario) return out;
-  for (const [edge, r] of scenarioRulesAt(st.scenario, node)) out.set(edge, { ban: [...r.banTurns], priority: r.priority ?? '' });
-  return out;
-}
-
-export function JunctionInspector({ st }: { st: PlanState }) {
-  const node = st.pickedNode;
-  const ds = st.applied?.dataset ?? st.base;
-  const info = useMemo(() => (ds && node !== null ? junctionInfo(st.base ?? ds, node) : null), [ds, st.base, node]);
-  const config = useMemo(() => (ds && node !== null ? buildJunctionConfigs(ds).junctions.find((j) => j.nodeId === node) ?? null : null), [ds, node]);
-  const edit = st.scenario?.edits.find((e) => e.kind === 'junction' && e.node === node);
-  // exits of the junction, for the lane reachability view
+export function JunctionInspector({ st, node: nodeProp }: { st: PlanState; node?: number | null }) {
+  const node = nodeProp ?? st.pickedNode;
+  const ds = (st.pending ? st.preview?.dataset : null) ?? st.applied?.dataset ?? st.base;
+  const info = useMemo(() => (st.base && node !== null && node !== undefined ? junctionInfo(st.base, node) : null), [st.base, node]);
+  const config = useMemo(() => (ds && node !== null && node !== undefined ? buildJunctionConfigs(ds).junctions.find((j) => j.nodeId === node) ?? null : null), [ds, node]);
   const exits = useMemo(() => {
-    if (!ds || node === null || node >= ds.nNodes) return [];
+    if (!ds || node === null || node === undefined || node >= ds.nNodes) return [];
     const c = artContext(ds);
     const out: Array<{ edge: number; compass: string }> = [];
     for (let k = c.outOffs[node]; k < c.outOffs[node + 1]; k += 1) {
@@ -43,68 +33,70 @@ export function JunctionInspector({ st }: { st: PlanState }) {
     }
     return out;
   }, [ds, node]);
-  const [split, setSplit] = useState<boolean>(() => Boolean(edit && edit.kind === 'junction' && edit.signalMode === 'split'));
-  const [control, setControl] = useState<JunctionControl | ''>(() => (st.scenario && node !== null ? scenarioControlAt(st.scenario, node) ?? '' : ''));
-  const [rules, setRules] = useState<Map<number, LegRule>>(() => (node !== null ? initialRules(st, node) : new Map()));
-  const [cycle, setCycle] = useState<string>(() => String(edit && edit.kind === 'junction' && edit.cycleSec ? edit.cycleSec : ''));
-  const [greens, setGreens] = useState<number[] | null>(() => (edit && edit.kind === 'junction' && edit.greenSplitsSec ? edit.greenSplitsSec : null));
+  const edit = [...(st.scenario?.edits ?? [])].reverse().find((e): e is JunctionEdit => e.kind === 'junction' && e.node === node && e.enabled !== false);
+  // timing inputs keep their own text while typing; valid values are committed as they are typed
+  const [cycleText, setCycleText] = useState(edit?.cycleSec ? String(edit.cycleSec) : '');
+  useEffect(() => setCycleText(edit?.cycleSec ? String(edit.cycleSec) : ''), [edit?.cycleSec]);
+  const [greens, setGreens] = useState<number[] | null>(edit?.greenSplitsSec ?? null);
+  useEffect(() => setGreens(edit?.greenSplitsSec ?? null), [edit?.greenSplitsSec]);
+  const [greenTimer, setGreenTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
 
-  if (node === null || !info) {
+  if (node === null || node === undefined || !info || !st.scenario) {
     return <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: 0 }}>No junction picked. Click a junction on the map (zoom in until its road ends meet).</p>;
   }
 
-  const effective: JunctionControl = control || info.todayControl;
-  const ruleOf = (edge: number): LegRule => rules.get(edge) ?? { ban: [], priority: '' };
-  const patch = (edge: number, p: Partial<LegRule>) =>
-    setRules((cur) => {
-      const next = new Map(cur);
-      next.set(edge, { ...ruleOf(edge), ...p });
-      return next;
-    });
+  const control = scenarioControlAt(st.scenario, node);
+  const effective: JunctionControl = control ?? info.todayControl;
+  const rules = scenarioRulesAt(st.scenario, node);
+  const ruleOf = (edge: number) => rules.get(edge) ?? { banTurns: [] as TurnKind[], priority: undefined };
+
+  /** Write the junction's one edit: what it has now with `patch` on top. */
+  const commit = (patch: Patch) => {
+    const approaches: ApproachRule[] = [];
+    for (const [edge, r] of rules) if (r.banTurns.length || r.priority) approaches.push({ edge, ...(r.banTurns.length ? { banTurns: r.banTurns } : {}), ...(r.priority ? { priority: r.priority } : {}) });
+    const base: Patch = {
+      ...(control && control !== info.todayControl ? { control } : {}),
+      ...(approaches.length ? { approaches } : {}),
+      ...(edit?.cycleSec ? { cycleSec: edit.cycleSec } : {}),
+      ...(edit?.greenSplitsSec ? { greenSplitsSec: edit.greenSplitsSec } : {}),
+      ...(edit?.signalMode ? { signalMode: edit.signalMode } : {}),
+    };
+    const next: Patch = { ...base, ...patch };
+    if (next.control === info.todayControl) delete next.control;
+    if (next.approaches && !next.approaches.length) delete next.approaches;
+    for (const k of Object.keys(next) as Array<keyof Patch>) if (next[k] === undefined) delete next[k];
+    setJunctionEdit({ node, ...next }, true);
+  };
+  const patchLeg = (edge: number, p: { banTurns?: TurnKind[]; priority?: 'major' | 'minor' }) => {
+    const approaches: ApproachRule[] = [];
+    for (const e of new Set([...rules.keys(), edge])) {
+      const r = e === edge ? { ...ruleOf(e), ...p } : ruleOf(e);
+      if (r.banTurns.length || r.priority) approaches.push({ edge: e, ...(r.banTurns.length ? { banTurns: r.banTurns } : {}), ...(r.priority ? { priority: r.priority } : {}) });
+    }
+    commit({ approaches });
+  };
   const toggleTurn = (leg: JunctionLeg, t: TurnKind) => {
     const r = ruleOf(leg.edge);
-    patch(leg.edge, { ban: r.ban.includes(t) ? r.ban.filter((x) => x !== t) : [...r.ban, t] });
+    patchLeg(leg.edge, { banTurns: r.banTurns.includes(t) ? r.banTurns.filter((x) => x !== t) : TURN_ORDER.filter((k) => k === t || r.banTurns.includes(k)) });
   };
 
-  const stuck = info.legs.filter((l) => l.turns.length > 0 && l.turns.every((t) => ruleOf(l.edge).ban.includes(t)));
+  const stuck = info.legs.filter((l) => l.turns.length > 0 && l.turns.every((t) => ruleOf(l.edge).banTurns.includes(t)));
   const phases = config?.phases ?? [];
-  const cycleSec = Number(cycle) || config?.cycleSec || 90;
+  const cycleSec = edit?.cycleSec ?? config?.cycleSec ?? 90;
   const greenOf = (i: number) => greens?.[i] ?? phases[i]?.fixedGreenSec ?? 0;
   const greenTotal = phases.reduce((a, _, i) => a + greenOf(i), 0);
   const lost = phases.length * ((config?.amberSec ?? 3) + (config?.allRedSec ?? 2));
   const greenBudget = Math.max(0, cycleSec - lost);
 
-  const apply = () => {
-    const approaches: ApproachRule[] = [];
-    for (const l of info.legs) {
-      const r = ruleOf(l.edge);
-      if (r.ban.length || r.priority) approaches.push({ edge: l.edge, ...(r.ban.length ? { banTurns: r.ban } : {}), ...(r.priority ? { priority: r.priority } : {}) });
-    }
-    setJunctionEdit({
-      node,
-      ...(control && control !== info.todayControl ? { control } : {}),
-      ...(approaches.length ? { approaches } : {}),
-      ...(effective === 'signal' && cycle ? { cycleSec: Number(cycle) } : {}),
-      ...(effective === 'signal' && greens ? { greenSplitsSec: greens } : {}),
-      ...(effective === 'signal' && split ? { signalMode: 'split' as const } : {}),
-    });
-  };
-  const revert = () => {
-    setJunctionEdit({ node });
-    setControl('');
-    setRules(new Map());
-    setCycle('');
-    setGreens(null);
-    setSplit(false);
-  };
-
   return (
-    <div style={{ display: 'grid', gap: 8, fontSize: 11 }}>
+    <section className="layer-card" aria-label="Scenario: junction" style={{ display: 'grid', gap: 8, fontSize: 11, marginTop: 8 }}>
       <div>
-        <div style={{ fontWeight: 600, fontSize: 12 }}>{junctionName(st, node)}</div>
+        <h3 className="section-label" style={{ margin: 0 }}>
+          Scenario · {junctionName(st, node)}
+        </h3>
         <div style={{ color: 'var(--text-secondary)' }}>
           {info.legs.length} approaches · today: {CONTROL_NAMES[info.todayControl].toLowerCase()}
-          {info.todaySource === 'osm' ? ' (from OSM)' : info.todaySource === 'inferred' ? ' (inferred)' : ''}
+          {info.todaySource === 'osm' ? ' (from OSM)' : info.todaySource === 'inferred' ? ' (inferred)' : ''}. Changes apply at once.
         </div>
       </div>
 
@@ -112,7 +104,7 @@ export function JunctionInspector({ st }: { st: PlanState }) {
         <legend style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 2 }}>Control</legend>
         {JUNCTION_CONTROLS.map((c) => (
           <label key={c} title={CONTROL_HELP[c]} style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
-            <input type="radio" name="junction-control" checked={effective === c} onChange={() => setControl(c)} />
+            <input type="radio" name={`junction-control-${node}`} checked={effective === c} onChange={() => commit({ control: c })} />
             <span>
               <strong style={{ fontWeight: 600 }}>{CONTROL_NAMES[c]}</strong>
               {c === info.todayControl && <span style={{ color: 'var(--text-muted)' }}> (today)</span>}
@@ -136,8 +128,8 @@ export function JunctionInspector({ st }: { st: PlanState }) {
                   {leg.lanes} lane{leg.lanes > 1 ? 's' : ''} ·{' '}
                   <select
                     aria-label={`${leg.compass} approach priority`}
-                    value={r.priority}
-                    onChange={(e) => patch(leg.edge, { priority: e.target.value as LegRule['priority'] })}
+                    value={r.priority ?? ''}
+                    onChange={(e) => patchLeg(leg.edge, { priority: (e.target.value || undefined) as 'major' | 'minor' | undefined })}
                     style={{ fontSize: 10.5 }}
                   >
                     <option value="">{leg.autoMajor ? 'priority (automatic)' : 'gives way (automatic)'}</option>
@@ -150,7 +142,7 @@ export function JunctionInspector({ st }: { st: PlanState }) {
                 {TURN_ORDER.map((t) => {
                   const Icon = TURN_ICON[t];
                   const exists = leg.turns.includes(t);
-                  const banned = r.ban.includes(t);
+                  const banned = r.banTurns.includes(t);
                   return (
                     <button
                       key={t}
@@ -166,7 +158,6 @@ export function JunctionInspector({ st }: { st: PlanState }) {
                         height: 24,
                         opacity: exists ? 1 : 0.25,
                         color: banned ? STATUS.critical : undefined,
-                        textDecoration: banned ? 'line-through' : undefined,
                         outline: banned ? `1px solid ${STATUS.critical}` : undefined,
                       }}
                     >
@@ -190,7 +181,20 @@ export function JunctionInspector({ st }: { st: PlanState }) {
         <div style={{ display: 'grid', gap: 4 }}>
           <label style={{ display: 'grid', gap: 2 }}>
             Cycle length (s)
-            <input className="text-input" type="number" min={30} max={240} value={cycle} placeholder={String(config?.cycleSec ?? 90)} onChange={(e) => setCycle(e.target.value)} />
+            <input
+              className="text-input"
+              type="number"
+              min={30}
+              max={240}
+              value={cycleText}
+              placeholder={String(config?.cycleSec ?? 90)}
+              onChange={(e) => {
+                setCycleText(e.target.value);
+                const v = Number(e.target.value);
+                if (e.target.value === '') commit({ cycleSec: undefined });
+                else if (v >= 30 && v <= 240) commit({ cycleSec: v });
+              }}
+            />
           </label>
           {phases.length > 0 ? (
             <>
@@ -208,6 +212,8 @@ export function JunctionInspector({ st }: { st: PlanState }) {
                       const next = phases.map((_, k) => greenOf(k));
                       next[i] = Number(e.target.value);
                       setGreens(next);
+                      if (greenTimer) clearTimeout(greenTimer);
+                      setGreenTimer(setTimeout(() => commit({ greenSplitsSec: next }), 180));
                     }}
                   />
                   <span>{Math.round(greenOf(i))} s</span>
@@ -223,14 +229,11 @@ export function JunctionInspector({ st }: { st: PlanState }) {
           ) : (
             <div style={{ color: 'var(--text-muted)' }}>Phases are worked out from the approaches once the signal exists; set the cycle now.</div>
           )}
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }} title="Draw one arrow head per turn group instead of one head per approach (display only: phases are per approach)">
+            <input type="checkbox" checked={edit?.signalMode === 'split'} onChange={(e) => commit({ signalMode: e.target.checked ? 'split' : undefined })} />
+            Arrow heads per turn group
+          </label>
         </div>
-      )}
-
-      {effective === 'signal' && (
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }} title="Draw one arrow head per turn group instead of one head per approach (display only: phases are per approach)">
-          <input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
-          Arrow heads per turn group
-        </label>
       )}
 
       {exits.length > 0 && (
@@ -254,14 +257,13 @@ export function JunctionInspector({ st }: { st: PlanState }) {
         </label>
       )}
 
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        <button type="button" className="btn btn-primary" onClick={apply}>
-          Apply to scenario
-        </button>
-        <button type="button" className="btn" onClick={revert} title="Remove this junction's edit from the scenario">
-          <RotateCcw size={13} /> Back to today
-        </button>
-      </div>
-    </div>
+      {edit && (
+        <div>
+          <button type="button" className="btn" onClick={() => setJunctionEdit({ node }, true)} title="Remove this junction's edit from the scenario">
+            <RotateCcw size={13} /> Back to today
+          </button>
+        </div>
+      )}
+    </section>
   );
 }

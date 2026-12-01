@@ -1,6 +1,7 @@
 import type maplibregl from 'maplibre-gl';
 import type { LegendItem, TwinLayerDefinition } from '../types';
 import { planOverlay } from '../../scenario/store';
+import { laneDetailVisible } from './laneDetailLayer';
 import { CAT, HIGHLIGHT, NEUTRAL, STATUS } from '../../theme/palette';
 
 export const SCENARIO_SOURCE_ID = 'scenario-overlay';
@@ -218,6 +219,8 @@ export const scenarioLayer: TwinLayerDefinition = {
       // keep the scenario drawing above the roads and buildings
       map.moveLayer(id);
     }
+    // with the lane drawing on, close in it outlines edited and selected roads itself
+    map.setLayerZoomRange(LINE_ID, 0, laneDetailVisible(map) ? 15.5 : 24);
     map.setPaintProperty(LINE_ID, 'line-opacity', opacity);
     map.setPaintProperty(DASH_ID, 'line-opacity', opacity);
     return [];
