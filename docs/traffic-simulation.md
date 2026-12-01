@@ -592,6 +592,13 @@ The simulation is split by inheritance into state, network, demand, kinematics a
   - **Priority / minor per approach**, and **turn bans** (a banned turn is simply not an arc for routing).
 - **Deadlock release:** a vehicle stuck for 60 s near the line and not at a red light may squeeze through, so a
   jam that loops back on itself clears.
+- **Entering the network:**
+  - **When:** a new trip enters its first link only when its lane has room at the start of the link. It enters
+    at the speed the gap allows behind moving traffic, or from a standstill behind a stopped queue.
+  - **Until then:** it waits off the road, as in SUMO and MATSim.
+  - **Why:** a gateway or a busy street that cannot take more traffic builds its queue outside the network,
+    instead of stacking vehicles on top of each other. Before this rule, one 299 m gateway link at Bacolod's
+    north-east boundary held 1,711 vehicles at the morning peak.
 
 ### Congestion and re-routing
 
@@ -729,8 +736,8 @@ their routes, positions, the clock, signal phases and per-edge state:
 ![The Compare tab after a run of the Bacolod example scenario: trip time, speed, congested links and signal delay, today against the scenario](img/traffic/18-compare.png)
 *Compare runs the 06:15–08:30 morning peak twice with the same seed, today and with the scenario, and reports
 the change. Here the Bacolod example scenario: peak V/C −11%, travel time index −1.6%, trip time about the same.
-Read the change column. This run uses a fixed 9,000 agents, so its absolute levels are much more congested than the
-live view's (see [known limits](#9-known-limits)).*
+Read the change column, not the levels: see [known limits](#9-known-limits). This run predates the entry rule
+above.*
 
 **Saving.**
 - **Draft:** the working scenario is kept as a draft in the browser (`twin.scenario.draft.<place>`).
@@ -790,11 +797,25 @@ for the large files).
 - **Network data sets real bottlenecks.** Example: in Bago's town centre a two-lane road (edge 8739) feeds a
   one-lane road (edge 8751, about 1,400 vehicles an hour), and the queue backs up through the centre at the
   morning peak.
-- **The Compare run** steps the lane engine with a fixed 9,000 agents in 4-second steps (`AM_PEAK` in
-  [`compare.ts`](../src/scenario/compare.ts)). The live view runs about 50,000. Each comparison agent therefore stands
-  for several vehicles, and its absolute figures are far more congested. On Bacolod today: travel time index 5.3,
-  against about 1.2 live. The changes between the two runs are comparable; the levels are not. This needs its own
-  calibration pass.
+- **The morning peak congests too much over a full run.** Measured on Bacolod, 06:15–07:45 (the last 30 minutes
+  averaged):
+
+  | Run | Travel time index | Average trip |
+  |---|---|---|
+  | Live setup (about 39,000 agents) | 4.2 | 64 min |
+  | Compare setup (9,000 agents) | 2.5 | 44 min |
+
+  These are after the entry rule; before it, they were 4.7 and 5.7. The live view looks calm only in its first
+  simulated minutes. The causes:
+  - **Real bottlenecks:** about a quarter of the most jammed links are at or over capacity in the province model's
+    own equilibrium (V/C 0.9–1.15).
+  - **Spillback:** queues back up into blocks of short residential streets, where junctions have no priority and a
+    queue can fill a whole block.
+  - **Fixed routes:** routes are free-flow paths fixed at departure. The live view re-plans 2% of travellers a
+    minute; the Compare run does not re-plan at all.
+- **The Compare run's sampling:** 9,000 fixed agents in 4-second steps (`AM_PEAK` in
+  [`compare.ts`](../src/scenario/compare.ts)). Each agent ends up standing for up to 25 vehicles, a platoon up to
+  160 m long, and many wait to enter. Its changes between today and a scenario can be compared; its levels cannot.
 - **Closures and new roads:** edits that change routes reach the simulation after the background rebuild (under a
   second).
 - **Saved scenarios** stay in one browser; export a file to move or share one.

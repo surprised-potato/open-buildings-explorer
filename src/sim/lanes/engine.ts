@@ -16,6 +16,9 @@
  *                  lane connections by turn angle (right turns from the kerb lane, left from the inner lane).
  *  Jeepneys        board and alight anywhere along the way (the Philippine "para" practice): kerbside stops
  *                  with exponential spacing (mean 500 m), 5-25 s dwell blocking the kerb lane.
+ *  Insertion       a new trip enters its first edge only when the lane it starts in has room at the entry;
+ *                  until then it waits off the road (as SUMO and MATSim do), so a gateway or a busy street
+ *                  that cannot take more traffic builds its queue outside the network, not on top of it.
  *  Sampling        when each simulated vehicle stands for k real ones, its effective length and time headway
  *                  scale with k, so lanes store and discharge the real number of vehicles (the storage and flow
  *                  capacity scaling of sampled microsimulation, as in MATSim).
@@ -143,6 +146,13 @@ export class LaneEngine {
   /** Lane centre a vehicle needs but cannot yet reach (NaN none): followers there hold back to let it in. */
   readonly wantLat: Float32Array;
   readonly routes: Array<ArrayLike<number> | null>;
+  /** 1 while a new trip waits to enter its first edge (not on the road yet; `active` is 0). */
+  readonly pending: Uint8Array;
+  private pendingList: number[] = [];
+  /** 1 for a vehicle that entered in this substep: it holds still until the next one (not yet in the edge order). */
+  private readonly fresh: Uint8Array;
+  /** Trips waiting to enter the network (after the last substep). */
+  waitingToEnter = 0;
 
   private readonly edgeStart: Int32Array;
   private readonly edgeFill: Int32Array;
@@ -192,6 +202,8 @@ export class LaneEngine {
     this.passing = new Float32Array(capacity);
     this.wantLat = new Float32Array(capacity).fill(NaN);
     this.routes = new Array(capacity).fill(null);
+    this.pending = new Uint8Array(capacity);
+    this.fresh = new Uint8Array(capacity);
     const nE = net.nEdges;
     this.edgeStart = new Int32Array(nE + 1);
     this.edgeFill = new Int32Array(nE);
@@ -211,8 +223,11 @@ export class LaneEngine {
 
   // ---------------------------------------------------------------- placement
 
-  /** Put a vehicle on its route at (cursor, s metres along that edge) with speed v. */
-  place(slot: number, mode: number, route: ArrayLike<number>, cursor: number, s: number, v = 0): void {
+  /**
+   * Put a vehicle on its route at (cursor, s metres along that edge) with speed v. With `insert` (a new trip at
+   * the start of its route) it waits off the road until its lane has room at the entry of the first edge.
+   */
+  place(slot: number, mode: number, route: ArrayLike<number>, cursor: number, s: number, v = 0, insert = false): void {
     const net = this.net;
     const c = Math.max(0, Math.min(route.length - 1, cursor));
     const e = route[c];
@@ -253,11 +268,95 @@ export class LaneEngine {
       this.lat[slot] = net.laneCentre(e, ln);
       this.latTarget[slot] = this.lat[slot];
     }
+    this.fresh[slot] = 0;
+    if (insert && c === 0) {
+      this.active[slot] = 0;
+      this.s[slot] = 0;
+      this.v[slot] = 0;
+      if (!this.pending[slot]) this.pendingList.push(slot);
+      this.pending[slot] = 1;
+    } else {
+      this.pending[slot] = 0;
+    }
   }
 
   remove(slot: number): void {
     this.active[slot] = 0;
+    this.pending[slot] = 0;
     this.routes[slot] = null;
+  }
+
+  /**
+   * Let waiting trips onto their first edge where the entry has room: the nearest vehicle in the lane (or, for a
+   * motorcycle, at its lateral position) must be far enough ahead to fit the newcomer and its standstill gap.
+   * Uses this substep's edge order, so it runs right after bucket(); a vehicle that enters holds still until the
+   * next substep. At most one vehicle enters each lane of an edge per substep.
+   */
+  private insertPending(limit: number): void {
+    const list = this.pendingList;
+    if (!list.length) {
+      this.waitingToEnter = 0;
+      return;
+    }
+    const net = this.net;
+    const taken = new Set<number>();
+    let w = 0;
+    for (let k = 0; k < list.length; k += 1) {
+      const i = list[k];
+      if (!this.pending[i] || i >= this.capacity || !this.routes[i]) {
+        this.pending[i] = 0;
+        continue;
+      }
+      if (i >= limit) {
+        list[w++] = i;
+        continue;
+      }
+      const e = this.routes[i]![this.cursor[i]];
+      const P = LANE_MODE_PARAMS[this.mode[i]];
+      const lw = net.laneW[e];
+      const nl = net.lanes[e];
+      const need = this.leff(i) + P.s0 + 1;
+      // the lane it was given first, then the others (cars change lanes later if they need to)
+      let entered = false;
+      for (let t = 0; t < nl && !entered; t += 1) {
+        const ln = (this.lane[i] + t) % nl;
+        const key = e * 8 + ln;
+        if (taken.has(key)) continue;
+        const lat = this.isSub(i) && t === 0 ? this.lat[i] : net.laneCentre(e, ln);
+        let room = net.lenM[e];
+        let vTail = Infinity;
+        const start = this.edgeStart[e];
+        for (let q = start + this.edgeFill[e] - 1, steps = 0; q >= start && steps < SCAN_SAME; q -= 1, steps += 1) {
+          const j = this.order[q];
+          if (this.overlaps(lat, P.W, j)) {
+            room = this.s[j] - this.leff(j);
+            vTail = this.v[j];
+            break;
+          }
+        }
+        // enter moving (a vehicle arriving at a gateway or pulling out behind moving traffic) when the gap
+        // allows that speed at the mode's time headway; otherwise from a standstill if it fits
+        // allows that speed at the mode's time headway. Behind moving traffic it waits for such a gap; it starts
+        // from a standstill only behind a queue that is itself (nearly) stopped.
+        const vFlow = Math.min(this.desired(i, e), vTail);
+        const tGap = P.T * this.scale * net.tFactor[e];
+        const vIns = Math.max(0, Math.min(vFlow, (room - this.leff(i) - P.s0) / tGap));
+        if (room < need || (vTail > 2 && vIns < 0.7 * vFlow)) continue;
+        taken.add(key);
+        this.lane[i] = Math.min(nl - 1, Math.floor(lat / lw));
+        this.lat[i] = this.latTarget[i] = lat;
+        this.s[i] = 0;
+        this.v[i] = vIns;
+        this.acc[i] = 0;
+        this.active[i] = 1;
+        this.pending[i] = 0;
+        this.fresh[i] = 1;
+        entered = true;
+      }
+      if (!entered) list[w++] = i;
+    }
+    list.length = w;
+    this.waitingToEnter = w;
   }
 
   private nextStopGap(): number {
@@ -768,17 +867,18 @@ export class LaneEngine {
     const net = this.net;
     const limit = this.limit;
     this.bucket(limit);
+    this.insertPending(limit);
 
     for (let i = 0; i < limit; i += 1) {
       if (!this.active[i] || !this.routes[i]) continue;
-      if (this.dwell[i] > 0) {
+      if (this.dwell[i] > 0 || this.fresh[i]) {
         this.acc[i] = 0;
         continue;
       }
       this.acc[i] = this.accAt(i, this.lat[i], this.lane[i], sig, true);
     }
     for (let i = 0; i < limit; i += 1) {
-      if (!this.active[i] || !this.routes[i] || this.dwell[i] > 0) continue;
+      if (!this.active[i] || !this.routes[i] || this.dwell[i] > 0 || this.fresh[i]) continue;
       this.lcTimer[i] -= dt;
       if (this.lcTimer[i] <= 0) {
         this.lcTimer[i] += this.isSub(i) ? 0.5 : this.v[i] < 0.5 ? 2.5 : 1.5;
@@ -806,6 +906,11 @@ export class LaneEngine {
         continue;
       }
 
+      if (this.fresh[i]) {
+        // not in this substep's edge order yet: it keeps its entry speed and moves on from the next substep
+        this.fresh[i] = 0;
+        continue;
+      }
       const v = this.v[i];
       const a = this.acc[i];
       let vn = v + a * dt;

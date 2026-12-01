@@ -38,7 +38,8 @@ export abstract class MobilitySimKinematics extends MobilitySimDemand {
     const u = Math.max(0, Math.min(1, this.agentEdgeElapsedSec[i] / freeDur));
     const atStart = c === 0 && this.agentEdgeElapsedSec[i] <= 0;
     const vStart = atStart ? 0 : 0.6 * eng.v0[m * this.dataset.nEdges + e];
-    eng.place(i, m, route, c, u * eng.net.lenM[e], vStart);
+    // a new trip queues for room at the start of its first edge; a vehicle already under way is put back as it was
+    eng.place(i, m, route, c, u * eng.net.lenM[e], vStart, atStart);
     this.laneValid[i] = 1;
   }
 

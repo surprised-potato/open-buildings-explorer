@@ -23,6 +23,8 @@ interface Placement {
   cursor: number;
   s: number;
   v: number;
+  /** A new trip that waits off the road until its first edge has room. */
+  insert?: boolean;
 }
 
 export interface LaneInitMessage {
@@ -80,7 +82,7 @@ export function createLaneWorkerHandler(post: (msg: LaneSnapshot, transfer: Tran
     }
     if (!eng || !sig) return;
     for (const slot of msg.removes) eng.remove(slot);
-    for (const p of msg.places) eng.place(p.slot, p.mode, p.route, p.cursor, p.s, p.v);
+    for (const p of msg.places) eng.place(p.slot, p.mode, p.route, p.cursor, p.s, p.v, p.insert);
     eng.scale = msg.scale;
     sig.enabled = msg.sigEnabled;
     if (msg.sigState) sig.state.set(msg.sigState);
@@ -184,9 +186,9 @@ export class WorkerLaneRunner implements LaneRunner {
     port.postMessage({ type: 'init', net: netInput, capacity, v0: v0.slice(), pcu: Float32Array.from(pcu), seed });
   }
 
-  place(slot: number, mode: number, route: ArrayLike<number>, cursor: number, s: number, v = 0): void {
+  place(slot: number, mode: number, route: ArrayLike<number>, cursor: number, s: number, v = 0, insert = false): void {
     this.removes.delete(slot);
-    this.places.set(slot, { slot, mode, route: Uint16Array.from(route), cursor, s, v });
+    this.places.set(slot, { slot, mode, route: Uint16Array.from(route), cursor, s, v, insert });
     this.routes[slot] = route;
     this.placedAt[slot] = this.msgId + 1;
     this.active[slot] = 0; // shown from its own cursor until the worker reports it

@@ -25,7 +25,8 @@ export interface LaneRunner {
   readonly laneChanges: number;
   /** True when advance() steps the signal clocks itself through beforeSubstep (in-thread engine). */
   readonly stepsSignals: boolean;
-  place(slot: number, mode: number, route: ArrayLike<number>, cursor: number, s: number, v?: number): void;
+  /** `insert`: a new trip at the start of its route, which waits off the road until its first edge has room. */
+  place(slot: number, mode: number, route: ArrayLike<number>, cursor: number, s: number, v?: number, insert?: boolean): void;
   remove(slot: number): void;
   edgeOf(slot: number): number;
   offsetFromLine(slot: number): number;

@@ -342,6 +342,36 @@ describe('lane engine (IDM / MOBIL / sublane)', () => {
     expect(busy).toBeLessThan(60); // it gets through eventually (patience shortens the gap it needs)
   });
 
+  it('new trips wait off the road until their first edge has room, and none are lost', () => {
+    // 200 cars start at once on a 100 m single-lane edge: only what fits enters; the rest queue outside
+    const net = makeNet(3, [
+      { src: 0, dst: 1, len: 100, lanes: 1, head: 0 },
+      { src: 1, dst: 2, len: 2000, lanes: 1, head: 0 },
+    ]);
+    const eng = makeEngine(net, 400);
+    for (let i = 0; i < 200; i += 1) eng.place(i, CAR, [0, 1], 0, 0, 0, true);
+    eng.step(0.2, 400, null);
+    const onFirst = eng.countOnEdge(0);
+    expect(onFirst).toBe(1); // one per lane per substep
+    for (let t = 0; t < 60; t += 0.2) eng.step(0.2, 400, null);
+    // storage of 100 m at about 6.5 m per stopped car, never more
+    expect(eng.countOnEdge(0)).toBeLessThanOrEqual(Math.ceil(100 / 6.5));
+    expect(eng.waitingToEnter).toBeGreaterThan(0);
+    // no two cars on the first edge overlap
+    const pos: number[] = [];
+    for (let i = 0; i < 400; i += 1) if (eng.edgeOf(i) === 0) pos.push(eng.s[i]);
+    pos.sort((a, b) => a - b);
+    for (let k = 1; k < pos.length; k += 1) expect(pos[k] - pos[k - 1]).toBeGreaterThan(LANE_MODE_PARAMS[CAR].L);
+    // they enter behind moving traffic at about a lane's flow (1,400+ veh/h), and given time every one gets in
+    for (let t = 0; t < 120; t += 0.2) eng.step(0.2, 400, null);
+    expect((eng.edgeExits[0] / 180) * 3600).toBeGreaterThan(1400);
+    for (let t = 0; t < 400; t += 0.2) eng.step(0.2, 400, null);
+    let waiting = 0;
+    for (let i = 0; i < 200; i += 1) if (eng.pending[i]) waiting += 1;
+    expect(waiting).toBe(0);
+    expect(eng.edgeExits[0]).toBe(200);
+  });
+
   it('vehicles move into the kerb lane before a right turn', () => {
     const net = makeNet(4, [
       { src: 0, dst: 1, len: 400, lanes: 3, head: 0 },
