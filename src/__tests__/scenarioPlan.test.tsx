@@ -37,6 +37,7 @@ import * as plan from '../scenario/store';
 import { ScenarioPanel } from '../components/ScenarioPanel';
 import { JunctionInspector } from '../components/plan/JunctionInspector';
 import { RoadEditor } from '../components/plan/RoadEditor';
+import { PlanToolbar } from '../components/plan/PlanToolbar';
 import { TwinStoreProvider } from '../layers/registry';
 
 describe.skipIf(!have)('Plan view store and panel (Bacolod)', () => {
@@ -106,9 +107,13 @@ describe.skipIf(!have)('Plan view store and panel (Bacolod)', () => {
   it('renders the panel with the edits and the saved scenarios', async () => {
     render(
       <TwinStoreProvider>
-        <ScenarioPanel onClose={() => {}} onGoSimulate={() => {}} />
+        <PlanToolbar />
+        <ScenarioPanel onClose={() => {}} />
       </TwinStoreProvider>
     );
+    // Live / Scenario / Compare tabs; the edits are on the Scenario tab
+    expect(await screen.findByRole('tab', { name: /Live/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: /^Scenario/ }));
     expect(await screen.findByText(/Edits \(2\)/)).toBeTruthy();
     expect(screen.getByText(/Close Carlos Hilado Highway/)).toBeTruthy();
     expect(screen.getByText(/New bridge/)).toBeTruthy();

@@ -6,7 +6,7 @@ const TABS: { view: AppView; label: string; icon: typeof Layers }[] = [
   { view: 'questions', label: 'Questions', icon: ClipboardCheck },
   { view: 'analyze', label: 'Analyze', icon: BarChart3 },
   { view: 'reports', label: 'Reports', icon: FileText },
-  { view: 'plan', label: 'Plan', icon: TrafficCone },
+  { view: 'plan', label: 'Traffic', icon: TrafficCone },
 ];
 
 interface MobileNavProps {

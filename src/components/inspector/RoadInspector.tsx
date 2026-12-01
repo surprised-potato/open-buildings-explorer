@@ -5,6 +5,7 @@ import { KvTable } from './charts';
 import { usePlanState } from '../../scenario/store';
 import { JunctionInspector } from '../plan/JunctionInspector';
 import { RoadEditor } from '../plan/RoadEditor';
+import { LiveJunction, LiveRoad } from '../plan/LiveInspect';
 import { getActiveSimulation } from '../../utils/mobilitySim';
 import {
   JURISDICTION_LABEL,
@@ -100,13 +101,13 @@ const FRICTION_LABEL: Record<string, string> = {
   VH: 'Very high (market street)',
 };
 
-type RoadTab = 'overview' | 'details' | 'scenario';
+type RoadTab = 'overview' | 'details' | 'live' | 'scenario';
 /** The tab last picked, so moving from road to road keeps the same view. */
 let lastTab: RoadTab | null = null;
 
 /** Overview / Details / Scenario tabs, styled like the barangay and building inspectors' tabs. */
 function Tabs({ tabs, tab, onTab }: { tabs: RoadTab[]; tab: RoadTab; onTab: (t: RoadTab) => void }) {
-  const label: Record<RoadTab, string> = { overview: 'Overview', details: 'Details', scenario: 'Scenario' };
+  const label: Record<RoadTab, string> = { overview: 'Overview', details: 'Details', live: 'Live', scenario: 'Scenario' };
   return (
     <div className="insp-tabs segmented-control" role="tablist" aria-label="Road inspector view" style={{ marginBottom: 8 }}>
       {tabs.map((t) => (
@@ -126,7 +127,14 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
   // Plan view: the scenario controls for what was clicked
   const planOn = plan.viewActive && plan.scenario !== null && plan.base !== null;
   const canEdit = planOn && (isJunction ? num(props.sim_node) !== null : seg !== null && num(props.sim) !== 0);
-  const tabs: RoadTab[] = isJunction ? ['overview', ...(canEdit ? (['scenario'] as RoadTab[]) : [])] : ['overview', 'details', ...(canEdit ? (['scenario'] as RoadTab[]) : [])];
+  const inSim = isJunction ? num(props.sim_node) !== null : seg !== null && num(props.sim) !== 0;
+  const running = inSim && getActiveSimulation() !== null;
+  const tabs: RoadTab[] = [
+    'overview',
+    ...(isJunction ? [] : (['details'] as RoadTab[])),
+    ...(running ? (['live'] as RoadTab[]) : []),
+    ...(canEdit ? (['scenario'] as RoadTab[]) : []),
+  ];
   const [picked, setPicked] = useState<RoadTab | null>(null);
   const wanted = picked ?? lastTab ?? (canEdit ? 'scenario' : 'overview');
   const tab: RoadTab = tabs.includes(wanted) ? wanted : canEdit ? 'scenario' : 'overview';
@@ -148,9 +156,10 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
     return (
       <section className="insp-road" aria-label="Junction">
         {tabs.length > 1 && <Tabs tabs={tabs} tab={tab} onTab={onTab} />}
+        {tab === 'live' && num(props.sim_node) !== null && <LiveJunction node={num(props.sim_node)!} />}
         {tab === 'scenario' ? (
           planSection
-        ) : (
+        ) : tab === 'live' ? null : (
           <>
             <KvTable
               rows={[
@@ -311,6 +320,7 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
     <section className="insp-road" aria-label="Road segment">
       <Tabs tabs={tabs} tab={tab} onTab={onTab} />
       {tab === 'scenario' && planSection}
+      {tab === 'live' && seg !== null && <LiveRoad seg={seg} link={plan.link} />}
       {tab === 'details' && <KvTable rows={detailRows} />}
       {tab === 'overview' && live && (
         <div className="metrics-grid" style={{ marginBottom: 8 }}>

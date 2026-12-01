@@ -22,6 +22,7 @@ import {
 } from './constants';
 import type { ViewportContext } from './context';
 import { laneDetailTick } from '../../layers/builtins/laneDetailLayer';
+import { sampleLive } from '../../scenario/liveLog';
 import {
   MAX_CACHED_SIM_LGUS,
   MAX_VISIBLE_SIM_LGUS,
@@ -580,6 +581,7 @@ export function useMobilityAnimation(ctx: MobilityAnimationContext): void {
       if (mapRef.current) {
         const active = getActiveSimulation();
         laneDetailTick(mapRef.current, active, selAgent && selAgentSim === active ? { index: selAgent.index, serial: selAgent.serial } : null);
+        if (active) sampleLive(active.getSimHours(), active.getStats());
       }
 
       mobilityFrameTickRef.current += 1;

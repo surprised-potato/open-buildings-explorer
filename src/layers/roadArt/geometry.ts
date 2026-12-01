@@ -705,6 +705,28 @@ export function vehicleTrace(c: ArtContext, route: ArrayLike<number>, fromIndex:
   return { type: 'FeatureCollection', features };
 }
 
+/**
+ * Live congestion over the lanes: one feature per directed edge in the box whose V/C is at least `minVc`,
+ * lying over that direction's lanes (the map tints it from green through amber to red).
+ */
+export function congestionTint(c: ArtContext, vc: ArrayLike<number>, bbox: [number, number, number, number], minVc = 0.35, limit = 6000): Feature[] {
+  const out: Feature[] = [];
+  const { ds, net } = c;
+  for (let e = 0; e < ds.nEdges && e < vc.length && out.length < limit; e += 1) {
+    const v = vc[e];
+    if (!(v >= minVc) || !isOpen(c, e)) continue;
+    const n = ds.edgeSrc[e];
+    const lon = ds.nodeLon[n];
+    const lat = ds.nodeLat[n];
+    if (lon < bbox[0] || lon > bbox[2] || lat < bbox[1] || lat > bbox[3]) continue;
+    const line = trimmed(c, e, c.trim[ds.edgeSrc[e]], c.trim[ds.edgeDst[e]]);
+    if (!line) continue;
+    const off = net.oneWay[e] ? 0 : 0.5 * net.widthM[e];
+    out.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: { kind: 'tint', vc: Math.round(v * 100) / 100, w: net.widthM[e], off } });
+  }
+  return out;
+}
+
 /** Junction nodes inside a lon/lat box. */
 export function junctionsIn(c: ArtContext, bbox: [number, number, number, number], limit = 400): number[] {
   const out: number[] = [];

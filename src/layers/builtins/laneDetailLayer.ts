@@ -14,6 +14,7 @@ import {
   approachMarkings,
   artContext,
   carriagewayOutlines,
+  congestionTint,
   exitsOf,
   junctionHighlight,
   junctionPlates,
@@ -47,6 +48,7 @@ const LAYERS = [
   'la-casing',
   'la-plate',
   'la-body',
+  'la-tint',
   'la-zebra',
   'la-stop',
   'la-teeth',
@@ -122,8 +124,9 @@ function staticOf(c: ArtContext) {
 interface LiveInput {
   sim: MobilitySimulation | null;
   trace: FC | null;
+  tint: FC['features'];
 }
-let live: LiveInput = { sim: null, trace: null };
+let live: LiveInput = { sim: null, trace: null, tint: [] };
 
 function bannedTurns(c: ArtContext, e: number): TurnName[] {
   const names: TurnName[] = [];
@@ -207,7 +210,7 @@ function dynamicFeatures(map: maplibregl.Map, c: ArtContext): FC {
       return lon >= bbox[0] && lon <= bbox[2] && lat >= bbox[1] && lat <= bbox[3];
     });
     const split = splitNodes();
-    const sim = !viewIsPlan ? live.sim : null;
+    const sim = live.sim;
     features.push(
       ...signalPanels(c, sigNodes, bearing, {
         split: (n) => split.has(n),
@@ -216,7 +219,8 @@ function dynamicFeatures(map: maplibregl.Map, c: ArtContext): FC {
       }).features
     );
   }
-  if (!viewIsPlan && live.trace) features.push(...live.trace.features);
+  if (live.trace) features.push(...live.trace.features);
+  features.push(...live.tint);
   return { type: 'FeatureCollection', features };
 }
 
@@ -269,6 +273,14 @@ export function laneDetailTick(map: maplibregl.Map, sim: MobilitySimulation | nu
   tickAt = now;
   live.sim = sim;
   live.trace = null;
+  const ms = mapStates.get(map);
+  live.tint =
+    sim && ms?.ds === sim.dataset && map.getZoom() >= MIN_ZOOM
+      ? (() => {
+          const b = map.getBounds();
+          return congestionTint(artContext(sim.dataset), sim.getEdgeLoad().vc, [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
+        })()
+      : [];
   if (sim && followed) {
     const rc = sim.getAgentRouteCursor(followed.index, followed.serial);
     const pos = sim.getAgentPosition(followed.index, followed.serial);
@@ -282,7 +294,7 @@ export function laneDetailTick(map: maplibregl.Map, sim: MobilitySimulation | nu
   } else {
     traceSamples = [];
   }
-  if (map.getZoom() >= SIGN_ZOOM || live.trace) refreshLaneDetail(map);
+  if (map.getZoom() >= MIN_ZOOM || live.trace) refreshLaneDetail(map);
 }
 let traceSamples: Array<{ index: number; serial?: number; lon: number; lat: number; n: number }> = [];
 
@@ -294,6 +306,8 @@ function applyScale(map: maplibregl.Map, lat: number) {
   map.setPaintProperty('la-casing', 'line-width', metresPx(lat, ['get', 'w'], 7));
   map.setPaintProperty('la-casing', 'line-offset', metresPx(lat, ['get', 'off']));
   map.setPaintProperty('la-zebra', 'line-width', metresPx(lat, 3));
+  map.setPaintProperty('la-tint', 'line-width', metresPx(lat, ['get', 'w']));
+  map.setPaintProperty('la-tint', 'line-offset', metresPx(lat, ['get', 'off']));
   map.setPaintProperty('la-stop', 'line-width', metresPx(lat, 0.5));
   map.setPaintProperty('la-teeth', 'line-width', metresPx(lat, 0.7));
   map.setLayoutProperty(LANE_ARROW_LAYER, 'icon-size', metresPx(lat, 1 / ARROW_PX_PER_M));
@@ -339,6 +353,19 @@ function addLayers(map: maplibregl.Map, theme: ArtTheme) {
       'line-pattern': stripExpr(theme),
       'line-width': 4,
       'line-opacity': ['case', ['==', ['get', 'open'], 1], 1, 0.45],
+    },
+  });
+  map.addLayer({
+    id: 'la-tint',
+    type: 'line',
+    source: SRC_DYN,
+    minzoom: MIN_ZOOM,
+    filter: ['==', kind, 'tint'],
+    layout: { 'line-join': 'round', 'line-cap': 'butt' },
+    paint: {
+      'line-color': ['interpolate', ['linear'], ['get', 'vc'], 0.35, '#22c55e', 0.7, '#eab308', 0.95, '#f97316', 1.2, '#dc2626'],
+      'line-opacity': ['interpolate', ['linear'], ['get', 'vc'], 0.35, 0.18, 1, 0.42],
+      'line-width': 4,
     },
   });
   map.addLayer({ id: 'la-zebra', type: 'line', source: SRC_MARK, minzoom: ARROW_ZOOM - 0.5, filter: ['==', kind, 'zebra'], paint: { 'line-pattern': 'la-zebra', 'line-width': 4 } });

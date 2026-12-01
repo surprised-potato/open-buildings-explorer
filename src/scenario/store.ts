@@ -16,6 +16,7 @@ import {
   type RoadInventoryFile,
 } from '../utils/roadInventory';
 import { applyScenario, baselineDataset, type ScenarioResult } from './applyScenario';
+import { applyScenarioAsync } from './applyClient';
 import { AM_PEAK, compareKpis, edgeVolumeDelta, runHeadless, type KpiDelta, type RunResult } from './compare';
 import { CLOSED_T0_SEC } from './modeSpeeds';
 import { junctionInfo, scenarioControlAt, scenarioRulesAt } from './junctionInfo';
@@ -74,6 +75,11 @@ export interface PlanState {
   preview: ScenarioResult | null;
   /** A full apply (re-routing) is scheduled. */
   pending: boolean;
+  /**
+   * While pending: the preview network with the current routes attached, handed to the running simulation at
+   * once when the edit does not close anything (lanes, speeds, controls, bans, timing); null otherwise.
+   */
+  livePreview: ScenarioResult | null;
   canUndo: boolean;
   canRedo: boolean;
   /** Scenarios saved in this browser for this place. */
@@ -123,6 +129,7 @@ const initial = (): PlanState => ({
   hoverSegment: null,
   preview: null,
   pending: false,
+  livePreview: null,
   canUndo: false,
   canRedo: false,
   saved: [],
@@ -226,10 +233,37 @@ function reapply(): void {
       inventory: state.inventory,
       baselineOdKm: bl?.meta.skims?.od_km,
     });
-    set({ applied, appliedKey: key, preview: null, pending: false, liveVersion: state.live ? state.liveVersion + 1 : state.liveVersion }, true);
+    set({ applied, appliedKey: key, preview: null, pending: false, livePreview: null, liveVersion: state.live ? state.liveVersion + 1 : state.liveVersion }, true);
   } catch (e) {
-    set({ applied: null, appliedKey: '', preview: null, pending: false, loadError: e instanceof Error ? e.message : String(e) }, true);
+    set({ applied: null, appliedKey: '', preview: null, pending: false, livePreview: null, loadError: e instanceof Error ? e.message : String(e) }, true);
   }
+}
+
+let asyncSeq = 0;
+
+/** The full apply in the background thread; a newer edit or a sync apply makes an older result stale. */
+function reapplyAsync(): void {
+  const s = state.scenario;
+  if (!s || !state.base) return;
+  const key = editsKey(s);
+  const my = ++asyncSeq;
+  const bl = baseline();
+  void applyScenarioAsync(state.base, s, { link: state.link, inventory: state.inventory, baselineOdKm: bl?.meta.skims?.od_km })
+    .then((applied) => {
+      if (my !== asyncSeq || editsKey(state.scenario) !== key) return;
+      set({ applied, appliedKey: key, preview: null, pending: false, livePreview: null, liveVersion: state.live ? state.liveVersion + 1 : state.liveVersion }, true);
+    })
+    .catch(() => {
+      if (my === asyncSeq) reapply();
+    });
+}
+
+/** Whether `p` only changes attributes of `a`'s network (nothing newly closed to any mode, no new roads). */
+function attributeOnly(p: MobilityDataset, a: MobilityDataset): boolean {
+  if (p.nEdges !== a.nEdges || p.nNodes !== a.nNodes) return false;
+  const n = 5 * p.nEdges;
+  for (let k = 0; k < n; k += 1) if (!(p.edgeT0Sec[k] < CLOSED_T0_SEC) && a.edgeT0Sec[k] < CLOSED_T0_SEC) return false;
+  return true;
 }
 
 const LIVE_APPLY_MS = 300;
@@ -239,6 +273,7 @@ let applyTimer: ReturnType<typeof setTimeout> | null = null;
 export function flushPlanApply(): void {
   if (applyTimer) clearTimeout(applyTimer);
   applyTimer = null;
+  asyncSeq += 1; // a background apply still running is now stale
   if (state.pending) reapply();
 }
 
@@ -255,14 +290,24 @@ function previewAndSchedule(): void {
   }
   try {
     const preview = applyScenario(state.base, s, { link: state.link, inventory: state.inventory, networkOnly: true });
-    set({ preview, pending: true }, true);
+    // the running simulation can take changes that close nothing right away, with the current routes
+    const a = state.applied;
+    let livePreview: ScenarioResult | null = null;
+    if (state.live && a && attributeOnly(preview.dataset, a.dataset)) {
+      const ds = preview.dataset;
+      livePreview = {
+        ...preview,
+        dataset: { ...ds, fromHubPrevEdge: a.dataset.fromHubPrevEdge, meta: { ...ds.meta, zones: a.dataset.meta.zones, skims: a.dataset.meta.skims }, buildings: a.dataset.buildings, demand: a.dataset.demand },
+      };
+    }
+    set({ preview, pending: true, livePreview, liveVersion: livePreview ? state.liveVersion + 1 : state.liveVersion }, true);
   } catch {
     set({ pending: true }, true);
   }
   if (applyTimer) clearTimeout(applyTimer);
   applyTimer = setTimeout(() => {
     applyTimer = null;
-    reapply();
+    reapplyAsync();
   }, LIVE_APPLY_MS);
 }
 
@@ -701,8 +746,9 @@ export function setLive(on: boolean): void {
 
 /** The dataset and signal timings the Simulate view should run, or null for today's network. */
 export function liveScenario(): ScenarioResult | null {
-  flushPlanApply();
-  return state.live && state.applied && state.scenario?.edits.length ? state.applied : null;
+  if (!state.live) return null;
+  if (state.pending && state.livePreview) return state.livePreview;
+  return state.applied && state.scenario?.edits.length ? state.applied : null;
 }
 
 // ---------------------------------------------------------------- map interaction

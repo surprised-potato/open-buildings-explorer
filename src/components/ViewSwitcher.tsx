@@ -9,7 +9,7 @@ const VIEW_META: Record<AppView, { label: string; hint: string; icon: typeof Com
   explore: { label: 'Explore', hint: 'Layers, search and building details', icon: Compass },
   analyze: { label: 'Analyze', hint: 'Compare barangays and pick sites', icon: BarChart3 },
   reports: { label: 'Reports', hint: 'Preview and export city and barangay reports', icon: FileText },
-  plan: { label: 'Plan', hint: 'Road closures, new roads and bridges, signals: compare a scenario with today', icon: TrafficCone },
+  plan: { label: 'Traffic', hint: 'Live traffic simulation: edit roads and junctions on the map and watch traffic react; compare with today', icon: TrafficCone },
   water: { label: 'Water', hint: 'Watersheds, mini-hydro, bulk water and interactive dam designer', icon: Droplets },
 };
 

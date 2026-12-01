@@ -25,6 +25,7 @@ import {
   ROLES,
 } from '../sim/mobility/constants';
 import { MobilitySimStepping } from '../sim/mobility/stepping';
+import { LiveRouter } from '../sim/mobility/liveReroute';
 import { storePreferredMovementModel, type MovementModel } from '../sim/mobility/settings';
 
 export { getDiurnalState } from './mobilityDiurnal';
@@ -431,5 +432,185 @@ export class MobilitySimulation extends MobilitySimStepping {
     }
     const o = agentIndex * 3;
     return [this.positions[o], this.positions[o + 1], this.positions[o + 2]];
+  }
+
+  // ------------------------------------------------------------------ live network edits
+
+  /** Travellers re-planned after the last network swap, and those who could not be (sent home). */
+  lastSwap = { rerouted: 0, dropped: 0, carried: 0 };
+
+  private liveRouter: LiveRouter | null = null;
+
+  private replanAccumSec = 0;
+
+  /** Travellers moved onto a quicker way round since the start (gradual re-routing). */
+  private replanned = 0;
+
+  /** The simulated clock (hours). */
+  getSimHours(): number {
+    return this.simHours;
+  }
+
+  getReplannedCount(): number {
+    return this.replanned;
+  }
+
+  private router(): LiveRouter {
+    this.liveRouter ??= new LiveRouter(this.dataset);
+    return this.liveRouter;
+  }
+
+  /**
+   * Take over a running simulation after the network was edited (this one is built on the edited network):
+   * every traveller keeps its trip, route, position along its current road and the clock; road load and
+   * queues carry over for roads that still exist; signals keep their phase. Edits only append roads, so the
+   * old routes stay valid edge ids; travellers whose remaining route is now closed or crosses a banned turn are
+   * re-planned from where they are. The lane engine re-places every vehicle on its next step.
+   */
+  adoptFrom(old: MobilitySimulation): { rerouted: number; dropped: number; carried: number } {
+    const agentArrays = [
+      'positions', 'tailPositions', 'colors', 'radii', 'widths', 'brakePositions',
+      'agentActive', 'agentOrigZone', 'agentDestZone', 'agentMode', 'agentPurpose', 'agentPassengers',
+      'agentEdgeCursor', 'agentEdgeElapsedSec', 'agentTotalElapsedSec', 'agentTotalDurSec', 'agentTotalDistKm',
+      'agentTripSerial', 'agentOrigBldg', 'agentDestBldg', 'agentOrigRole', 'agentDestRole', 'agentDepartHours',
+      'agentBlockedBySig', 'agentWaitingAtSignal', 'agentBlockedSec', 'agentVisUx', 'agentVisUy', 'agentVisSerial',
+      'laneCursor0', 'laneElapsed0',
+    ] as const;
+    const self = this as unknown as Record<string, ArrayLike<number> & { set(a: ArrayLike<number>): void; length: number }>;
+    const prev = old as unknown as typeof self;
+    for (const k of agentArrays) if (self[k] && prev[k] && self[k].length === prev[k].length) self[k].set(prev[k]);
+    for (let i = 0; i < this.agentRoutes.length; i += 1) this.agentRoutes[i] = old.agentRoutes[i];
+
+    // per-road and per-junction state for the roads that still exist (edits only append)
+    const nE = Math.min(old.dataset.nEdges, this.dataset.nEdges);
+    for (const k of ['edgePcuInstant', 'edgePcuSmooth', 'edgeVcRatio', 'edgeBprMult', 'edgeQueuePcu'] as const) {
+      self[k].set((prev[k] as unknown as Float32Array).subarray(0, nE));
+    }
+    const nN = Math.min(old.dataset.nNodes, this.dataset.nNodes);
+    this.nodeBoxCooldownSec.set(old.nodeBoxCooldownSec.subarray(0, nN));
+    this.nodeLastServedEdge.set(old.nodeLastServedEdge.subarray(0, nN));
+    this.signals.copyClockFrom(old.signals);
+
+    // clock, counters and smoothed figures
+    this.brakeCount = old.brakeCount;
+    this.tripSerialCounter = old.tripSerialCounter;
+    this.simHours = old.simHours;
+    this.lastSampleScale = old.lastSampleScale;
+    {
+      this.tallyOut = old.tallyOut;
+      this.tallyIn = old.tallyIn;
+      this.tallyOutScaled = old.tallyOutScaled;
+      this.tallyInScaled = old.tallyInScaled;
+      this.tallySimSec = old.tallySimSec;
+    }
+    this.buildingCdfs = old.buildingCdfs;
+    this.homeVehicleWeights = old.homeVehicleWeights;
+    this.homeVehicleCdfs = old.homeVehicleCdfs;
+    this.lastDtRealSec = old.lastDtRealSec;
+    this.lastHighSpeedBlend = old.lastHighSpeedBlend;
+    this.hasCongestionInit = old.hasCongestionInit;
+    this.prevTotalTravellers = old.prevTotalTravellers;
+    this.movementModel = old.movementModel;
+    this.laneCompletionsPerHour = old.laneCompletionsPerHour;
+    this.spawnFreeDurEmaSec = old.spawnFreeDurEmaSec;
+    this.lastAutoTarget = old.lastAutoTarget;
+    this.spawnCounter = old.spawnCounter;
+    this.congAccumDtSec = old.congAccumDtSec;
+    this.congStepCounter = old.congStepCounter;
+    this.activeDrawCount = old.activeDrawCount;
+    this.lastDiurnal = old.lastDiurnal;
+    this.lastStats = { ...old.lastStats, signalizedJunctionCount: this.signals.getEnabledCount() };
+    this.replanned = old.replanned;
+
+    // travellers whose way on is now closed or banned: re-plan from the road they are on
+    const r = this.router();
+    let rerouted = 0;
+    let dropped = 0;
+    let carried = 0;
+    for (let i = 0; i < this.activeDrawCount; i += 1) {
+      const route = this.agentRoutes[i];
+      if (!this.agentActive[i] || !route || route.length === 0) continue;
+      carried += 1;
+      const m = this.agentMode[i];
+      const c = Math.min(route.length - 1, this.agentEdgeCursor[i]);
+      if (!r.blocked(route, c, m)) continue;
+      const path = r.route(route[c], this.dataset.edgeDst[route[route.length - 1]], m);
+      if (!path) {
+        // no way to the destination any more: the trip ends here and the slot starts a new one
+        this.agentActive[i] = 0;
+        this.agentRoutes[i] = null;
+        dropped += 1;
+        continue;
+      }
+      this.setRouteFrom(i, c, path);
+      rerouted += 1;
+    }
+    this.laneValid.fill(0);
+    this.lastSwap = { rerouted, dropped, carried };
+    return this.lastSwap;
+  }
+
+  /** Replace slot i's route from cursor c on with `path` (which starts with the edge it is on). */
+  private setRouteFrom(i: number, c: number, path: number[]): void {
+    const route = this.agentRoutes[i]!;
+    const next = new Uint16Array(c + path.length);
+    next.set(route.subarray(0, c));
+    next.set(path, c);
+    const ds = this.dataset;
+    const m = this.agentMode[i];
+    let dur = 0;
+    let km = 0;
+    for (let k = 0; k < next.length; k += 1) {
+      dur += Math.max(0.05, Math.min(3600, ds.edgeT0Sec[m * ds.nEdges + next[k]]));
+      km += ds.edgeLenKm[next[k]];
+    }
+    this.agentRoutes[i] = next;
+    this.agentTotalDurSec[i] = Math.max(this.agentTotalElapsedSec[i] + 1, dur);
+    this.agentTotalDistKm[i] = km;
+    this.laneValid[i] = 0;
+  }
+
+  /**
+   * Gradual re-routing: about `sharePerMin` of the road travellers per simulated minute look for a quicker way
+   * with the current congestion and take it when it saves at least 10 %. New trips already use the new
+   * network's routes; this lets travellers who started before an edit react to it.
+   */
+  protected replanSome(dtSimSec: number, sharePerMin = 0.02, maxPerCall = 24): number {
+    this.replanAccumSec += dtSimSec;
+    const n = this.activeDrawCount;
+    let budget = Math.min(maxPerCall, Math.floor((this.replanAccumSec / 60) * sharePerMin * n));
+    if (budget <= 0) return 0;
+    this.replanAccumSec = 0;
+    const r = this.router();
+    const ds = this.dataset;
+    const mult = (e: number) => Math.max(1, this.edgeBprMult[e] || 1);
+    let done = 0;
+    for (let tries = 0; budget > 0 && tries < budget * 4; tries += 1) {
+      const i = Math.floor(this.rng() * n);
+      const route = this.agentRoutes[i];
+      const m = this.agentMode[i];
+      if (!this.agentActive[i] || !route || m === 0) continue;
+      const c = Math.min(route.length - 1, this.agentEdgeCursor[i]);
+      if (route.length - c < 4) continue;
+      budget -= 1;
+      let now = 0;
+      for (let k = c; k < route.length; k += 1) now += Math.max(0.05, ds.edgeT0Sec[m * ds.nEdges + route[k]]) * mult(route[k]);
+      const path = r.route(route[c], ds.edgeDst[route[route.length - 1]], m, mult, 20000);
+      if (!path) continue;
+      let alt = 0;
+      for (const e of path) alt += Math.max(0.05, ds.edgeT0Sec[m * ds.nEdges + e]) * mult(e);
+      if (alt < 0.9 * now) {
+        this.setRouteFrom(i, c, path);
+        done += 1;
+      }
+    }
+    this.replanned += done;
+    return done;
+  }
+
+  step(dtRealSec: number, simSpeed: number, timeHours: number, params: Parameters<MobilitySimStepping['step']>[3]): MobilitySimStats {
+    const stats = super.step(dtRealSec, simSpeed, timeHours, params);
+    if (this.live) this.replanSome(Math.max(0, dtRealSec) * Math.max(0, simSpeed));
+    return stats;
   }
 }

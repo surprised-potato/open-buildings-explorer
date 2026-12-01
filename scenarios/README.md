@@ -28,7 +28,18 @@ no longer matches (after an OSM refresh).
 
 ## In the app
 
-Open the **Plan** view (key 5). Click a road or junction on the map: it is outlined, and the inspector shows
+Open the **Traffic** view (key 5; switching the simulation on in Explore also lands here). It runs the live
+simulation on the scenario network, and edits made on the map go into the running simulation as you make them:
+travellers keep their trips and positions, those whose way on is now closed or crosses a banned turn are
+re-planned from where they are, and about 2 % of the rest look for a quicker way each simulated minute. Changes
+that close nothing (lanes, speeds, controls, bans, signal timing) reach the simulation at once; closures, one-way
+changes and new roads after the routes are rebuilt in a background thread (a fraction of a second). The panel's
+**Live** tab switches between Today and Scenario (the travellers carry over either way) and charts the last 45
+simulated minutes (trip time, speed, queues) with a marker at every edit; the inspector's **Live** tab shows a
+road's or junction's vehicles, V/C, speed and signal phase, and the lane drawing is tinted by congestion.
+
+The floating tool bar holds Select (V), Close (C), Direction (D), Junction (J), Lanes (L) and New road (R).
+Click a road or junction on the map: it is outlined, and the inspector shows
 its scenario controls under its facts. For a road: lanes in each direction (− / +), direction (two-way or
 one-way either way), speed limit, capacity and closure (to all traffic or some modes); shift-click more roads to
 change them together. For a junction: the control type, each approach's allowed turns and priority, signal

@@ -19,7 +19,8 @@ import { WaterPanel } from './components/WaterPanel';
 import { cancelBuildingDraw, loadRecordsForPlace, setPlaceBuildingMode } from './records/store';
 import { getSpectralLens } from './spectral/catalog';
 import { toggleSpectralDock, useSpectralState } from './spectral/store';
-import { getPlanState, setPlanViewActive, setTool } from './scenario/store';
+import { getPlanState, setLive, setPlanViewActive, setTool } from './scenario/store';
+import { PlanToolbar } from './components/plan/PlanToolbar';
 import { setDamDrawMode, setHydroPickMode } from './watershed/store';
 import { TopBar } from './components/TopBar';
 import { TwinViewport } from './components/TwinViewport';
@@ -64,6 +65,13 @@ function TwinWorkspace() {
   useEffect(() => {
     setMobilityPlaying(mobilityVisible);
   }, [mobilityVisible, setMobilityPlaying]);
+  // the simulation lives in the Traffic view: switching it on from Explore goes there
+  const mobilityWasVisible = useRef(mobilityVisible);
+  useEffect(() => {
+    const turnedOn = mobilityVisible && !mobilityWasVisible.current;
+    mobilityWasVisible.current = mobilityVisible;
+    if (turnedOn && activeView === 'explore') setActiveView('plan');
+  }, [mobilityVisible, activeView, setActiveView]);
 
   // Plan view: show the road inventory (to pick roads) and the scenario drawing; map tools end with the view.
   useEffect(() => {
@@ -74,8 +82,12 @@ function TwinWorkspace() {
       toggleLayer('roads', false);
       toggleLayer('scenario', true);
       toggleLayer('lane-detail', true);
+      // Traffic is also where the simulation runs: it starts on the scenario network
+      toggleLayer('mobility', true);
+      setLive(true);
       if (getPlanState().tool === 'none') setTool('select');
     } else {
+      if (getPlanState().tool !== 'none') toggleLayer('mobility', false);
       setTool('none');
     }
     if (activeView === 'water') {
@@ -331,6 +343,7 @@ function TwinWorkspace() {
 
       {activeView === 'reports' && <ReportsPanel onClose={() => setActiveView('explore')} onFitBounds={handleFitBounds} />}
 
+      {activeView === 'plan' && <PlanToolbar />}
       <div className="hud-right-rail">
         <AnalyticsPanel
           open={activeView === 'analyze' || (mobilityVisible && (activeView === 'explore' || activeView === 'questions'))}
@@ -350,10 +363,7 @@ function TwinWorkspace() {
           onFitBounds={handleFitBounds}
         />
         {activeView === 'plan' && (
-          <ScenarioPanel onClose={() => setActiveView('explore')} onGoSimulate={() => {
-              toggleLayer('mobility', true);
-              setActiveView('explore');
-            }} />
+          <ScenarioPanel onClose={() => setActiveView('explore')} onFitBounds={handleFitBounds} />
         )}
         <WaterPanel
           open={activeView === 'water'}

@@ -587,6 +587,30 @@ export class JunctionSignalController {
     this.syncAllEdgeStates(1.0);
   }
 
+  /**
+   * Carry the running clocks over from the controller of the network before an edit: junctions at the same node
+   * with the same number of phases keep their phase, aspect and time in it; the rest start at their offset.
+   * Timing overrides are not copied: the caller re-applies the scenario's timings.
+   */
+  copyClockFrom(other: JunctionSignalController): number {
+    const byNode = new Map<number, number>();
+    other.junctions.forEach((j, k) => byNode.set(j.nodeId, k));
+    let kept = 0;
+    this.junctions.forEach((j, jIdx) => {
+      const k = byNode.get(j.nodeId);
+      if (k === undefined || other.junctions[k].phases.length !== j.phases.length) return;
+      this.activePhase[jIdx] = other.activePhase[k];
+      this.activeAspect[jIdx] = other.activeAspect[k];
+      this.stateElapsedSec[jIdx] = other.stateElapsedSec[k];
+      this.currentGreenTargetSec[jIdx] = other.currentGreenTargetSec[k];
+      this.junctionQueuePcu[jIdx] = other.junctionQueuePcu[k];
+      kept += 1;
+    });
+    this.lastControlMode = other.lastControlMode;
+    this.syncAllEdgeStates(1.0);
+    return kept;
+  }
+
   private seekJunctionToOffset(jIdx: number, offsetSec: number): void {
     const j = this.junctions[jIdx];
     let rem = offsetSec;

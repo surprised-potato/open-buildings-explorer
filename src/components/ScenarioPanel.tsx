@@ -1,12 +1,7 @@
-/** Plan view: build a traffic scenario on the map and compare it with today's network. */
+/** Traffic view: the live simulation, the scenario being edited on the map, and the comparison with today. */
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeftRight,
-  Ban,
   Gauge,
-  Pencil,
-  MousePointer2,
-  Play,
   Route,
   Square,
   TrafficCone,
@@ -17,19 +12,16 @@ import {
   addEdit,
   cancelCompare,
   ensurePlanData,
-  getPlanState,
   renameScenario,
-  redo,
   runCompare,
   setLive,
   setShowVolumeDelta,
-  setTool,
-  undo,
   undoDraftPoint,
   usePlanState,
-  type PlanTool,
 } from '../scenario/store';
 import { EditList } from './plan/EditList';
+import { LiveChart } from './plan/LiveChart';
+import { MobilityTabPanel } from './MobilityTabPanel';
 import { SavedScenarios } from './plan/SavedScenarios';
 import { ScoreCard } from './plan/ScoreCard';
 import { DEFAULT_SPEED } from '../scenario/modeSpeeds';
@@ -42,49 +34,22 @@ import { APP_BASE } from '../utils/appBase';
 /** Example scenarios shipped in scenarios/<place>/*.json. */
 const EXAMPLES = import.meta.glob('../../scenarios/*/*.json', { eager: true, import: 'default' }) as Record<string, unknown>;
 
-const TOOLS: Array<{ id: PlanTool; label: string; icon: typeof Route; key: string; help: string }> = [
-  { id: 'select', label: 'Select', icon: MousePointer2, key: 'V', help: 'Click a road or junction to change it in the inspector. Shift-click adds roads to the selection.' },
-  { id: 'close', label: 'Close', icon: Ban, key: 'C', help: 'Click a road to close it to all traffic; click again to open it. Pick modes in the inspector.' },
-  { id: 'direction', label: 'Direction', icon: ArrowLeftRight, key: 'D', help: 'Click a road to cycle it: two-way, one-way along the way, one-way against it.' },
-  { id: 'junction', label: 'Junction', icon: TrafficCone, key: 'J', help: 'Junctions in view show their signs (zoom in): click a sign to change the control or ban a turn. Click a junction for all its settings.' },
-  { id: 'modify', label: 'Lanes', icon: Pencil, key: 'L', help: 'Click roads (shift-click several) to set lanes each way, speed and capacity in the inspector.' },
-  { id: 'road', label: 'New road', icon: Route, key: 'R', help: 'Click on an existing road to start, add bend points, and finish on another road. Ends snap to the network.' },
-];
-
 const ROAD_CLASSES = ['trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential'];
 
 
 const fmt = (v: number, unit: string) =>
   `${unit === '' && Math.abs(v) < 2 ? v.toFixed(2) : v >= 100 ? Math.round(v).toLocaleString() : v.toFixed(1)}${unit ? ` ${unit}` : ''}`;
 
-export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; onGoSimulate: () => void }) {
+export function ScenarioPanel({ onClose, onFitBounds }: { onClose: () => void; onFitBounds?: (bbox: [number, number, number, number]) => void }) {
   const st = usePlanState();
 
   useEffect(() => {
     void ensurePlanData(APP_BASE);
   }, [st.place]);
 
-  // tool shortcuts (V, R), Esc back to Select, Ctrl+Z / Ctrl+Shift+Z undo and redo; ignored while typing
-  useEffect(() => {
-    const onKey = (ev: KeyboardEvent) => {
-      const el = ev.target as HTMLElement | null;
-      if (typeof el?.closest === 'function' && el.closest('input, textarea, select, [contenteditable="true"]')) return;
-      if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
-        ev.preventDefault();
-        return ev.shiftKey ? redo() : undo();
-      }
-      if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === 'y') {
-        ev.preventDefault();
-        return redo();
-      }
-      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-      if (ev.key === 'Escape') return setTool('select');
-      const t = TOOLS.find((x) => x.key.toLowerCase() === ev.key.toLowerCase());
-      if (t) setTool(getPlanState().tool === t.id ? 'select' : t.id);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  const [tabPicked, setTab] = useState<'live' | 'scenario' | 'compare'>('live');
+  // drawing a new road needs its form, which is on the Scenario tab
+  const tab = st.tool === 'road' ? 'scenario' : tabPicked;
 
   // tool forms
   const [road, setRoad] = useState({ name: '', roadClass: 'secondary', lanes: 1, speed: 50, twoWay: true, structure: 'road' as 'road' | 'bridge' | 'tunnel' });
@@ -108,7 +73,7 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flex: 1 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <TrafficCone size={15} style={{ color: 'var(--accent)' }} />
-          <h2 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>Traffic scenario</h2>
+          <h2 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>Traffic</h2>
         </div>
         {scenario && (
           <input
@@ -142,35 +107,51 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
   }
 
 
-  const toolHelp = TOOLS.find((t) => t.id === st.tool)?.help;
-
   return (
     <aside className="hud-analytics glass-panel" aria-label="Traffic scenario">
       {header}
+      <div className="insp-tabs segmented-control" role="tablist" aria-label="Traffic panel" style={{ margin: '0 12px 6px' }}>
+        {(['live', 'scenario', 'compare'] as const).map((t) => (
+          <button key={t} type="button" role="tab" aria-selected={tab === t} className={`segmented-btn ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>
+            {t === 'live' ? 'Live' : t === 'scenario' ? `Scenario${scenario.edits.length ? ` · ${scenario.edits.length}` : ''}` : 'Compare'}
+          </button>
+        ))}
+      </div>
       <div className="hud-inspector-body scrollable-panel">
+        {tab === 'live' && (
+          <>
+            <section className="layer-card" aria-label="Network being simulated" style={{ display: 'grid', gap: 6 }}>
+              <div className="segmented-control" role="radiogroup" aria-label="Network being simulated">
+                <button type="button" role="radio" aria-checked={!st.live} className={`segmented-btn ${!st.live ? 'active' : ''}`} onClick={() => setLive(false)}>
+                  Today
+                </button>
+                <button type="button" role="radio" aria-checked={st.live} className={`segmented-btn ${st.live ? 'active' : ''}`} onClick={() => setLive(true)}>
+                  Scenario{scenario.edits.length ? ` (${scenario.edits.filter((e) => e.enabled !== false).length})` : ''}
+                </button>
+              </div>
+              <p style={{ fontSize: 10.5, color: 'var(--text-muted)', margin: 0 }}>
+                {st.live
+                  ? 'Edits made on the map go into the running simulation as you make them: travellers keep their trips, those whose way was closed are re-planned, and a share of the rest look for quicker ways each minute.'
+                  : 'The simulation runs today’s network. Switch to Scenario to run your edits; the travellers carry over either way.'}
+              </p>
+            </section>
+            <section className="layer-card" aria-label="Live figures">
+              <h3 className="section-label" style={{ marginTop: 0 }}>
+                Last 45 minutes
+              </h3>
+              <LiveChart />
+            </section>
+            <MobilityTabPanel onFitBounds={onFitBounds} />
+          </>
+        )}
+        {tab === 'scenario' && (
+          <>
         <SavedScenarios st={st} examples={examples} />
 
         <section className="layer-card">
           <h3 className="section-label" style={{ marginTop: 0 }}>
             On the map
           </h3>
-          <div className="segmented-control" role="tablist" aria-label="Map tool">
-            {TOOLS.map(({ id, label, icon: Icon, key }) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={st.tool === id}
-                className={`segmented-btn ${st.tool === id ? 'active' : ''}`}
-                title={`${label} (${key})`}
-                aria-keyshortcuts={key}
-                onClick={() => setTool(st.tool === id && id !== 'select' ? 'select' : id)}
-              >
-                <Icon size={12} /> {label}
-              </button>
-            ))}
-          </div>
-          {toolHelp && <p style={{ fontSize: 11, color: 'var(--text-secondary)', margin: '6px 0' }}>{toolHelp}</p>}
 
           {st.tool === 'road' && (
             <div style={{ display: 'grid', gap: 6, fontSize: 11 }}>
@@ -286,7 +267,9 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
         </section>
 
         <ScoreCard st={st} />
-
+          </>
+        )}
+        {tab === 'compare' && (
         <section className="layer-card">
           <h3 className="section-label" style={{ marginTop: 0 }}>
             Compare with today
@@ -304,18 +287,6 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
                 <Gauge size={13} /> {st.compare.status === 'done' ? 'Run again' : 'Compare AM peak'}
               </button>
             )}
-            <button
-              type="button"
-              className={`btn ${st.live ? 'btn-primary' : ''}`}
-              disabled={scenario.edits.length === 0}
-              onClick={() => {
-                setLive(!st.live);
-                if (!st.live) onGoSimulate();
-              }}
-              title="Run the live simulation on the scenario network"
-            >
-              <Play size={13} /> {st.live ? 'Simulating scenario' : 'Run in Simulate'}
-            </button>
           </div>
           {st.compare.status === 'running' && (
             <div style={{ height: 4, background: 'var(--border-subtle)', borderRadius: 2, marginTop: 6 }}>
@@ -364,6 +335,7 @@ export function ScenarioPanel({ onClose, onGoSimulate }: { onClose: () => void; 
             </>
           )}
         </section>
+        )}
       </div>
     </aside>
   );

@@ -39,6 +39,7 @@ import { firstSeenIdAt, loadBuildingFirstSeen } from '../utils/buildingFirstSeen
 import { getPlanState, liveScenario, subscribePlan } from '../scenario/store';
 import { applySignalTimings } from '../scenario/applyScenario';
 import { updateScenarioOverlay } from '../layers/builtins/scenarioLayer';
+import { noteLiveSwap } from '../scenario/liveLog';
 import {
   updateRecordsOverlay,
   updateSelectedRecordHighlight,
@@ -879,8 +880,13 @@ export function TwinViewport({
       mobilitySimLiveVersionRef.current = st.liveVersion;
       const live = liveScenario();
       const ds = live?.dataset ?? entry.baseDataset;
+      if (ds === entry.dataset) return;
+      const wasScenario = entry.dataset !== entry.baseDataset;
       entry.dataset = ds;
+      // the edited network takes over the running simulation: travellers keep their trips and positions,
+      // those whose way on was closed are re-planned (edits only append roads, so routes stay valid)
       const sim = new MobilitySimulation(ds);
+      const swap = sim.adoptFrom(entry.sim);
       if (live?.signalTimings.length) applySignalTimings(sim, live.signalTimings);
       attachHomeVehicles(sim, ds);
       if (mobilityVisibleSlugsRef.current.includes(PLACE_SLUG)) sim.setLive(true);
@@ -888,7 +894,9 @@ export function TwinViewport({
       entry.sim = sim;
       setActiveSimulation(sim, true);
       overlayRef.current?.setProps({ layers: buildAllDeckLayers() });
-      onNotify(live ? `Simulating scenario “${st.scenario?.name ?? ''}”` : 'Simulating today’s network');
+      noteLiveSwap(sim.getSimHours(), swap);
+      if (Boolean(live) !== wasScenario) onNotify(live ? `Simulating scenario “${st.scenario?.name ?? ''}”` : 'Simulating today’s network');
+      else if (swap.rerouted || swap.dropped) onNotify(`Re-planned ${swap.rerouted} traveller${swap.rerouted === 1 ? '' : 's'} around the change${swap.dropped ? ` (${swap.dropped} could not reach their destination)` : ''}`);
     });
   }, [buildAllDeckLayers, onNotify]);
 
