@@ -37,6 +37,7 @@ import { TrackRecordForm } from './inspector/TrackRecordForm';
 import { BarangayInspector } from './inspector/BarangayInspector';
 import { LguInspector } from './inspector/LguInspector';
 import { RoadInspector } from './inspector/RoadInspector';
+import { CampusInspector } from './inspector/CampusInspector';
 import { useRecordsState } from '../records/store';
 import type { EntityType, RecordTrack } from '../records/types';
 import { roadClassLabel } from '../utils/roadInventory';
@@ -1132,7 +1133,9 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
 
         {isRoadInventory && <RoadInspector props={props} />}
 
-        {!isMobility && !isBuildingFeature && !isBarangay && !isLgu && !isRoadInventory &&
+        {selectedFeature.layerId === 'campuses' && <CampusInspector props={props} />}
+
+        {!isMobility && !isBuildingFeature && !isBarangay && !isLgu && !isRoadInventory && selectedFeature.layerId !== 'campuses' &&
           (effectiveHeight !== null ||
           numFloors !== null ||
           areaM2 !== null ||

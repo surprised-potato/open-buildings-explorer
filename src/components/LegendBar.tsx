@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { ChevronDown, ChevronUp, ListTree } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { getBuildingLegend, getRoadInventoryLegend, getSocioHeatmapLegend } from '../layers/builtins';
 import { getChoroplethLegend } from '../layers/builtins/boundariesLayer';
 import { CAT, POI_COLORS } from '../theme/palette';
@@ -18,24 +19,29 @@ export function LegendBar() {
     theme,
   } = useTwinStore();
 
-  const items = useMemo<LegendItem[]>(() => {
-    const result: LegendItem[] = [];
+  const groups = useMemo<Array<{ title: string; items: LegendItem[] }>>(() => {
+    const result: Array<{ title: string; items: LegendItem[] }> = [];
+    const add = (title: string, list: LegendItem[]) => {
+      if (list.length) result.push({ title, items: list });
+    };
 
     if (barangayChoropleth !== 'off') {
-      result.push(...getChoroplethLegend(barangayChoropleth, theme));
+      add('Barangay choropleth', getChoroplethLegend(barangayChoropleth, theme));
     }
 
     const buildingsState = layerState.buildings;
     if (buildingsState?.visible !== false) {
       if (poiCategoryFilter !== 'all') {
         const catMeta = SITE_CATEGORIES.find((c) => c.value === poiCategoryFilter);
-        result.push({
-          label: `Filtered: ${catMeta?.label ?? poiCategoryFilter}`,
-          color: POI_COLORS[poiCategoryFilter] ?? CAT.orange,
-          shape: 'swatch',
-        });
+        add('Buildings', [
+          {
+            label: `Filtered: ${catMeta?.label ?? poiCategoryFilter}`,
+            color: POI_COLORS[poiCategoryFilter] ?? CAT.orange,
+            shape: 'swatch',
+          },
+        ]);
       } else {
-        result.push(...getBuildingLegend(buildingColorMode, theme));
+        add('Buildings', getBuildingLegend(buildingColorMode, theme));
       }
     }
 
@@ -45,18 +51,14 @@ export function LegendBar() {
       if (!state?.visible) continue;
 
       if (layer.id === 'road-inventory') {
-        result.push(...getRoadInventoryLegend(roadInventoryColorBy, theme));
+        add(layer.name, getRoadInventoryLegend(roadInventoryColorBy, theme));
       } else if (layer.id === 'socio-heatmap') {
-        result.push(...getSocioHeatmapLegend(socioHeatmapMetric, theme));
+        add(layer.name, getSocioHeatmapLegend(socioHeatmapMetric, theme));
       } else if (layer.category === 'custom') {
         const color = state.style?.fillColor ?? layer.defaultStyle?.fillColor ?? '#0ea5e9';
-        result.push({
-          label: layer.name,
-          color,
-          shape: 'swatch',
-        });
+        add('Custom layers', [{ label: layer.name, color, shape: 'swatch' }]);
       } else if (layer.legend && layer.legend.length > 0) {
-        result.push(...layer.legend);
+        add(layer.name, layer.legend);
       }
     }
 
@@ -72,40 +74,61 @@ export function LegendBar() {
     theme,
   ]);
 
-  if (items.length === 0) return null;
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem('twin.legendOpen') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggle = () =>
+    setOpen((v) => {
+      try {
+        localStorage.setItem('twin.legendOpen', v ? '0' : '1');
+      } catch {
+        // storage blocked: the choice just is not remembered
+      }
+      return !v;
+    });
+
+  if (groups.length === 0) return null;
+  const total = groups.reduce((n, g) => n + g.items.length, 0);
 
   return (
-    <aside className="hud-legend glass-panel" aria-label="Map legend">
-      {items.map((item, idx) => (
-        <div
-          key={`${item.label}-${idx}`}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            fontSize: '11px',
-            color: 'var(--text-secondary)',
-          }}
-        >
-          <span
-            aria-hidden="true"
-            style={{
-              display: 'inline-block',
-              width: item.shape === 'line' ? '14px' : '10px',
-              height: item.shape === 'line' ? '3px' : '10px',
-              borderRadius:
-                item.shape === 'circle'
-                  ? '999px'
-                  : item.shape === 'line'
-                    ? '2px'
-                    : '3px',
-              backgroundColor: item.color,
-              flexShrink: 0,
-            }}
-          />
-          <span>{item.label}</span>
+    <aside className={`hud-legend glass-panel legend-grouped ${open ? 'open' : ''}`} aria-label="Map legend">
+      <button type="button" className="legend-toggle" onClick={toggle} aria-expanded={open}>
+        <ListTree size={13} aria-hidden="true" />
+        <span>Legend</span>
+        <span className="legend-count">{total}</span>
+        {open ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronUp size={13} aria-hidden="true" />}
+      </button>
+      {open && (
+        <div className="legend-body">
+          {groups.map((g) => (
+            <section key={g.title} className="legend-group">
+              <h4>{g.title}</h4>
+              <div className="legend-items">
+                {g.items.map((item, idx) => (
+                  <div key={`${item.label}-${idx}`} className="legend-item">
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        display: 'inline-block',
+                        width: item.shape === 'line' ? '14px' : '10px',
+                        height: item.shape === 'line' ? '3px' : '10px',
+                        borderRadius: item.shape === 'circle' ? '999px' : item.shape === 'line' ? '2px' : '3px',
+                        backgroundColor: item.color,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span>{item.label}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
         </div>
-      ))}
+      )}
     </aside>
   );
 }

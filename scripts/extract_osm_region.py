@@ -95,7 +95,8 @@ def is_osm_poi(tags: dict[str, str]) -> bool:
 
 def is_compound(tags: dict[str, str]) -> bool:
     return bool(COMPOUND_AMENITY.match(tags.get("amenity", "")) or COMPOUND_SHOP.match(tags.get("shop", ""))
-                or tags.get("tourism") == "resort" or COMPOUND_LANDUSE.match(tags.get("landuse", "")))
+                or tags.get("tourism") == "resort" or COMPOUND_LANDUSE.match(tags.get("landuse", ""))
+                or tags.get("man_made") == "works" or tags.get("industrial") == "sugar_mill")
 
 
 def is_stop(tags: dict[str, str]) -> bool:

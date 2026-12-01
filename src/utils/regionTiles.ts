@@ -53,7 +53,7 @@ export async function loadRegionTiles(baseUrl: string): Promise<RegionTilesManif
  * Source for an overlay layer: the province-wide overlays.pmtiles (vector, `layer` inside it) when available,
  * else this LGU's GeoJSON file.
  */
-export function overlaySource(layer: 'new_sites' | 'hazards' | 'transit', geojsonPath: string, base: string) {
+export function overlaySource(layer: 'new_sites' | 'hazards' | 'transit' | 'campuses', geojsonPath: string, base: string) {
   const file = regionFile('overlays');
   if (file) {
     const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';

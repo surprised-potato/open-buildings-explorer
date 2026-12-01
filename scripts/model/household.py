@@ -82,9 +82,17 @@ def zone_students(net: ProvinceNetwork) -> tuple[np.ndarray, dict[str, float]]:
         # Schools in barangays without a zone: spread over the LGU's zones by their existing student weight.
         rest = sum(s["total"] for s in doc["schools"].values()) - placed
         if rest > 1:
-            zs = [z.idx for z in net.zones if z.lgu == slug]
+            zs = [z.idx for z in net.zones if z.lgu == slug and not z.is_campus]
             w = np.array([max(net.zones[i].students, 1.0) for i in zs])
             stu[zs] += rest * w / w.sum()
+        # Campus zones hold the enrolment of their schools; it leaves the barangay that facility_capacity counted it in.
+        by_name = {z.name: z.idx for z in net.zones if z.lgu == slug and not z.is_campus}
+        for z in net.zones:
+            if z.lgu == slug and z.is_campus:
+                stu[z.idx] = z.students
+                pi = by_name.get(z.raw.get("parent"))
+                if pi is not None:
+                    stu[pi] = max(0.0, stu[pi] - z.students)
     return stu, per_lgu
 
 

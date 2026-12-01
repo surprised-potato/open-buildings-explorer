@@ -528,9 +528,12 @@ def build_zones_and_trees(
     to_hub_next_edge = np.full(3 * n_zones * n_nodes, SENTINEL_U16, dtype=np.uint16)
     bldg_assign: list[tuple[int, int, int]] = []  # (building index, zone idx, road node)
     assigned_buildings: set[int] = set()
-    zones_out: list[dict[str, Any]] = []
+    zones_by_idx: dict[int, dict[str, Any]] = {}
 
-    for z_idx, z in enumerate(zones_raw):
+    # Campus zones claim their own buildings (z["_members"], GERS ids) before the surrounding barangay can.
+    order = sorted(range(n_zones), key=lambda i: zones_raw[i].get("kind") != "campus")
+    for z_idx in order:
+        z = zones_raw[z_idx]
         poly_coords = [(float(p[1]), float(p[0])) for p in z["polygon"]]
         poly = Polygon(poly_coords)
         if not poly.is_valid:
@@ -577,6 +580,8 @@ def build_zones_and_trees(
                 if int(bi) in assigned_buildings:
                     continue
                 b = buildings[int(bi)]
+                if z.get("_members") is not None and b.get("id") not in z["_members"]:
+                    continue
                 w_home, w_work, w_school, w_other = building_role_weights(b)
                 if w_home <= 0.0 and w_work <= 0.0 and w_school <= 0.0 and w_other <= 0.0:
                     continue
@@ -620,7 +625,7 @@ def build_zones_and_trees(
                 for p_idx in range(3)
             ]
 
-        zones_out.append(
+        zones_by_idx[z_idx] = (
             {
                 "idx": z_idx,
                 "id": str(z["id"]),
@@ -633,9 +638,12 @@ def build_zones_and_trees(
                 "commerce": float(z.get("commerce") or 0.0),
                 "access_nodes": access_nodes,
                 "access_spurs": access_spurs,
+                **({"kind": "campus", "parent": z.get("parent"), "campus_id": z.get("campus_id"),
+                    "category": z.get("category")} if z.get("kind") == "campus" else {}),
             }
         )
 
+    zones_out = [zones_by_idx[i] for i in range(n_zones)]
     return zones_out, from_hub_prev_edge, bldg_assign, to_hub_next_edge
 
 
@@ -1219,6 +1227,11 @@ def export_trafficsim_network(
             "unplaced {unplaced_share:.1%}; home factor min {factor_min:.2f} mean {factor_mean:.2f} max {factor_max:.2f}".format(**pop_stats)
         )
     zones_raw = state_json["zones"]
+    members_path = out_dir / "campus_members.json"
+    campus_members = json.loads(members_path.read_text(encoding="utf-8")) if members_path.exists() else {}
+    for zr in zones_raw:
+        if zr.get("kind") == "campus":
+            zr["_members"] = set(campus_members.get(zr.get("campus_id"), []))
     zones_out, from_hub_prev_edge, bldg_assign, to_hub_next_edge = build_zones_and_trees(
         zones_raw=zones_raw,
         node_lon=node_lon,

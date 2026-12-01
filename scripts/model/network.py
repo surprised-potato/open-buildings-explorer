@@ -42,6 +42,10 @@ class Zone:
     lat: float
     raw: dict[str, Any] = field(repr=False, default_factory=dict)
 
+    @property
+    def is_campus(self) -> bool:
+        return self.raw.get("kind") == "campus"
+
 
 @dataclass
 class ProvinceNetwork:
@@ -149,7 +153,7 @@ def build(places: list[Place] | None = None) -> ProvinceNetwork:
             zones.append(Zone(idx=len(zones), lgu=place.slug, name=zr["name"], node=ni, pop=float(zr.get("pop") or 0),
                               jobs=float(zr.get("jobs") or 0), students=float(zr.get("students") or 0),
                               commerce=float(zr.get("commerce") or 0), lon=lon[ni], lat=lat[ni],
-                              raw={k: zr.get(k) for k in ("poi", "floor", "id")}))
+                              raw={k: zr.get(k) for k in ("poi", "floor", "id", "kind", "parent", "campus_id", "category")}))
 
     return ProvinceNetwork(
         places=slugs, node_ids=list(index), lon=np.array(lon), lat=np.array(lat), is_zone=np.array(is_zone),

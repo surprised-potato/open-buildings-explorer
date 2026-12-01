@@ -136,6 +136,11 @@ STAGES: list[Stage] = [
           raw_inputs=lambda p: [REGION_OSM / "meta.json"] + ([CLASS_MODEL] if CLASS_MODEL.exists() else []),
           helpers=("fetch_bacolod.py", "score_poi_votes.py", "osm_snapshot.py", "building_class_model.py"), network=True, isolated=False,
           description="OSM snapshot + Overture / Foursquare POIs matched to buildings"),
+    Stage("campuses", "build_campuses.py", ("osm", "poi-votes"), _o("campuses.geojson", "campus_labels.geojson", "campus_members.json"),
+          raw_inputs=lambda p: [REGION_OSM / "meta.json", p.overrides_dir() / "campuses.json"],
+          helpers=("enrich_osm_buildings.py", "campus_naming.py", "osm_snapshot.py", "fetch_bacolod.py"), isolated=False,
+          description="Campuses (schools, colleges, malls, sugar mills, hospitals): OSM-verified outlines with their buildings "
+                      "plus auto-detected candidates named from building names"),
     Stage("place-meta", "export_place_meta.py", (), _o("place.json"),
           raw_inputs=lambda p: [p.overrides_dir() / "place.json"],
           description="place.json for the web app (view, presets, landmarks) + places.json index"),
@@ -164,9 +169,9 @@ STAGES: list[Stage] = [
           helpers=("parse_bir_zonal_values.py",), description="PSA 2020 age bands per barangay"),
     Stage("demand", "build_barangay_demand.py", ("demographics",), _o("barangay_demand.json"),
           description="Trip purpose production per barangay"),
-    Stage("network", "build_road_network.py", ("overrides", "demographics", "analytics", "transport", "poi-votes"),
+    Stage("network", "build_road_network.py", ("overrides", "demographics", "analytics", "transport", "poi-votes", "campuses"),
           lambda p: [_state_dir(p) / "state.json", _state_dir(p) / "state.npz"],
-          raw_inputs=_network_raw, helpers=("service_roads.py", "lanes.py"), isolated=False,
+          raw_inputs=_network_raw, helpers=("service_roads.py", "lanes.py", "campus_zones.py", "enrich_osm_buildings.py"), isolated=False,
           description="Road graph (with urban service roads), zones, demand and mode calibration from the Geofabrik "
                       "extract (trafficsim code); for Bacolod its calibrated state with service roads spliced in"),
     Stage("typology", "classify_barangays.py", ("analytics", "demographics", "network"), _o("barangay_typology.json"),

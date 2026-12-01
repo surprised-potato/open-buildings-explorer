@@ -42,6 +42,7 @@ from engine import assign as fast_assign  # noqa: E402
 from server import economy, store  # noqa: E402
 from server.project import Project  # noqa: E402
 
+import campus_zones  # noqa: E402
 import lanes as lane_model  # noqa: E402
 import service_roads  # noqa: E402
 
@@ -175,12 +176,14 @@ def splice_calibrated(place: Place, boundaries: dict, osm_dir: Path, out: Path) 
     roads = clip_elements(load_elements("roads.json", osm_dir), clip)
     service = sim_service_ways(place, osm_dir, clip)
     rep = service_roads.splice(P, service, roads)
+    campus_rep = campus_zones.add_to_project(P, place)  # before lane attrs: arrays must line up with the saved edges
     attrs, lane_rep = apply_lane_capacity(P, place, roads + service)
     P.prepare_modes()
     store.save(P, str(out))
     save_lane_attrs(attrs, out)
     return {"place": place.slug, "mode": "calibrated state + service roads", "reference": str(place.trafficsim_state),
             "service_roads": {**rep, "rule": "untyped or alley, public access, urban barangay"},
+            "campus_zones": campus_rep,
             "lane_capacity": lane_rep,
             "assumptions": ["Mode constants and demand are the calibrated state's; not recalibrated after adding service roads",
                             f"Service roads: {service_roads.SIM_SERVICE_SPEED_KMH} km/h unless tagged, "
@@ -247,6 +250,8 @@ def build(place: Place, boundaries: dict, demographics: dict, osm_dir: Path, ref
                          "students_total": econ["students_total"], "population": pop,
                          "trips": round(float(summary.get("trips", 0) or summary.get("total_trips", 0) or 0), 1)}
 
+    # Campus zones (colleges, malls, mills, hospitals, bigger schools): their attractions leave the parent barangay.
+    report["campus_zones"] = campus_zones.add_to_project(P, place)
     # Modes: start from Bacolod's calibrated constants, then re-fit to the same target shares.
     P.install_modes(ref["mode_cfg"], ref.get("b_cost"), ref.get("b_dur"))
     # After zones and connectors exist, so the arrays line up with the saved state's edges.

@@ -284,6 +284,16 @@
   max-width: min(328px, calc(100vw - 380px));
 }
 
+/* Legend: collapsed to one button by default, grouped by layer when open. */
+.hud-legend.legend-grouped { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 4px 6px; max-width: min(420px, 100%); }
+.legend-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px; border: 0; background: none; color: var(--text-secondary); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.legend-toggle:hover { color: var(--text-primary); }
+.legend-count { padding: 0 6px; border-radius: 8px; background: rgba(148, 163, 184, 0.2); font-size: 10.5px; }
+.legend-body { display: flex; flex-direction: column; gap: 8px; max-height: min(42vh, 360px); overflow-y: auto; padding: 2px 4px 4px; }
+.legend-group h4 { margin: 0 0 3px; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.legend-items { display: flex; flex-wrap: wrap; gap: 3px 12px; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-secondary); }
+
 .has-mobility-bar .hud-measure-wrap {
   bottom: 74px;
 }

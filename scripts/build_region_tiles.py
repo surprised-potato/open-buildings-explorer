@@ -54,7 +54,7 @@ LAYER_ZOOMS = {
     "buildings": (14, 15), "labels": (15, 15), "mass": (11, 13), "mass_lo": (8, 10),
     "heat": (12, 14), "heat_lo": (8, 11),
     "roads": (12, 16), "roads_major": (8, 11), "base": (10, 15),
-    "new_sites": (10, 16), "hazards": (10, 16), "transit": (10, 16),
+    "new_sites": (10, 16), "hazards": (10, 16), "transit": (10, 16), "campuses": (10, 16),
 }
 MAGICS = {"BPOP": 0x504F5042, "BFSN": 0x4E534642, "BELE": 0x454C4542, "BZVL": 0x4C565A42, "BZHD": 0x44485A42,
           "BSOC": 0x434F5342}
@@ -556,7 +556,8 @@ def build_lines(places: list[dict[str, Any]], tmp: Path, kind: str, zoom: int) -
 
 
 def build_overlays(places: list[dict[str, Any]], tmp: Path) -> dict[str, Any]:
-    files = {"new_sites": "new_building_sites.geojson", "hazards": "hazards.geojson", "transit": "transit_routes.geojson"}
+    files = {"new_sites": "new_building_sites.geojson", "hazards": "hazards.geojson", "transit": "transit_routes.geojson",
+             "campuses": "campuses.geojson"}
     paths, counts = {}, {}
     for layer, name in files.items():
         path = tmp / f"{layer}.geojsonl"
@@ -569,7 +570,9 @@ def build_overlays(places: list[dict[str, Any]], tmp: Path) -> dict[str, Any]:
                 for f in json.loads(src.read_text(encoding="utf-8")).get("features", []):
                     if not f.get("geometry"):
                         continue
-                    f["properties"] = {**(f.get("properties") or {}), "lgu": p["slug"]}
+                    props = {**(f.get("properties") or {}), "lgu": p["slug"]}
+                    # vector tiles hold scalars only: keep lists / dicts (campus evidence, name alternatives) as JSON text
+                    f["properties"] = {k: json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else v for k, v in props.items()}
                     fh.write(json.dumps(f, separators=(",", ":")) + "\n")
                     n += 1
         if n:

@@ -48,6 +48,12 @@ export interface MobilityZoneMeta {
   commerce: number;
   access_nodes: Record<MobilityRole, Array<[number, number]>>;
   access_spurs: Record<string, [number[], number[], number[]]>;
+  /** "campus" for a college, mall, mill, hospital or large school zone (scripts/campus_zones.py); absent for barangays. */
+  kind?: 'campus';
+  /** Campus zones: the barangay that surrounds it, its OSM id and its type (school, higher_ed, mall, sugar_mill, hospital). */
+  parent?: string;
+  campus_id?: string;
+  category?: string;
   /** Nearest-neighbour road distance to another zone hub, km (intrazonal distance basis). */
   nn_km?: number;
   /** Trips/day produced by residents per purpose (PSA age bands x survey rates); absent in older files. */

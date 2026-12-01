@@ -78,8 +78,12 @@ def _zone_pois(net: ProvinceNetwork) -> tuple[np.ndarray, np.ndarray]:
             continue
         polys, idx = [], []
         by_name = {z.name: z.idx for z in zs}
+        # Campus zones own their member buildings; the barangay polygons below only count the rest.
+        mp = REPO_ROOT / "public" / "data" / slug / "campus_members.json"
+        cm = json.loads(mp.read_text(encoding="utf-8")) if mp.exists() else {}
+        member_zone = {b: z.idx for z in zs if z.is_campus for b in cm.get(z.raw.get("campus_id"), [])}
         for zr in json.loads(sp.read_text(encoding="utf-8"))["zones"]:
-            if zr.get("polygon") and len(zr["polygon"]) >= 3 and zr["name"] in by_name:
+            if zr.get("kind") != "campus" and zr.get("polygon") and len(zr["polygon"]) >= 3 and zr["name"] in by_name:
                 polys.append(Polygon([(p[1], p[0]) for p in zr["polygon"]]).buffer(0))
                 idx.append(by_name[zr["name"]])
         if not polys:
@@ -90,8 +94,10 @@ def _zone_pois(net: ProvinceNetwork) -> tuple[np.ndarray, np.ndarray]:
             if not c or b not in TERTIARY_CLASSES + REGIONAL_CLASSES:
                 continue
             hit = tree.query(Point(c[0], c[1]), predicate="within")
-            if len(hit):
+            zi = member_zone.get(r.get("id"))
+            if zi is None and len(hit):
                 zi = idx[int(hit[0])]
+            if zi is not None:
                 if b in TERTIARY_CLASSES:
                     tert[zi] += 1
                 else:

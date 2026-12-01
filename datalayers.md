@@ -34,6 +34,7 @@ All files live in `public/data/bacolod/` unless noted. Sizes as of 2026-11-27.
 | POIs (6,883: OSM 2,252, Overture 4,126, Foursquare 55 matched) | `building_pois.json` (4 MB) | OSM snapshot (Bacolod's current file was built with Overpass); Overture Places (Meta, Microsoft, AllThePlaces, Uberall); Foursquare Open Source Places via Overture | ODbL (OSM); Overture Places and Foursquare are permissive, check the current release | `npm run data:osm` |
 | POI trust votes (verified / unverified / unrated) | same file, fields `vote_score`, `trust`, `votes` | Computed from street match, source type and phone conflicts | derived | `uv run python -I scripts/score_poi_votes.py` (rerun after every `data:osm`) |
 | POI heatmap | `poiHeatmapLayer.ts` | from `building_pois.json` | derived | n/a |
+| Campuses | `campuses.geojson`, `campus_labels.geojson`, `campus_members.json` | OSM campus, mall and mill outlines with the buildings inside each (auto-detected candidates are off by default: `--candidates`) | ODbL, derived | `uv run scripts/build_campuses.py --place <lgu>`, review in `overrides/<lgu>/campuses.json`; `--eval` for the holdout check |
 
 ### 1.3 Terrain
 
