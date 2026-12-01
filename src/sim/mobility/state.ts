@@ -143,11 +143,27 @@ export abstract class MobilitySimState {
 
   protected readonly edgeIsMajorApproach: Uint8Array;
 
+  /** Major-road vehicles about to reach each node this step: 0-2 recorded below, 3 = more (treated as a conflict). */
   protected readonly nodeMajorApproaching: Uint8Array;
+
+  /** Up to two approaching major-road movements per node: approach edge and next edge (node * 2 + k). */
+  protected readonly nodeMajorEdge: Int32Array;
+  protected readonly nodeMajorNext: Int32Array;
 
   protected readonly nodeBoxCooldownSec: Float32Array;
 
   protected readonly nodeLastServedEdge: Int32Array;
+
+  /** The exit the last vehicle through each node took (-1 unknown). */
+  protected readonly nodeLastServedNext: Int32Array;
+
+  private conflictNet: LaneNetwork | null = null;
+
+  /** Junction geometry for testing whether two movements cross (built on first use). */
+  protected junctionGeometry(): LaneNetwork {
+    this.conflictNet ??= LaneNetwork.fromDataset(this.dataset);
+    return this.conflictNet;
+  }
 
   protected readonly agentNextOnEdge = new Int32Array(MAX_AGENTS).fill(-1);
 
@@ -345,6 +361,9 @@ export abstract class MobilitySimState {
     this.nodeMajorApproaching = new Uint8Array(nNodes);
     this.nodeBoxCooldownSec = new Float32Array(nNodes);
     this.nodeLastServedEdge = new Int32Array(nNodes).fill(-1);
+    this.nodeLastServedNext = new Int32Array(nNodes).fill(-1);
+    this.nodeMajorEdge = new Int32Array(2 * nNodes);
+    this.nodeMajorNext = new Int32Array(2 * nNodes);
     this.signals = new JunctionSignalController(dataset);
 
     const carOffset = 3 * dataset.nEdges;

@@ -35,9 +35,12 @@ export interface ModifyEdit extends EditBase {
   segments?: number[];
   edges?: number[];
   lanesPerDir?: number;
-  /** Lanes along the OSM way's drawing direction (segments only; overrides lanesPerDir for those edges). */
+  /**
+   * Lanes along the OSM way's drawing direction (segments only; overrides lanesPerDir for those edges). 0 takes
+   * the direction away: the road becomes one-way the other way.
+   */
   lanesFwd?: number;
-  /** Lanes against the OSM way's drawing direction (segments only). */
+  /** Lanes against the OSM way's drawing direction (segments only; 0 as for lanesFwd). */
   lanesBwd?: number;
   speedKmh?: number;
   /** Relative to the OSM way's drawing direction (segments only). 'both' adds missing reverse lanes. */

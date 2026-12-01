@@ -5,7 +5,8 @@ in `src/scenario/types.ts` (`Scenario`, `ScenarioEdit`) and applied by `src/scen
 browser.
 
 - `close`: closes roads (inventory `segments` or simulation `edges`), optionally only for some `modes`.
-- `modify`: changes `lanesPerDir`, `lanesFwd` / `lanesBwd` (lanes along / against the OSM way, segments only),
+- `modify`: changes `lanesPerDir`, `lanesFwd` / `lanesBwd` (lanes along / against the OSM way, segments only;
+  0 takes that direction away, so the road becomes one-way the other way with its own lanes),
   `speedKmh`, `oneway` (`forward` / `backward` / `both`) or `capacityFactor`.
 - `addRoad`: adds a road, bridge or tunnel between two ends snapped to a node (`{"node": n}`) or part-way
   along an edge (`{"edge": e, "t": 0.4}`).
@@ -16,6 +17,8 @@ browser.
   `major` or `minor`), and the signal timing (`cycleSec`, `greenSplitsSec`). One edit per junction replaces
   earlier ones in the app.
 - `direction`: makes roads one-way along (`ab`) or against (`ba`) the OSM drawing direction, or two-way (`both`).
+  A two-way road made one-way keeps its whole carriageway: a 2 + 2 road becomes 4 lanes one way (with that
+  capacity), drawn centred on the road without a centre line. Set the lanes afterwards to change that.
 - Every edit may carry `"enabled": false` to keep it in the file without applying it.
 - `utility`: how the scenario is scored (`weights` for `tripTime`, `signalDelay`, `congestedLinks`, `speed`,
   `tripLength`, `unreachable`; see `src/scenario/utility.ts`). `U = -sum(weight x change in %)`, higher is better.
@@ -40,8 +43,8 @@ road's or junction's vehicles, V/C, speed and signal phase, and the lane drawing
 
 The floating tool bar holds Select (V), Close (C), Direction (D), Junction (J), Lanes (L) and New road (R).
 Click a road or junction on the map: it is outlined, and the inspector shows
-its scenario controls under its facts. For a road: lanes in each direction (− / +), direction (two-way or
-one-way either way), speed limit, capacity and closure (to all traffic or some modes); shift-click more roads to
+its scenario controls under its facts. For a road: lanes in each direction (− / +; on a two-way road taking one
+direction down to 0 makes it one-way the other way), direction (two-way or one-way either way), speed limit, capacity and closure (to all traffic or some modes); shift-click more roads to
 change them together. For a junction: the control type, each approach's allowed turns and priority, signal
 timing and the lane reachability view. Every change applies at once: the map redraws the edited network right
 away and the routes are rebuilt a moment after the last change ("updating the network…"). Repeated changes to

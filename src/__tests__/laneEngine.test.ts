@@ -283,6 +283,65 @@ describe('lane engine (IDM / MOBIL / sublane)', () => {
     expect(c1000).toBeLessThan(1.15 * hcm(v1000));
   });
 
+  it('where a divided road splits, the minor side does not wait for the other carriageway', () => {
+    // Two-way road from the west (node 0) splits at node 1 into an eastbound carriageway (1 -> 3, to the
+    // south-east) and a busy three-lane westbound one (2 -> 1, from the north-east). Their streams never meet.
+    const net = makeNet(4, [
+      { src: 0, dst: 1, len: 300, lanes: 2, head: 0, cap: 900 }, // 0: eastbound, minor by capacity
+      { src: 1, dst: 0, len: 300, lanes: 2, head: Math.PI, cap: 900 }, // 1: westbound on the two-way part
+      { src: 1, dst: 3, len: 300, lanes: 2, head: -0.15, cap: 1900 }, // 2: eastbound carriageway
+      { src: 2, dst: 1, len: 300, lanes: 3, head: Math.PI + 0.15, cap: 1900 }, // 3: westbound carriageway
+    ]);
+    expect(net.isMajor[0]).toBe(0);
+    expect(net.conflicts(0, 2, 3, 1)).toBe(false);
+    const eng = makeEngine(net, 800);
+    const east = new Feeder(eng, [0, 2], () => CAR, 800);
+    const west = new Feeder(eng, [3, 1], () => CAR, 800);
+    for (let t = 0; t < 600; t += 0.2) {
+      east.feed();
+      west.feed();
+      eng.step(0.2, 800, null);
+    }
+    // about the eastbound lanes' own discharge (2 x 900 veh/h), not starved by the westbound stream
+    const vph = (eng.edgeExits[0] / 600) * 3600;
+    expect(vph).toBeGreaterThan(1200);
+    expect(eng.releases).toBe(0);
+  });
+
+  it('a left turn on green waits for a gap in the oncoming traffic', () => {
+    // East-west road through a signal at node 1, both directions green; exit north from node 1.
+    const net = makeNet(5, [
+      { src: 0, dst: 1, len: 200, lanes: 1, head: 0 }, // 0: eastbound in
+      { src: 2, dst: 1, len: 200, lanes: 1, head: Math.PI }, // 1: westbound in
+      { src: 1, dst: 3, len: 200, lanes: 1, head: Math.PI / 2 }, // 2: north out (left for eastbound)
+      { src: 1, dst: 0, len: 200, lanes: 1, head: Math.PI }, // 3: west out
+      { src: 1, dst: 2, len: 200, lanes: 1, head: 0 }, // 4: east out
+    ]);
+    const timeToTurn = (oncoming: boolean) => {
+      const eng = makeEngine(net, 400);
+      const sig = signals(net, [0, 1]);
+      // the feeder uses slots below 399; the turning car gets slot 399 once the oncoming stream has arrived
+      const west = new Feeder(eng, [1, 3], () => CAR, 399);
+      for (let t = 0; t < 40 && oncoming; t += 0.2) {
+        west.feed();
+        eng.step(0.2, 400, sig);
+      }
+      const slot = 399;
+      eng.place(slot, CAR, [0, 2], 0, 150, 10);
+      for (let t = 0; t < 120; t += 0.2) {
+        if (oncoming) west.feed();
+        eng.step(0.2, 400, sig);
+        if (eng.edgeOf(slot) === 2) return t;
+      }
+      return Infinity;
+    };
+    const free = timeToTurn(false);
+    const busy = timeToTurn(true);
+    expect(free).toBeLessThan(15);
+    expect(busy).toBeGreaterThan(free + 4);
+    expect(busy).toBeLessThan(60); // it gets through eventually (patience shortens the gap it needs)
+  });
+
   it('vehicles move into the kerb lane before a right turn', () => {
     const net = makeNet(4, [
       { src: 0, dst: 1, len: 400, lanes: 3, head: 0 },

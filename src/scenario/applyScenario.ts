@@ -451,16 +451,40 @@ function inventoryLanesDir(inv: RoadInventoryFile | null | undefined, seg: numbe
   return Array.isArray(col) && seg >= 0 && seg < col.length ? col[seg] : null;
 }
 
+/** Lanes of edge e in the builder (from the lane block, else estimated from its capacity). */
+/** Most lanes one direction of a road can have after an edit (the lane art and the lane engine draw up to 6). */
+const MAX_EDGE_LANES = 6;
+
+function lanesOf(b: NetworkBuilder, e: number): number {
+  return (b.lane ? b.lane.lanes[e] : 0) || Math.max(1, Math.round(b.cap[e] / 800));
+}
+
 /**
  * Make roads one-way along ('ab') or against ('ba') the OSM drawing direction, or two-way ('both', adding
  * missing reverse edges). Without the inventory link only 'both' is possible. Returns false if it was skipped.
+ * A two-way road made one-way keeps its whole carriageway: the lanes that went the other way now go this way
+ * too (a 2 + 2 road becomes 4 lanes one way), with the capacity of the lanes it gained.
  */
 function applyFlow(b: NetworkBuilder, edges: number[], flow: 'ab' | 'ba' | 'both', link: EdgeInventoryLink | null | undefined, touched: Set<number>): boolean {
   if (!link && flow !== 'both') return false;
+  const CAR_BLOCK = 3;
+  const shuts = (x: number) => {
+    const d = link && x < link.edgeDir.length ? link.edgeDir[x] : 0;
+    return (flow === 'ab' && d === -1) || (flow === 'ba' && d === 1);
+  };
   for (const e of edges) {
     if (e < 0 || e >= b.nEdges) continue;
-    const dir = link && e < link.edgeDir.length ? link.edgeDir[e] : 0;
-    const shut = (flow === 'ab' && dir === -1) || (flow === 'ba' && dir === 1);
+    const shut = shuts(e);
+    if (shut && !b.closed[CAR_BLOCK][e]) {
+      const tw = b.twin(e);
+      if (tw >= 0 && !b.closed[CAR_BLOCK][tw] && !shuts(tw)) {
+        const keep = lanesOf(b, tw);
+        const total = Math.min(MAX_EDGE_LANES, keep + lanesOf(b, e));
+        b.cap[tw] = (b.cap[tw] / keep) * total;
+        if (b.lane) b.lane.lanes[tw] = total;
+        touched.add(tw);
+      }
+    }
     if (shut) b.closeEdge(e);
     if (flow === 'both' && b.twin(e) < 0) {
       const rev = [...b.geom[e]].reverse();
@@ -500,6 +524,9 @@ function applyModify(b: NetworkBuilder, edit: ModifyEdit, ctx: ScenarioContext, 
     const dirLanes = dirOf.has(e) ? (dirOf.get(e) === -1 ? edit.lanesBwd : edit.lanesFwd) : undefined;
     if (dirLanes !== undefined && dirLanes > 0) {
       setLanes(e, dirLanes);
+    } else if (dirLanes === 0) {
+      // no lanes this way: the road is one-way the other way (its lanes are kept as they are)
+      b.closeEdge(e);
     } else if (edit.lanesPerDir !== undefined && edit.lanesPerDir > 0) {
       const seg = ctx.link && e < ctx.link.edgeSegment.length ? ctx.link.edgeSegment[e] : -1;
       const oldLanes = inventoryLanesDir(ctx.inventory, seg) ?? Math.max(1, Math.round(b.cap[e] / 800));

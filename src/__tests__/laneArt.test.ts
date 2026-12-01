@@ -19,6 +19,8 @@ import {
 import { arrowId, spriteCatalog } from '../layers/roadArt/sprites';
 import { ARROW_LEFT, ARROW_RIGHT, ARROW_STRAIGHT, laneArrow, laneStrip } from '../layers/roadArt/svg';
 import { computePolylineCumFractions, parseMobilityDataset } from '../utils/mobilityLoader';
+import { parseEdgeInventoryLink } from '../utils/roadInventory';
+import { LaneNetwork } from '../sim/lanes/network';
 import type { MobilityDataset, MobilityZonesMetadata } from '../utils/mobilityTypes';
 
 const LON0 = 122.95;
@@ -225,4 +227,52 @@ describe.skipIf(!haveBacolod)('lane detail on Bacolod', () => {
     const panels = signalPanels(c, [5721], 0, { split: () => false }).features;
     expect(panels.filter((f) => f.properties.kind === 'head').length).toBe(4);
   }, 60000);
+});
+
+describe('one-way roads and junction conflicts', () => {
+  const base = plus();
+  // one inventory segment per leg: edge 2k runs along the way (centre -> leg), 2k + 1 against it
+  const link = parseEdgeInventoryLink({
+    segments: 4,
+    edge_segment: Array.from({ length: base.nEdges }, (_, e) => e >> 1),
+    edge_dir: Array.from({ length: base.nEdges }, (_, e) => (e % 2 === 0 ? 1 : -1)),
+  });
+  const applyL = (edits: ScenarioEdit[]) =>
+    applyScenario(base, { ...emptyScenario('t', { nNodes: base.nNodes, nEdges: base.nEdges }), edits }, { link, networkOnly: true }).dataset;
+  const N_OUT = 0;
+
+  it('a two-way road made one-way keeps its whole carriageway, centred, with no centre line', () => {
+    const ds = applyL([{ id: 'd', kind: 'direction', segments: [0], flow: 'ab' }]);
+    expect(ds.edgeLanes![N_OUT]).toBe(4);
+    expect(ds.edgeCapacity[N_OUT]).toBeCloseTo(1200, 3);
+    const net = LaneNetwork.fromDataset(ds);
+    expect(net.oneWay[N_OUT]).toBe(1);
+    expect(net.closed[N_IN]).toBe(1);
+    const c = artContext(ds);
+    const legs = roadBodies(c).features.filter((f) => (f.geometry as GeoJSON.LineString).coordinates.some(([, lat]) => lat > LAT0 + 0.0005));
+    expect(legs).toHaveLength(1);
+    expect(legs[0].properties).toMatchObject({ fwd: 4, bwd: 0, off: 0 });
+  });
+
+  it('no lanes one way makes the road one-way the other way, keeping its lanes', () => {
+    const ds = applyL([{ id: 'm', kind: 'modify', segments: [0], lanesBwd: 0 }]);
+    expect(ds.edgeLanes![N_OUT]).toBe(2);
+    const net = LaneNetwork.fromDataset(ds);
+    expect(net.closed[N_IN]).toBe(1);
+    expect(net.oneWay[N_OUT]).toBe(1);
+    const legs = roadBodies(artContext(ds)).features.filter((f) => (f.geometry as GeoJSON.LineString).coordinates.some(([, lat]) => lat > LAT0 + 0.0005));
+    expect(legs.map((f) => [f.properties.fwd, f.properties.bwd])).toEqual([[2, 0]]);
+  });
+
+  it('tells crossing movements from ones that keep to their own side', () => {
+    const net = LaneNetwork.fromDataset(base);
+    const S_IN = 5;
+    const W_IN = 7;
+    expect(net.conflicts(N_IN, S_OUT, W_IN, E_OUT)).toBe(true); // crossing straight on
+    expect(net.conflicts(N_IN, S_OUT, S_IN, N_OUT)).toBe(false); // opposing straight on
+    expect(net.conflicts(N_IN, W_OUT, S_IN, N_OUT)).toBe(false); // right turn vs oncoming straight
+    expect(net.conflicts(N_IN, E_OUT, S_IN, N_OUT)).toBe(true); // left turn across oncoming traffic
+    expect(net.conflicts(N_IN, E_OUT, W_IN, E_OUT)).toBe(true); // both into the same exit
+    expect(net.conflicts(N_IN, N_OUT, S_IN, W_OUT)).toBe(true); // a U-turn crosses everything
+  });
 });

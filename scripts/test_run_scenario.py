@@ -183,6 +183,11 @@ class ControlsAndUtility(unittest.TestCase):
         old = max(1, round(cap0 / 800))
         self.assertAlmostEqual(P.net.capacity[16], cap0 / old * 3)
 
+    def test_no_lanes_one_way_closes_that_direction(self):
+        P, b = project()
+        apply_edits(P, scenario([{"id": "m", "kind": "modify", "edges": [16], "lanesFwd": 0}]), Resolver(P, b, None, None), set())
+        self.assertIn(16, P.closed)
+
     def test_utility_scores_a_better_network_higher(self):
         base = {"pcu_hours": 1000.0, "avg_speed_kmh": 20.0, "links_vc_085": 100, "unreachable_trips": 0.0, "person_trips": 1e5}
         better = {**base, "pcu_hours": 900.0, "avg_speed_kmh": 22.0, "links_vc_085": 90}

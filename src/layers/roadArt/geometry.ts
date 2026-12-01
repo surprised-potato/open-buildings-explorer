@@ -44,8 +44,13 @@ export interface ArtContext {
   lat0: number;
   kx: number;
   ky: number;
-  /** Opposing edge (same two nodes, reversed) or -1. */
+  /**
+   * Opposing edge (same two nodes, reversed) or -1. A direction the scenario closed while the other stays
+   * open is no opposing half: the open one is a one-way carriageway (lanes centred, no centre line).
+   */
   pairOf: Int32Array;
+  /** For such a closed direction, its open twin (it is drawn as part of that carriageway); else -1. */
+  ghostOf: Int32Array;
   inOffs: Uint32Array;
   inEdges: Uint32Array;
   outOffs: Uint32Array;
@@ -76,6 +81,15 @@ export function artContext(ds: MobilityDataset): ArtContext {
   for (let e = 0; e < nE; e += 1) key.set(ds.edgeSrc[e] * 4_194_304 + ds.edgeDst[e], e);
   const pairOf = new Int32Array(nE).fill(-1);
   for (let e = 0; e < nE; e += 1) pairOf[e] = key.get(ds.edgeDst[e] * 4_194_304 + ds.edgeSrc[e]) ?? -1;
+  const ghostOf = new Int32Array(nE).fill(-1);
+  // the lane engine's rule: closed to every motor mode (so the drawing and the vehicles agree)
+  const openE = (e: number) => !net.closed[e];
+  for (let e = 0; e < nE; e += 1) {
+    const o = pairOf[e];
+    if (o < 0 || openE(e) === openE(o)) continue;
+    if (!openE(e)) ghostOf[e] = o;
+    pairOf[e] = -1;
+  }
 
   const csr = (end: ArrayLike<number>) => {
     const offs = new Uint32Array(nN + 1);
@@ -121,7 +135,7 @@ export function artContext(ds: MobilityDataset): ArtContext {
   const signals = new Map<number, JunctionConfig>();
   for (const j of buildJunctionConfigs(ds).junctions) if (j.enabled) signals.set(j.nodeId, j);
 
-  const ctx: ArtContext = { ds, net, lat0, kx, ky, pairOf, inOffs: inn.offs, inEdges: inn.edges, outOffs: out.offs, outEdges: out.edges, junction, trim, lenM, signals };
+  const ctx: ArtContext = { ds, net, lat0, kx, ky, pairOf, ghostOf, inOffs: inn.offs, inEdges: inn.edges, outOffs: out.offs, outEdges: out.edges, junction, trim, lenM, signals };
   cache.set(ds, ctx);
   return ctx;
 }
@@ -257,7 +271,7 @@ export function roadBodies(c: ArtContext): FC {
   const { ds, net } = c;
   for (let e = 0; e < ds.nEdges; e += 1) {
     const o = c.pairOf[e];
-    if (o >= 0 && o < e) continue;
+    if ((o >= 0 && o < e) || c.ghostOf[e] >= 0) continue;
     const line = trimmed(c, e, c.trim[ds.edgeSrc[e]], c.trim[ds.edgeDst[e]]);
     if (!line) continue;
     const fwd = Math.min(MAX_STRIP_LANES, net.lanes[e]);
@@ -281,8 +295,9 @@ export function carriagewayOutlines(c: ArtContext, edges: Iterable<number>, kind
   const features: Feature[] = [];
   const seen = new Set<number>();
   const { ds, net } = c;
-  for (const e0 of edges) {
-    if (e0 < 0 || e0 >= ds.nEdges) continue;
+  for (const g of edges) {
+    if (g < 0 || g >= ds.nEdges) continue;
+    const e0 = c.ghostOf[g] >= 0 ? c.ghostOf[g] : g;
     const o0 = c.pairOf[e0];
     const e = o0 >= 0 && o0 < e0 ? o0 : e0;
     if (seen.has(e)) continue;
@@ -326,8 +341,11 @@ function plateCorners(c: ArtContext, n: number): LL[] {
     const left = o >= 0 ? -c.net.widthM[o] : cw.inner;
     pts.push(shift(c, p, cw.outer), shift(c, p, left));
   };
-  for (let k = c.inOffs[n]; k < c.inOffs[n + 1]; k += 1) add(c.inEdges[k], true);
-  for (let k = c.outOffs[n]; k < c.outOffs[n + 1]; k += 1) if (c.pairOf[c.outEdges[k]] < 0) add(c.outEdges[k], false);
+  for (let k = c.inOffs[n]; k < c.inOffs[n + 1]; k += 1) if (c.ghostOf[c.inEdges[k]] < 0) add(c.inEdges[k], true);
+  for (let k = c.outOffs[n]; k < c.outOffs[n + 1]; k += 1) {
+    const x = c.outEdges[k];
+    if (c.pairOf[x] < 0 && c.ghostOf[x] < 0) add(x, false);
+  }
   return pts;
 }
 

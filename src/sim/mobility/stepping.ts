@@ -25,10 +25,24 @@ import {
   UNSIGNALIZED_BOX_HEADWAY_SEC,
 } from './constants';
 import { LANE_MAX_DT_SEC, getAutoAgentCount } from './settings';
+
+/** Largest congestion slow-down while the queue model holds queues explicitly (car-following on). */
+const QUEUED_MULT_CAP = 1.5;
 import { MobilitySimKinematics } from './kinematics';
 
 export abstract class MobilitySimStepping extends MobilitySimKinematics {
   /** Advance motorised vehicles with the lane engine; respawn finished trips in place. */
+  /**
+   * The congestion slow-down a vehicle moves with in the queue model. With car-following on, queues are held
+   * explicitly (behind the vehicle ahead, at stop lines and give-way lines), so the slow-down, which counts the
+   * queued vehicles as load, is capped: otherwise a queue would also drain at an eighth of its speed once it
+   * may go, and keep growing until the road locks up.
+   */
+  protected queueEdgeMult(m: number, eid: number, congestionEnabled: boolean, carFollowing: boolean): number {
+    const mult = this.getEffectiveEdgeMult(m, eid, congestionEnabled);
+    return carFollowing ? Math.min(mult, QUEUED_MULT_CAP) : mult;
+  }
+
   protected runLaneEngine(
     dtSimSec: number,
     diurnal: MobilityDiurnalState,
@@ -208,7 +222,12 @@ export abstract class MobilitySimStepping extends MobilitySimKinematics {
             const u = Math.max(0, Math.min(1, this.agentEdgeElapsedSec[i] / freeDur));
             const remM = (1 - u) * Math.max(1, edgeLenKm[eid] * 1000);
             if (remM <= MAJOR_APPROACH_ZONE_M) {
-              this.nodeMajorApproaching[dst] = 1;
+              const k = this.nodeMajorApproaching[dst];
+              if (k < 2) {
+                this.nodeMajorEdge[2 * dst + k] = eid;
+                this.nodeMajorNext[2 * dst + k] = route[cursor + 1];
+              }
+              if (k < 3) this.nodeMajorApproaching[dst] = k + 1;
             }
           }
         }
@@ -254,6 +273,7 @@ export abstract class MobilitySimStepping extends MobilitySimKinematics {
         const isUnsignalizedJunction =
           !isSignalControlled && dstNode < nNodes && this.nodeInDegree[dstNode] >= 2;
         const stopLineM = Math.max(0.5, edgeLenM - STOP_LINE_SETBACK_M);
+        const edgeLanesQ = Math.max(1, Math.min(4, this.dataset.edgeLanes?.[eid] || 1));
 
         let prevFinalM = Infinity;
         let prevMode = 3;
@@ -264,7 +284,7 @@ export abstract class MobilitySimStepping extends MobilitySimKinematics {
           const m = this.agentMode[a];
           const curM = this.agentPosMScratch[a];
           const freeDur = this.effectiveEdgeFreeDur(m, eid, signalsEnabled);
-          const mult = this.getEffectiveEdgeMult(m, eid, congestionEnabled);
+          const mult = this.queueEdgeMult(m, eid, congestionEnabled, true);
           const desiredM = curM + ((dtSimSec / mult) / freeDur) * edgeLenM;
           const route = this.agentRoutes[a]!;
           const cursor = this.agentEdgeCursor[a];
@@ -291,12 +311,24 @@ export abstract class MobilitySimStepping extends MobilitySimKinematics {
                 stoppedAtSig = true;
               }
             } else if (isUnsignalizedJunction && hasNext) {
+              // give way only to movements that cross or join this one (not to the other half of the
+              // road, or the other carriageway where a divided road splits)
+              const nxt = route[cursor + 1];
+              const geo = this.junctionGeometry();
+              const nMaj = this.nodeMajorApproaching[dstNode];
+              let majorConflict = nMaj > 2;
+              for (let q = 0; q < nMaj && q < 2 && !majorConflict; q += 1) {
+                majorConflict = geo.conflicts(eid, nxt, this.nodeMajorEdge[2 * dstNode + q], this.nodeMajorNext[2 * dstNode + q]);
+              }
               const mustYieldToMajor =
                 this.edgeIsMajorApproach[eid] === 0 &&
-                this.nodeMajorApproaching[dstNode] === 1 &&
+                majorConflict &&
                 waitSec < MINOR_YIELD_PATIENCE_SEC;
+              const served = this.nodeLastServedEdge[dstNode];
+              const servedNext = this.nodeLastServedNext[dstNode];
               const boxBusy =
                 this.nodeBoxCooldownSec[dstNode] > 0 &&
+                (served < 0 || served === eid || servedNext < 0 || geo.conflicts(eid, nxt, served, servedNext)) &&
                 waitSec < MINOR_YIELD_PATIENCE_SEC;
               if (mustYieldToMajor || boxBusy) {
                 capM = stopLineM;
@@ -306,9 +338,9 @@ export abstract class MobilitySimStepping extends MobilitySimKinematics {
               }
             }
           } else {
+            // vehicles queue side by side in the approach's lanes, so each lane stores and discharges its share
             const minGapM =
-              0.5 * ((MODE_LENGTH_M[prevMode] ?? 4.5) + (MODE_LENGTH_M[m] ?? 4.5)) +
-              MIN_BUMPER_GAP_M;
+              (0.5 * ((MODE_LENGTH_M[prevMode] ?? 4.5) + (MODE_LENGTH_M[m] ?? 4.5)) + MIN_BUMPER_GAP_M) / edgeLanesQ;
             capM = prevFinalM - minGapM;
             if (desiredM >= capM - 0.5 && prevStoppedAtSig) {
               stoppedAtSig = true;
@@ -391,7 +423,7 @@ export abstract class MobilitySimStepping extends MobilitySimKinematics {
         while (cursor < route.length && remRealDt > 0) {
           const eid = route[cursor];
           const freeDur = this.effectiveEdgeFreeDur(modeIdx, eid, signalsEnabled);
-          const mult = this.getEffectiveEdgeMult(modeIdx, eid, congestionEnabled);
+          const mult = this.queueEdgeMult(modeIdx, eid, congestionEnabled, useCarFollowing);
           const edgeLenM = eid < nEdges ? Math.max(1, this.dataset.edgeLenKm[eid] * 1000) : 50;
 
           // Apply per-edge car-following & signal stop-line ceiling on the starting edge.
@@ -473,6 +505,7 @@ export abstract class MobilitySimStepping extends MobilitySimKinematics {
             if (dst < this.dataset.nNodes && this.nodeInDegree[dst] >= 2) {
               this.nodeBoxCooldownSec[dst] = UNSIGNALIZED_BOX_HEADWAY_SEC;
               this.nodeLastServedEdge[dst] = eid;
+              this.nodeLastServedNext[dst] = route[cursor + 1];
             }
           }
 

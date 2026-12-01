@@ -10,7 +10,9 @@
  *                  a motorcycle picks the lateral position with the best acceleration, so it filters between
  *                  and beside cars when there is room.
  *  Junctions       signal stop lines (red always, amber when the vehicle can stop comfortably); give-way on
- *                  minor approaches by gap acceptance (HCM critical gaps, shortened after a long wait);
+ *                  minor approaches by gap acceptance (HCM critical gaps, shortened after a long wait), only to
+ *                  vehicles whose movement crosses or merges with its own; left and U-turns on green or from
+ *                  the main road give way to oncoming traffic the same way;
  *                  lane connections by turn angle (right turns from the kerb lane, left from the inner lane).
  *  Jeepneys        board and alight anywhere along the way (the Philippine "para" practice): kerbside stops
  *                  with exponential spacing (mean 500 m), 5-25 s dwell blocking the kerb lane.
@@ -20,7 +22,7 @@
  *
  * Structure of arrays, no allocation per step, no DOM access: the engine can run in a Web Worker as is.
  */
-import { SIGNAL_AMBER, SIGNAL_RED } from '../../utils/junctionSignals';
+import { SIGNAL_AMBER, SIGNAL_GREEN, SIGNAL_RED } from '../../utils/junctionSignals';
 import { LaneNetwork, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_U } from './network';
 import { mulberry32 } from '../../utils/rng';
 
@@ -83,6 +85,10 @@ const FORCED_MERGE_GAP_S = 2.0;
 const COOPERATE_ZONE_M = 80;
 const GIVE_WAY_PATIENCE_S = 10;
 const DEADLOCK_WAIT_S = 60;
+/** Vehicles per approach whose arrival a give-way decision looks at (one per lane on most roads). */
+const LEAD_K = 3;
+/** Critical gap of a permitted left or U-turn as a share of the mode's minor-road gap. */
+const LEFT_GAP_SHARE = 0.85;
 const SQUEEZE_S = 4;
 const MAX_SUBSTEP_S = 0.5;
 const EDGE_SPEED_TAU_S = 30;
@@ -142,9 +148,12 @@ export class LaneEngine {
   private readonly edgeFill: Int32Array;
   private readonly order: Int32Array;
   private readonly orderPos: Int32Array;
-  private readonly nodeTta: Float32Array;
-  private readonly touched: Int32Array;
-  private nTouched = 0;
+  /** Per approach: the arrival time (s) and next edge of its first LEAD_K moving vehicles (give-way input). */
+  private readonly leadTta: Float32Array;
+  private readonly leadNext: Int32Array;
+  private readonly leadN: Uint8Array;
+  private readonly leadEdges: Int32Array;
+  private nLead = 0;
   private limit = 0;
   readonly edgeQueuePcu: Float32Array;
   /** Smoothed speed / desired speed of the vehicles on each edge (1 = free flow). */
@@ -188,8 +197,10 @@ export class LaneEngine {
     this.edgeFill = new Int32Array(nE);
     this.order = new Int32Array(capacity);
     this.orderPos = new Int32Array(capacity);
-    this.nodeTta = new Float32Array(Math.max(1, net.nNodes)).fill(Infinity);
-    this.touched = new Int32Array(Math.max(1, net.nNodes));
+    this.leadTta = new Float32Array(nE * LEAD_K);
+    this.leadNext = new Int32Array(nE * LEAD_K);
+    this.leadN = new Uint8Array(nE);
+    this.leadEdges = new Int32Array(nE);
     this.edgeQueuePcu = new Float32Array(nE);
     this.edgeSpeedRatio = new Float32Array(nE).fill(1);
     this.edgeRatioSum = new Float32Array(nE);
@@ -400,6 +411,8 @@ export class LaneEngine {
         const v = this.v[i];
         return toLine > (v * v) / (2 * LANE_MODE_PARAMS[this.mode[i]].b);
       }
+      // a permitted left or U-turn on green gives way to oncoming traffic that also has green
+      if (dist < GIVE_WAY_ZONE_M && this.turnsAcross(e, nxt)) return this.giveWay(i, e, nxt, toLine, first, LEFT_GAP_SHARE, 2, sig);
       return false;
     }
     const node = net.dst[e];
@@ -408,21 +421,55 @@ export class LaneEngine {
       if (toLine < LANE_STOP_LINE_ZONE_M && this.wait[i] >= STOP_SIGN_HOLD_S) this.committed[i] = 1;
       else return true;
     }
-    if (dist < GIVE_WAY_ZONE_M && net.nodeInDegree[node] >= 2 && !net.isMajor[e] && !net.allMajorAtEnd[e]) {
-      const P = LANE_MODE_PARAMS[this.mode[i]];
-      if (!(first && this.committed[i])) {
-        const w = this.wait[i];
-        const tc = w > FORCED_MERGE_WAIT_S ? FORCED_MERGE_GAP_S : w > GIVE_WAY_PATIENCE_S ? 0.5 * P.tc : P.tc;
-        // a moving vehicle needs the lag to cover the critical gap after it reaches the line; one waiting at
-        // the line (IDM holds it s0 short of it) needs just the critical gap
-        const tMe = this.v[i] > 2 ? Math.max(0, toLine) / this.v[i] : 0;
-        if (this.nodeTta[node] < tc + tMe) return true;
-        if (first && toLine < P.s0 + 1.5) this.committed[i] = 1;
+    if (dist < GIVE_WAY_ZONE_M && net.nodeInDegree[node] >= 2) {
+      if (!net.isMajor[e] && !net.allMajorAtEnd[e]) {
+        // minor approach: give way to whatever on the main road crosses or joins its path
+        if (this.giveWay(i, e, nxt, toLine, first, 1, 1, null)) return true;
+      } else if (this.turnsAcross(e, nxt)) {
+        // turning left or U from the main road (or where all roads are equal): give way to oncoming traffic
+        if (this.giveWay(i, e, nxt, toLine, first, LEFT_GAP_SHARE, 1, null)) return true;
       }
     }
     if (first && !this.isSub(i) && dist < LANE_MISMATCH_HOLD_M && this.wait[i] < LANE_MISMATCH_PATIENCE_S && net.lenM[e] >= LANE_MISMATCH_MIN_EDGE_M) {
       if (!net.laneAllowed(e, this.lane[i], net.turn(e, nxt))) return true;
     }
+    return false;
+  }
+
+  /** A left or U-turn from e into nxt (crosses the oncoming lanes). */
+  private turnsAcross(e: number, nxt: number): boolean {
+    const t = this.net.turn(e, nxt);
+    return t === TURN_LEFT || t === TURN_U;
+  }
+
+  /**
+   * Gap acceptance for vehicle i about to make movement e -> nxt: true (wait) while a vehicle on another
+   * approach whose movement crosses or merges with it would arrive within the critical gap. `who` picks the
+   * approaches that have right of way over it: 1 = the major ones, 2 = those with a green signal.
+   */
+  private giveWay(i: number, e: number, nxt: number, toLine: number, first: boolean, share: number, who: number, sig: SignalView | null): boolean {
+    if (first && this.committed[i]) return false;
+    const net = this.net;
+    const P = LANE_MODE_PARAMS[this.mode[i]];
+    const w = this.wait[i];
+    const tc = (w > FORCED_MERGE_WAIT_S ? FORCED_MERGE_GAP_S : w > GIVE_WAY_PATIENCE_S ? 0.5 * P.tc : P.tc) * share;
+    // a moving vehicle needs the lag to cover the critical gap after it reaches the line; one waiting at the
+    // line (IDM holds it s0 short of it) needs just the critical gap
+    const tMe = this.v[i] > 2 ? Math.max(0, toLine) / this.v[i] : 0;
+    const lim = tc + tMe;
+    const node = net.dst[e];
+    for (let k = net.inOffs[node]; k < net.inOffs[node + 1]; k += 1) {
+      const f = net.inEdges[k];
+      if (f === e) continue;
+      const n = this.leadN[f];
+      if (n === 0) continue;
+      if (who === 1 ? !net.isMajor[f] : !(sig && sig.junction[f] >= 0 && sig.state[f] === SIGNAL_GREEN)) continue;
+      for (let q = 0; q < n; q += 1) {
+        if (this.leadTta[f * LEAD_K + q] >= lim) break;
+        if (net.conflicts(e, nxt, f, this.leadNext[f * LEAD_K + q])) return true;
+      }
+    }
+    if (first && toLine < P.s0 + 1.5) this.committed[i] = 1;
     return false;
   }
 
@@ -673,19 +720,35 @@ export class LaneEngine {
       this.edgeFill[e] += 1;
     }
 
-    // Time until the first moving vehicle on each major approach reaches its junction (give-way input).
-    for (let t = 0; t < this.nTouched; t += 1) this.nodeTta[this.touched[t]] = Infinity;
-    this.nTouched = 0;
+    // Arrival time and next edge of the first few moving vehicles on each junction approach (give-way
+    // input), in arrival order. A vehicle standing still is not about to arrive.
+    for (let t = 0; t < this.nLead; t += 1) this.leadN[this.leadEdges[t]] = 0;
+    this.nLead = 0;
     for (let e = 0; e < nE; e += 1) {
-      if (this.edgeFill[e] === 0 || !net.isMajor[e] || net.allMajorAtEnd[e]) continue;
-      const d = net.dst[e];
-      if (net.nodeInDegree[d] < 2) continue;
-      const j = this.order[this.edgeStart[e]];
-      const r = this.routes[j]!;
-      if (this.cursor[j] + 1 >= r.length || this.v[j] < 0.5) continue;
-      const tta = (net.lenM[e] - this.s[j]) / Math.max(1, this.v[j]);
-      if (this.nodeTta[d] === Infinity) this.touched[this.nTouched++] = d;
-      if (tta < this.nodeTta[d]) this.nodeTta[d] = tta;
+      const fill = this.edgeFill[e];
+      if (fill === 0 || net.nodeInDegree[net.dst[e]] < 2) continue;
+      let n = 0;
+      const base = e * LEAD_K;
+      for (let k = 0; k < fill && k < 2 * LEAD_K && n < LEAD_K; k += 1) {
+        const j = this.order[this.edgeStart[e] + k];
+        const r = this.routes[j]!;
+        if (this.cursor[j] + 1 >= r.length || this.v[j] < 0.5) continue;
+        const tta = (net.lenM[e] - this.s[j]) / Math.max(1, this.v[j]);
+        // keep the list sorted by arrival (a faster car in another lane can arrive first)
+        let p = n;
+        while (p > 0 && this.leadTta[base + p - 1] > tta) {
+          this.leadTta[base + p] = this.leadTta[base + p - 1];
+          this.leadNext[base + p] = this.leadNext[base + p - 1];
+          p -= 1;
+        }
+        this.leadTta[base + p] = tta;
+        this.leadNext[base + p] = r[this.cursor[j] + 1];
+        n += 1;
+      }
+      if (n > 0) {
+        this.leadN[e] = n;
+        this.leadEdges[this.nLead++] = e;
+      }
     }
   }
 

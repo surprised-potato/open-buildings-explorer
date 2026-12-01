@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Ban, Minus, Plus, RotateCcw } from 'lucide-react';
-import { CLOSURE_MODE_OPTIONS, setRoadClosed, setRoadDirection, setRoadField, type PlanState } from '../../scenario/store';
+import { CLOSURE_MODE_OPTIONS, dropRoadDirection, setRoadClosed, setRoadDirection, setRoadField, type PlanState } from '../../scenario/store';
 import { roadState, type Flow, type Value } from '../../scenario/roadState';
 import type { MobilityModeId } from '../../utils/mobilityTypes';
 import { segmentName } from './describeEdit';
@@ -33,10 +33,18 @@ function Reset({ onClick, label }: { onClick: () => void; label: string }) {
   );
 }
 
-function Stepper({ label, value, onChange, disabled }: { label: string; value: number; onChange: (n: number) => void; disabled?: boolean }) {
+function Stepper({ label, value, onChange, disabled, min = 1 }: { label: string; value: number; onChange: (n: number) => void; disabled?: boolean; min?: number }) {
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-      <button type="button" className="btn btn-icon" style={{ width: 24, height: 24 }} disabled={disabled || value <= 1} onClick={() => onChange(value - 1)} aria-label={`Fewer lanes ${label}`}>
+      <button
+        type="button"
+        className="btn btn-icon"
+        style={{ width: 24, height: 24 }}
+        disabled={disabled || value <= min}
+        onClick={() => onChange(value - 1)}
+        aria-label={`Fewer lanes ${label}`}
+        title={value === 1 && min === 0 ? 'No lanes this way: the road becomes one-way' : undefined}
+      >
         <Minus size={12} />
       </button>
       <strong style={{ minWidth: 14, textAlign: 'center' }} aria-label={`Lanes ${label}`}>
@@ -90,7 +98,13 @@ export function RoadEditor({ st, segs }: { st: PlanState; segs: number[] }) {
   const against = state.againstCompass ? `towards ${state.againstCompass}` : 'against the way';
   const flowLabel: Record<Flow | 'closed', string> = { both: 'Two-way', ab: `One-way ${along}`, ba: `One-way ${against}`, closed: 'Closed' };
   const lanesChanged = (f: 'lanesFwd' | 'lanesBwd') => now[f].value !== today[f].value;
-  const setLanes = (f: 'lanesFwd' | 'lanesBwd', n: number) => setRoadField(segs, f, n === today[f].value ? undefined : n);
+  const setLanes = (f: 'lanesFwd' | 'lanesBwd', n: number) => {
+    // 0 lanes one way: one-way the other way, keeping that direction's lanes
+    if (n === 0) dropRoadDirection(segs, f, now[f === 'lanesFwd' ? 'lanesBwd' : 'lanesFwd'].value);
+    else setRoadField(segs, f, n === today[f].value ? undefined : n);
+  };
+  // on a two-way road either direction can go down to 0 (which makes it one-way)
+  const minLanes = flow === 'both' ? 0 : 1;
   const modes = state.closedModes;
   const setModes = (m: MobilityModeId[]) => setRoadClosed(segs, true, m);
   const title = segs.length === 1 ? segmentName(st, segs[0]) : `${segs.length} road pieces`;
@@ -134,7 +148,7 @@ export function RoadEditor({ st, segs }: { st: PlanState; segs: number[] }) {
             <span>
               {along} <Changed today={String(today.lanesFwd.value)} now={show(now.lanesFwd)} />
             </span>
-            <Stepper label={along} value={now.lanesFwd.value} onChange={(n) => setLanes('lanesFwd', n)} />
+            <Stepper label={along} value={now.lanesFwd.value} min={minLanes} onChange={(n) => setLanes('lanesFwd', n)} />
             {lanesChanged('lanesFwd') ? <Reset label={`lanes ${along}`} onClick={() => setRoadField(segs, 'lanesFwd', undefined)} /> : <span />}
           </>
         )}
@@ -143,7 +157,7 @@ export function RoadEditor({ st, segs }: { st: PlanState; segs: number[] }) {
             <span>
               {against} <Changed today={String(today.lanesBwd.value || '—')} now={show(now.lanesBwd)} />
             </span>
-            <Stepper label={against} value={Math.max(1, now.lanesBwd.value)} onChange={(n) => setLanes('lanesBwd', n)} />
+            <Stepper label={against} value={Math.max(1, now.lanesBwd.value)} min={minLanes} onChange={(n) => setLanes('lanesBwd', n)} />
             {lanesChanged('lanesBwd') ? <Reset label={`lanes ${against}`} onClick={() => setRoadField(segs, 'lanesBwd', undefined)} /> : <span />}
           </>
         )}

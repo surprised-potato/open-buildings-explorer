@@ -302,7 +302,10 @@ def apply_edits(P: Project, scenario: dict[str, Any], res: Resolver, base_signal
                     continue
                 d = res.edge_dir(b)
                 dir_lanes = edit.get("lanesBwd") if d == -1 else edit.get("lanesFwd")
-                if dir_lanes:
+                if dir_lanes == 0:
+                    # no lanes this way: one-way the other way
+                    ed.closed.add(e)
+                elif dir_lanes:
                     # per-direction lanes (along / against the OSM way); a reverse carriageway a direction edit
                     # added earlier follows with the other count
                     old = res.lanes_dir(b) or max(1, round(ed.cap[e] / 800))
@@ -333,6 +336,11 @@ def apply_edits(P: Project, scenario: dict[str, Any], res: Resolver, base_signal
                     continue
                 d = res.edge_dir(b)
                 if flow == "ab" and d == -1 or flow == "ba" and d == 1:
+                    # a two-way road made one-way keeps its carriageway: the other direction's lanes (and
+                    # capacity) now carry this way too
+                    tw = ed.twin(e)
+                    if e not in ed.closed and tw >= 0 and tw not in ed.closed:
+                        ed.cap[tw] += ed.cap[e]
                     ed.closed.add(e)
                 if flow == "both" and ed.twin(e) < 0:
                     ed.add_edge(ed.dst[e], ed.src[e], ed.pts(e)[::-1], ed.cap[e], ed.t0ref[e], e)

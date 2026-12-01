@@ -520,6 +520,32 @@ export function setRoadDirection(segs: number[], flow: 'ab' | 'ba' | 'both' | un
   updateScenario({ ...s, edits }, { live: true });
 }
 
+/**
+ * Take one direction of the selected two-way roads away (its lane count set to 0): the road becomes one-way
+ * the other way and keeps that direction's `keepLanes` lanes, centred on the road (a direction edit on its own
+ * would hand the removed lanes to the remaining direction).
+ */
+export function dropRoadDirection(segs: number[], side: 'lanesFwd' | 'lanesBwd', keepLanes: number): void {
+  const s = state.scenario;
+  if (!s || !segs.length) return;
+  const other = side === 'lanesFwd' ? 'lanesBwd' : 'lanesFwd';
+  let edits = carveSegments(s.edits, 'direction', segs, () => null);
+  edits = carveSegments(edits, 'modify', segs, (e) => {
+    const m = { ...(e as Extract<ScenarioEdit, { kind: 'modify' }>) };
+    delete m.oneway;
+    delete m.lanesFwd;
+    delete m.lanesBwd;
+    if (m.lanesPerDir !== undefined) delete m.lanesPerDir;
+    return MODIFY_FIELDS.some((f) => m[f] !== undefined) ? m : null;
+  });
+  edits = [
+    ...edits,
+    { id: newId('direction'), kind: 'direction', segments: [...segs], flow: side === 'lanesBwd' ? 'ab' : 'ba' },
+    { id: newId('modify'), kind: 'modify', segments: [...segs], [other]: keepLanes },
+  ];
+  updateScenario({ ...s, edits }, { live: true });
+}
+
 /** Close the selected roads (to all traffic, or only `modes`), or open them again. */
 export function setRoadClosed(segs: number[], closed: boolean, modes?: MobilityModeId[]): void {
   const s = state.scenario;

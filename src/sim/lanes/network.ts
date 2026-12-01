@@ -8,6 +8,9 @@
  */
 import type { MobilityDataset } from '../../utils/mobilityTypes';
 
+/** Free-flow time at or above which an edge is closed to a mode (applyScenario, the mobility constants). */
+const CLOSED_T0_SEC = 1e6;
+
 /** Reference lane capacity (pcu/h/lane) the default car-following parameters reproduce (HCM base 1,900). */
 export const BASE_LANE_CAPACITY = 1900;
 
@@ -61,7 +64,17 @@ export interface LaneNetworkInput {
   edgeRule?: ArrayLike<number>;
   /** Banned turns as flat [fromEdge, toEdge, ...] pairs. */
   turnBans?: ArrayLike<number>;
+  /**
+   * 1 for an edge closed to all motor traffic (a closure, or the direction a one-way edit took away). A closed
+   * edge is not a road's opposing half (the open half becomes a one-way carriageway centred on the line) and
+   * is not an approach at its junction.
+   */
+  closed?: ArrayLike<number>;
 }
+
+/** Half the angle between a two-way road's incoming and outgoing lanes in the conflict test, radians. */
+const SIDE_EPS = 0.08;
+const TWO_PI = 2 * Math.PI;
 
 export class LaneNetwork {
   readonly nNodes: number;
@@ -87,6 +100,17 @@ export class LaneNetwork {
   readonly allMajorAtEnd: Uint8Array;
   /** 1 for an approach that must come to a full stop at its line before going (stop-controlled junctions). */
   readonly stopAtEnd: Uint8Array;
+  /** Open approaches per node (CSR): inEdges[inOffs[n] .. inOffs[n + 1]). */
+  readonly inOffs: Uint32Array;
+  readonly inEdges: Uint32Array;
+  /**
+   * Where each edge meets its junctions on a circle round the node (radians, counter-clockwise): the end of
+   * an approach and the start of an exit. A two-way road's incoming and outgoing lanes sit a little apart, on
+   * the side right-hand traffic uses, so movements can be tested for crossing (see conflicts()).
+   */
+  readonly angIn: Float32Array;
+  readonly angOut: Float32Array;
+  readonly closed: Uint8Array;
   private readonly banned = new Set<number>();
 
   constructor(inp: LaneNetworkInput) {
@@ -108,10 +132,21 @@ export class LaneNetwork {
       this.tFactor[e] = cap > 0 ? Math.max(0.85, Math.min(2.5, BASE_LANE_CAPACITY / cap)) : 1;
     }
 
+    this.closed = inp.closed ? Uint8Array.from(inp.closed) : new Uint8Array(nE);
     const pair = new Set<number>();
-    for (let e = 0; e < nE; e += 1) pair.add(this.src[e] * 65536 * 4 + this.dst[e]);
+    for (let e = 0; e < nE; e += 1) if (!this.closed[e]) pair.add(this.src[e] * 65536 * 4 + this.dst[e]);
     this.oneWay = new Uint8Array(nE);
     for (let e = 0; e < nE; e += 1) this.oneWay[e] = pair.has(this.dst[e] * 65536 * 4 + this.src[e]) ? 0 : 1;
+
+    this.angIn = new Float32Array(nE);
+    this.angOut = new Float32Array(nE);
+    for (let e = 0; e < nE; e += 1) {
+      const side = this.oneWay[e] ? 0 : SIDE_EPS;
+      // facing out of the junction along the leg, traffic leaving keeps right (clockwise) and traffic arriving
+      // is on the other side
+      this.angIn[e] = this.headEnd[e] + Math.PI + side;
+      this.angOut[e] = this.headStart[e] - side;
+    }
 
     // Junctions and priority (the same rule the queue model uses: an approach is major when its capacity
     // is close to the node's largest).
@@ -120,14 +155,21 @@ export class LaneNetwork {
     const nodeMaxCap = new Float32Array(nN);
     const nodeMinCap = new Float32Array(nN).fill(Infinity);
     const capOf = (e: number) => this.lanes[e] * (BASE_LANE_CAPACITY / this.tFactor[e]);
+    const inCount = new Uint32Array(nN + 1);
     for (let e = 0; e < nE; e += 1) {
       const d = this.dst[e];
-      if (d >= nN) continue;
+      if (d >= nN || this.closed[e]) continue;
+      inCount[d + 1] += 1;
       if (this.nodeInDegree[d] < 255) this.nodeInDegree[d] += 1;
       const c = capOf(e);
       if (c > nodeMaxCap[d]) nodeMaxCap[d] = c;
       if (c < nodeMinCap[d]) nodeMinCap[d] = c;
     }
+    for (let n = 0; n < nN; n += 1) inCount[n + 1] += inCount[n];
+    this.inOffs = inCount;
+    this.inEdges = new Uint32Array(inCount[nN]);
+    const fill = inCount.slice(0, nN);
+    for (let e = 0; e < nE; e += 1) if (this.dst[e] < nN && !this.closed[e]) this.inEdges[fill[this.dst[e]]++] = e;
     this.isMajor = new Uint8Array(nE);
     this.allMajorAtEnd = new Uint8Array(nE);
     for (let e = 0; e < nE; e += 1) {
@@ -182,6 +224,25 @@ export class LaneNetwork {
     return this.banned.size > 0 && this.banned.has(a * 65536 * 4 + b);
   }
 
+  /**
+   * Whether movement a -> x and movement b -> y through the same junction cross or merge: they share an
+   * exit, or their paths cut each other (the ends of one lie on both sides of the other round the node).
+   * Two halves of a road, or a carriageway split where each stream keeps its own side, do not conflict;
+   * a U-turn conflicts with everything.
+   */
+  conflicts(a: number, x: number, b: number, y: number): boolean {
+    if (x === y) return true;
+    if (a === b) return false;
+    if (this.dst[x] === this.src[a] || this.dst[y] === this.src[b]) return true;
+    const base = this.angIn[a];
+    const rel = (t: number) => {
+      const r = (t - base) % TWO_PI;
+      return r < 0 ? r + TWO_PI : r;
+    };
+    const X = rel(this.angOut[x]);
+    return rel(this.angIn[b]) < X !== rel(this.angOut[y]) < X;
+  }
+
   /** Turn from edge a into edge b (right-hand traffic: a right turn is clockwise). */
   turn(a: number, b: number): number {
     return classifyTurn(this.headEnd[a], this.headStart[b], this.dst[b] === this.src[a]);
@@ -228,7 +289,11 @@ export class LaneNetwork {
     const cap = new Float32Array(nE);
     const hs = new Float32Array(nE);
     const he = new Float32Array(nE);
+    const closed = new Uint8Array(nE);
     for (let e = 0; e < nE; e += 1) {
+      let shut = 1;
+      for (let m = 1; m < 5 && shut; m += 1) if (ds.edgeT0Sec[m * nE + e] < CLOSED_T0_SEC) shut = 0;
+      closed[e] = shut;
       lenM[e] = ds.edgeLenKm[e] * 1000;
       lanes[e] = ds.edgeLanes?.[e] || 1;
       laneW[e] = ds.edgeLaneWidthDm?.[e] ? ds.edgeLaneWidthDm[e] / 10 : 3.0;
@@ -262,6 +327,7 @@ export class LaneNetwork {
       capPerLane: cap,
       headStart: hs,
       headEnd: he,
+      closed,
     };
   }
 }
