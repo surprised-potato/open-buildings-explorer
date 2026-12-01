@@ -47,6 +47,8 @@ except ImportError:
     )
     from fetch_bacolod import OUT_DIR, PLACE  # type: ignore[no-redef]
 
+from building_tables import floors_by_id  # noqa: E402
+
 DEFAULT_BUILDINGS_PMTILES = PLACE.pmtiles("buildings")
 DEFAULT_ROADS_PMTILES = PLACE.pmtiles("roads")
 DEFAULT_BASE_PMTILES = PLACE.pmtiles("base")
@@ -270,7 +272,7 @@ def compute_barangay_metrics(
         st = acc[brgy_idx]
         area_m2 = float(bldg.get("area_m2") or 0.0)
         eff_h = float(bldg.get("effective_height") or 6.0)
-        floors = estimate_floors_from_height(eff_h, bldg.get("num_floors"))
+        floors = bldg.get("floors_est") or estimate_floors_from_height(eff_h, bldg.get("num_floors"))
         bclass = str(bldg.get("bclass") or "unknown").lower().strip()
 
         st["building_count"] += 1
@@ -653,6 +655,7 @@ def compute_and_write_analytics(
         green_geoms_m = _load_green_geoms_m(base_pmtiles_path, tmp_dir)
         arterial_roads_m = _load_arterial_roads_m(roads_pmtiles_path, tmp_dir)
 
+    floors_est = floors_by_id(OUT_DIR / "building_floors.bin")  # rule-based floors; empty before the floors stage has run
     buildings: list[dict[str, Any]] = []
     for bid, geom_deg, geom_m in zip(building_ids, building_geoms_deg, building_geoms_m):
         props = building_props[bid]
@@ -665,6 +668,7 @@ def compute_and_write_analytics(
                 "bclass": props.get("bclass", "unknown"),
                 "effective_height": props.get("effective_height"),
                 "num_floors": props.get("num_floors"),
+                "floors_est": floors_est.get(bid),
                 "area_m2": props.get("area_m2"),
                 "lon": float(rep_deg.x),
                 "lat": float(rep_deg.y),

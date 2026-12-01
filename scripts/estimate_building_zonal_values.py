@@ -39,7 +39,7 @@ sys.path.insert(0, str(SCRIPTS))
 import parse_bir_zonal_values as bir  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from building_tables import MAGIC_BHZD as HAZARD_MAGIC, MAGIC_BZVL as MAGIC  # noqa: E402
+from building_tables import MAGIC_BHZD as HAZARD_MAGIC, MAGIC_BZVL as MAGIC, floors_by_id  # noqa: E402
 from place import add_place_argument, current_place  # noqa: E402
 
 PLACE = current_place()
@@ -417,6 +417,7 @@ def main() -> None:
         tmp = Path(tmpdir)
         ids, geoms_deg, geoms_m, props = load_stitched_buildings(args.buildings, tmp)
         roads = load_named_roads(args.roads, tmp)
+    floors_est = floors_by_id(args.out_dir / "building_floors.bin")  # rule-based floors; empty before the floors stage has run
 
     rtree = STRtree([_to_meters(g, lat0) for _, g in roads])
     road_geoms_m = [rtree.geometries[i] for i in range(len(roads))]
@@ -466,7 +467,8 @@ def main() -> None:
         hazard_vals.append(pack_hazard_value(slevel, elev))
         pr = props.get(fid) or {}
         land, structure = building_value(
-            value, group, float(gm.area), floors_for(pr.get("num_floors"), pr.get("effective_height") or pr.get("height"))
+            value, group, float(gm.area),
+            floors_est.get(fid) or floors_for(pr.get("num_floors"), pr.get("effective_height") or pr.get("height")),
         )
         prop_rows.append({
             "barangay": display_names[bkey], "group": group, "tier": tier, "footprint": float(gm.area),

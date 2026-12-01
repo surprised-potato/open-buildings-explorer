@@ -56,7 +56,7 @@ except ImportError:
         load_stitched_buildings,
     )
 
-from building_tables import MAGIC_BBLD, MAGIC_BMOB  # noqa: E402
+from building_tables import MAGIC_BBLD, MAGIC_BMOB, floors_by_id  # noqa: E402
 from place import add_place_argument, current_place  # noqa: E402
 
 PLACE = current_place()
@@ -293,11 +293,12 @@ def extract_building_points(
             ids, geoms_deg, _, props_by_id = load_stitched_buildings(
                 buildings_pmtiles, Path(tmp)
             )
+            floors_est = floors_by_id(PLACE.out_dir / "building_floors.bin")
             for bid, geom_deg in zip(ids, geoms_deg):
                 props = props_by_id.get(bid, {})
                 pt = geom_deg.representative_point()
                 area_m2 = float(props.get("area_m2") or 40.0)
-                floors = estimate_floors_from_height(
+                floors = floors_est.get(bid) or estimate_floors_from_height(
                     props.get("effective_height"), props.get("num_floors")
                 )
                 est_gfa = max(10.0, area_m2 * floors)

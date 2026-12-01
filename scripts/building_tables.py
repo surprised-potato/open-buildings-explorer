@@ -23,6 +23,7 @@ MAGIC_BHZD = 0x44485A42  # 'BZHD' building_hazard.bin
 MAGIC_BSOC = 0x434F5342  # 'BSOC' building_socio.bin
 MAGIC_BELE = 0x454C4542  # 'BELE' building_electrification.bin
 MAGIC_BFSN = 0x4E534642  # 'BFSN' building_first_seen.bin
+MAGIC_BFLR = 0x524C4642  # 'BFLR' building_floors.bin (u8 floors, u8 rule id)
 # Mobility network files (not sorted-id tables, listed so every magic is in one place)
 MAGIC_BMOB = 0x424D4F42  # 'BMOB' mobility network
 MAGIC_BBLD = 0x444C4242  # 'BBLD' mobility buildings
@@ -74,6 +75,15 @@ def read_sorted_table(
     ids = np.frombuffer(buf, dtype="u1", count=16 * n, offset=16).reshape(n, 16)
     vals = np.frombuffer(buf, dtype=dtype, count=n, offset=16 + 16 * n + column_offset)
     return ids, vals
+
+
+def floors_by_id(path: Path) -> dict[str, int]:
+    """GERS id -> estimated floors from building_floors.bin (scripts/estimate_building_floors.py); {} when the table is absent."""
+    t = read_sorted_table(path, MAGIC_BFLR, "u1")
+    if t is None:
+        return {}
+    ids, vals = t
+    return {gers_str(ids[i].tobytes()): int(vals[i]) for i in range(len(ids))}
 
 
 def lookup(table: tuple[np.ndarray, np.ndarray] | None, keys: np.ndarray, missing: float = 0.0) -> np.ndarray:

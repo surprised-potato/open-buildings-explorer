@@ -32,7 +32,9 @@ COMMERCIAL = {"commercial", "retail", "mall", "supermarket", "department_store",
 SUFFIX = " (campus)"
 
 
-def floors_of(props: dict[str, Any]) -> float:
+def floors_of(props: dict[str, Any], estimated: int | None = None) -> float:
+    if estimated:
+        return float(estimated)
     h = props.get("effective_height")
     try:
         return max(1.0, round(float(h) / 3.2)) if h else 1.0
@@ -66,14 +68,16 @@ def unique_names(campuses: list[dict[str, Any]]) -> None:
 def load_buildings(place: Any) -> dict[str, dict[str, Any]]:
     """GERS id -> {geom (deg), area_m2, bclass, floors} from the place's buildings tiles."""
     import enrich_osm_buildings as eob
+    from building_tables import floors_by_id
 
+    floors_est = floors_by_id(place.out_dir / "building_floors.bin")
     with tempfile.TemporaryDirectory() as t:
         ids, geoms_deg, geoms_m, props = eob.load_stitched_buildings(place.pmtiles("buildings"), Path(t))
     out = {}
     for i, gd, gm in zip(ids, geoms_deg, geoms_m):
         p = props.get(i, {})
         out[i] = {"pt": gd.representative_point(), "area": float(gm.area), "bclass": str(p.get("bclass") or "unknown").lower(),
-                  "floors": floors_of(p)}
+                  "floors": floors_of(p, floors_est.get(i))}
     return out
 
 

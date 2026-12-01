@@ -30,6 +30,7 @@ import {
 } from '../../utils/facilityCapacity';
 import { loadBuildingFirstSeen, lookupBuildingFirstSeen, type BuildingFirstSeen } from '../../utils/buildingFirstSeen';
 import { loadBuildingHazard, lookupBuildingHazard, type BuildingHazard } from '../../utils/buildingHazard';
+import { FLOOR_RULE_TEXT, loadBuildingFloors, lookupBuildingFloors, type BuildingFloors } from '../../utils/buildingFloors';
 import {
   isHabitableBuildingClass,
   loadBuildingPopulation,
@@ -283,6 +284,7 @@ export function BuildingInspector({
   const [poisExpanded, setPoisExpanded] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [power, setPower] = useState<NearestPower | null>(null);
+  const [floorEst, setFloorEst] = useState<BuildingFloors | null>(null);
 
   // Nearest power plant and substation (straight line) from the province power layer.
   useEffect(() => {
@@ -299,6 +301,7 @@ export function BuildingInspector({
 
   useEffect(() => {
     setZonal(null);
+    setFloorEst(null);
     setHazard(null);
     setPopulation(null);
     setPopulationWp(null);
@@ -322,6 +325,7 @@ export function BuildingInspector({
     });
     void loadFacilityCapacity(DATA_BASE, place).then((t) => live && t && setFacility(lookupFacility(t, gersId)));
     void loadBuildingHazard(DATA_BASE, place).then((t) => live && t && setHazard(lookupBuildingHazard(t, gersId)));
+    void loadBuildingFloors(DATA_BASE, place).then((t) => live && t && setFloorEst(lookupBuildingFloors(t, gersId)));
     return () => {
       live = false;
     };
@@ -375,7 +379,9 @@ export function BuildingInspector({
   const baseHeight = num(props.effective_height) ?? num(props.height) ?? host?.effective_height ?? null;
   const baseFloors = num(props.num_floors) ?? host?.num_floors ?? null;
   const baseArea = num(props.area_m2) ?? host?.area_m2 ?? null;
-  const baseFloorsUsed = baseFloors ?? (baseHeight !== null ? Math.max(1, Math.round(baseHeight / 3.2)) : null);
+  // Floors: a mapped count first, then the rule-based estimate (building_floors.bin), then height / 3.2 m.
+  const estFloors = baseFloors === null ? floorEst?.floors ?? null : null;
+  const baseFloorsUsed = baseFloors ?? estFloors ?? (baseHeight !== null ? Math.max(1, Math.round(baseHeight / 3.2)) : null);
 
   const bclass = edit?.actualClass ?? baseClass;
   const floors = edit?.actualFloors ?? baseFloors;
@@ -384,7 +390,8 @@ export function BuildingInspector({
   const heightSource = (edit?.actualHeightM != null || edit?.actualFloors != null
     ? 'edited'
     : (props.height_source ?? host?.height_source)) as string | undefined;
-  const floorsUsed = floors ?? (height !== null ? Math.max(1, Math.round(height / 3.2)) : null);
+  const heightEditedHere = edit?.actualHeightM != null && edit?.actualFloors == null;
+  const floorsUsed = floors ?? (heightEditedHere || estFloors === null ? (height !== null ? Math.max(1, Math.round(height / 3.2)) : null) : estFloors);
   const zonalEff = zonal && edit?.smvPerM2 != null ? { ...zonal, value: edit.smvPerM2, tierLabel: 'Your zonal value', street: null } : zonal;
   const valueEst = zonalEff && area !== null ? estimateBuildingValue(zonalEff, bclass, area, floorsUsed) : null;
   /** " (edited, was X)" for a field you changed from the original. */
@@ -780,7 +787,7 @@ export function BuildingInspector({
           rows={[
             ['Class', `${bclass ? formatClassLabel(bclass) : '–'}${wasNote(classEdited, baseClass ? formatClassLabel(baseClass) : '–')}`],
             ['Height', height !== null ? `${height.toFixed(1)} m (${heightSource ?? 'unknown source'})${wasNote(heightEdited, `${baseHeight?.toFixed(1)} m`)}` : '–'],
-            ['Floors', `${floors !== null ? String(floors) : floorsUsed !== null ? `≈ ${floorsUsed} (height ÷ 3.2 m)` : '–'}${wasNote(floorsEdited, String(baseFloorsUsed ?? '–'))}`],
+            ['Floors', `${floors !== null ? String(floors) : floorsUsed !== null ? `≈ ${floorsUsed} (${!heightEditedHere && estFloors !== null && floorEst ? FLOOR_RULE_TEXT[floorEst.rule] ?? floorEst.rule : 'height ÷ 3.2 m'})` : '–'}${wasNote(floorsEdited, String(baseFloorsUsed ?? '–'))}`],
             ['Footprint', `${area !== null ? formatArea(area) : '–'}${wasNote(areaEdited, baseArea !== null ? formatArea(baseArea) : '–')}`],
             ['Floor area (est.)', area !== null && floorsUsed !== null ? formatArea(area * floorsUsed) : '–'],
             ['Ground elevation', groundElevation !== null ? formatElevation(groundElevation) : '–'],
