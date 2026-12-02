@@ -1,9 +1,12 @@
 import type { HeatmapLayerSpecification } from 'maplibre-gl';
 import type { LegendItem, SocioHeatmapMetric, TwinLayerDefinition } from '../types';
-import { seqSteps, SEQ_ORANGE, type Theme } from '../../theme/palette';
+import type { Theme } from '../../theme/palette';
+import { SOCIO_HEATMAP_METRICS, heatRamp, socioHeatmapMetricInfo, type SocioHeatmapMetricInfo } from './heatMetrics';
 import { regionFile } from '../../utils/regionTiles';
 import { BUILDINGS_MASS_SOURCE_ID } from './buildingsLayer';
 import { dataOriginAndBase } from '../../utils/appBase';
+
+export { SOCIO_HEATMAP_METRICS, socioHeatmapMetricInfo, type SocioHeatmapMetricInfo };
 
 /**
  * Kernel-density heatmap of the NOSEPT 2022 per-building estimates, summed per grid cell by
@@ -11,42 +14,13 @@ import { dataOriginAndBase } from '../../utils/appBase';
  * `heat` (100 m cell centres, z12-14, overzoomed beyond).
  */
 
-export interface SocioHeatmapMetricInfo {
-  value: SocioHeatmapMetric;
-  label: string;
-  /** What one unit of the field counts, for the legend. */
-  unit: string;
-  /** Cell sum that saturates the weight (about the 95th percentile of non-zero cells), per grid. */
-  scale: { hi: number; lo: number };
-}
-
-export const SOCIO_HEATMAP_METRICS: SocioHeatmapMetricInfo[] = [
-  { value: 'poor', label: 'Poor households', unit: 'households below the poverty line', scale: { hi: 6, lo: 20 } },
-  { value: 'car', label: 'Cars', unit: 'private cars', scale: { hi: 8, lo: 27 } },
-  { value: 'moto', label: 'Motorcycles', unit: 'private motorcycles', scale: { hi: 6, lo: 22 } },
-  { value: 'nopipe', label: 'No piped water', unit: 'households without a level-3 connection', scale: { hi: 13, lo: 51 } },
-  { value: 'nosan', label: 'No basic sanitation', unit: 'households without basic sanitation', scale: { hi: 7, lo: 24 } },
-  { value: 'pup', label: 'School pupils', unit: 'enrolled pupils', scale: { hi: 1300, lo: 1700 } },
-  { value: 'bed', label: 'Hospital beds', unit: 'hospital beds', scale: { hi: 100, lo: 150 } },
-];
-
 const getOriginAndBase = dataOriginAndBase;
 
 export const SOCIO_HEATMAP_LAYER_ID = 'socio-heatmap';
 export const SOCIO_HEATMAP_LO_LAYER_ID = 'socio-heatmap-lo';
 
-/** Ramp per metric: blue for people and vehicles, orange for deprivation (poverty, unserved households). */
-function ramp(metric: SocioHeatmapMetric, theme: Theme): string[] {
-  const deprivation = metric === 'poor' || metric === 'nopipe' || metric === 'nosan';
-  return deprivation ? seqSteps(4, theme, SEQ_ORANGE) : seqSteps(4, theme);
-}
-
 const withAlpha = (hex: string, a: number) =>
   `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${a})`;
-
-export function socioHeatmapMetricInfo(metric: SocioHeatmapMetric | undefined): SocioHeatmapMetricInfo {
-  return SOCIO_HEATMAP_METRICS.find((m) => m.value === metric) ?? SOCIO_HEATMAP_METRICS[0];
-}
 
 /** Paint for one of the two heatmap layers (grid 'hi' = 100 m cells, 'lo' = 400 m cells). */
 export function buildSocioHeatmapPaint(
@@ -56,7 +30,7 @@ export function buildSocioHeatmapPaint(
   opacity: number
 ): Record<string, unknown> {
   const info = socioHeatmapMetricInfo(metric);
-  const colors = ramp(info.value, theme);
+  const colors = heatRamp(info.value, theme, 4);
   return {
     // Cell sum normalised by the metric's scale, capped at 1.
     'heatmap-weight': ['min', 1, ['/', ['coalesce', ['get', info.value], 0], info.scale[grid]]],
@@ -89,11 +63,11 @@ export function buildSocioHeatmapPaint(
 
 export function getSocioHeatmapLegend(metric: SocioHeatmapMetric | undefined, theme: Theme): LegendItem[] {
   const info = socioHeatmapMetricInfo(metric);
-  const colors = ramp(info.value, theme);
+  const colors = heatRamp(info.value, theme, 4);
   return [
     { label: `${info.label}: few`, color: colors[0], shape: 'circle' },
     { label: 'Some', color: colors[1], shape: 'circle' },
-    { label: `Many ${info.unit} (NOSEPT 2022 estimate)`, color: colors[3], shape: 'circle' },
+    { label: `Many ${info.unit} (estimate)`, color: colors[3], shape: 'circle' },
   ];
 }
 
@@ -102,7 +76,7 @@ export const socioHeatmapLayer: TwinLayerDefinition = {
   name: 'Household & Facility Heatmap',
   description:
     'Kernel density of NOSEPT 2022 estimates: poor households, cars, motorcycles, households without piped water ' +
-    'or basic sanitation, school pupils and hospital beds. Needs the province-wide region tiles; shows nothing ' +
+    'or basic sanitation, school pupils, hospital beds and modelled electricity use. Needs the province-wide region tiles; shows nothing ' +
     'where they are not deployed.',
   category: 'civic',
   engine: 'maplibre',

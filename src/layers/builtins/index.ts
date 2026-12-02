@@ -20,6 +20,7 @@ import { getRoadInventoryLegend, roadInventoryLayer } from './roadInventoryLayer
 import { laneDetailLayer } from './laneDetailLayer';
 import { scenarioLayer } from './scenarioLayer';
 import { getSocioHeatmapLegend, socioHeatmapLayer } from './socioHeatmapLayer';
+import { getSocioBuildingLegend } from './heatMetrics';
 import { terrainLayer } from './terrainLayer';
 import { transitLayer } from './transitLayer';
 import { unelectrifiedLayer } from './unelectrifiedLayer';
@@ -79,6 +80,7 @@ export {
   getRoadInventoryLegend,
   socioHeatmapLayer,
   getSocioHeatmapLegend,
+  getSocioBuildingLegend,
   terrainLayer,
   transitLayer,
   unelectrifiedLayer,

@@ -24,6 +24,7 @@ import {
   yearColors,
 } from '../../theme/palette';
 import { dataOriginAndBase } from '../../utils/appBase';
+import { buildSocioBuildingColor } from './heatMetrics';
 
 const getOriginAndBase = dataOriginAndBase;
 
@@ -431,6 +432,8 @@ export const buildingsLayer: TwinLayerDefinition = {
       theme,
       poiCategoryFilter,
       populationSource,
+      socioHeatmapMetric,
+      socioHeatmapActive,
     } = ctx;
     // Province-wide tiles when the deployment has them (one de-duplicated set with per-building data baked
     // in, loaded tile by tile as they come into view); otherwise this LGU's own tiles.
@@ -450,13 +453,16 @@ export const buildingsLayer: TwinLayerDefinition = {
       });
     }
 
-    const colorExpr = buildBuildingColorExpression(
-      buildingColorMode,
-      theme,
-      poiCategoryFilter,
-      buildingConfidenceFilter,
-      populationSource
-    );
+    // While the heatmap is on, buildings carry the same metric (its value is baked into the tile).
+    const colorExpr = socioHeatmapActive
+      ? withHighlights([buildSocioBuildingColor(socioHeatmapMetric, theme)])
+      : buildBuildingColorExpression(
+          buildingColorMode,
+          theme,
+          poiCategoryFilter,
+          buildingConfidenceFilter,
+          populationSource
+        );
     const visibility = visible ? 'visible' : 'none';
     const labelColor = theme === 'light' ? '#0f172a' : '#f8fafc';
     const labelHalo = theme === 'light' ? '#ffffff' : '#090d16';
@@ -491,7 +497,10 @@ export const buildingsLayer: TwinLayerDefinition = {
       map.addSource(BUILDINGS_MASS_SOURCE_ID, { type: 'vector', url: `pmtiles://${getOriginAndBase()}${massUrl}` });
     }
     if (region && massUrl) {
-      const massColor = buildMassColorExpression(buildingColorMode, theme, populationSource);
+      // The heatmap draws the field at this scale, so the cells go neutral rather than show another colouring.
+      const massColor = socioHeatmapActive
+        ? (NEUTRAL.none(theme) as unknown as ExpressionSpecification)
+        : buildMassColorExpression(buildingColorMode, theme, populationSource);
       // Cell height: the buildings' mean height, scaled down where they cover little of the cell.
       const massHeight = ['*', ['get', 'h'], ['min', 1, ['max', 0.15, ['/', ['get', 'cov'], 40]]]];
       // Fade the cells out as the real buildings take over at z14.

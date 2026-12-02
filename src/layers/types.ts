@@ -59,7 +59,7 @@ export type PowerGridFilters = Record<PowerGridFilterKey, boolean>;
 /** Attribute the road inventory layer is coloured by. */
 export type RoadInventoryColorBy = 'class' | 'lanes' | 'surface' | 'speed' | 'jurisdiction' | 'confidence';
 /** NOSEPT 2022 estimate drawn by the socio heatmap layer (a field of the region mass tiles' heat layers). */
-export type SocioHeatmapMetric = 'poor' | 'car' | 'moto' | 'nopipe' | 'nosan' | 'pup' | 'bed';
+export type SocioHeatmapMetric = 'poor' | 'car' | 'moto' | 'nopipe' | 'nosan' | 'pup' | 'bed' | 'kwh';
 
 export type BarangayChoroplethMetric =
   | 'off'
@@ -394,6 +394,8 @@ export interface MapLibreLayerContext {
   powerGridFilters?: PowerGridFilters;
   roadInventoryColorBy?: RoadInventoryColorBy;
   socioHeatmapMetric?: SocioHeatmapMetric;
+  /** The heatmap layer is on: buildings take the colour of its metric instead of the building colour mode. */
+  socioHeatmapActive?: boolean;
   terrainEnabled: boolean;
   terrainExaggeration: number;
   demSource?: DemSource;

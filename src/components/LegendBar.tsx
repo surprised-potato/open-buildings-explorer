@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, ListTree } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { getBuildingLegend, getRoadInventoryLegend, getSocioHeatmapLegend } from '../layers/builtins';
+import { getBuildingLegend, getRoadInventoryLegend, getSocioBuildingLegend, getSocioHeatmapLegend } from '../layers/builtins';
 import { getChoroplethLegend } from '../layers/builtins/boundariesLayer';
 import { CAT, POI_COLORS } from '../theme/palette';
 import { useTwinStore } from '../layers/registry';
@@ -40,6 +40,8 @@ export function LegendBar() {
             shape: 'swatch',
           },
         ]);
+      } else if (layerState['socio-heatmap']?.visible) {
+        add('Buildings', getSocioBuildingLegend(socioHeatmapMetric, theme));
       } else {
         add('Buildings', getBuildingLegend(buildingColorMode, theme));
       }

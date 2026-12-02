@@ -3,15 +3,20 @@
  * description lives in a hover tooltip; detailed layer and scene settings open in a flyout.
  */
 import {
+  BedDouble,
+  Bike,
   Building2,
+  Car,
   ClipboardList,
   Construction,
+  Droplet,
   Droplets,
   Eye,
   FileJson,
   Flag,
   Flame,
   GraduationCap,
+  HandCoins,
   Landmark,
   Layers,
   Lightbulb,
@@ -27,7 +32,9 @@ import {
   RotateCcw,
   Route,
   Signpost,
+  ShowerHead,
   SlidersHorizontal,
+  Thermometer,
   Spline,
   SquareDashed,
   SquarePlus,
@@ -41,11 +48,13 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTwinStore } from '../layers/registry';
 import type { BasemapTheme, LayerCategory, TwinLayerDefinition } from '../layers/types';
 import { SPECTRAL_LENSES } from '../spectral/catalog';
 import { toggleSpectralDock, useSpectralState } from '../spectral/store';
+import { SOCIO_HEATMAP_METRICS } from '../layers/builtins/heatMetrics';
+import type { SocioHeatmapMetric } from '../layers/types';
 import { ROAD_INVENTORY_COLOR_OPTIONS } from '../layers/builtins/roadInventoryLayer';
 import type { RoadInventoryColorBy } from '../layers/types';
 import { loadRoadInventory } from '../utils/roadInventory';
@@ -96,11 +105,35 @@ const ELEVATION_VIEWS: Array<{ id: string; label: string; hint: string; icon: Lu
   { id: 'dem-contours', label: 'Contours', hint: 'Contour lines every 5 m with 25 m index labels.', icon: Spline },
 ];
 const TINTS = ['dem-relief', 'dem-slope'];
+/** One icon per heatmap metric; the metric table itself (labels, units, colour stops) is in heatMetrics.ts. */
+const HEAT_ICONS: Record<SocioHeatmapMetric, LucideIcon> = {
+  poor: HandCoins,
+  car: Car,
+  moto: Bike,
+  nopipe: Droplet,
+  nosan: ShowerHead,
+  pup: GraduationCap,
+  bed: BedDouble,
+  kwh: Zap,
+};
 const ELEVATION_LAYERS = ['terrain', ...ELEVATION_VIEWS.map((v) => v.id)];
 /** The plain network and the detailed inventory share one Roads icon. */
 const ROAD_LAYERS = ['roads', 'road-inventory'];
 
-const CATEGORY_ORDER: LayerCategory[] = ['base', 'infrastructure', 'civic', 'environment', 'sensors', 'custom'];
+const BUILT_LAYERS = ['buildings', 'boundaries', 'lgu-boundary', 'base', 'landmarks', 'poi-heatmap', 'new-building-sites'];
+const UTILITY_LAYERS = ['power-grid', 'unelectrified-clusters', 'watershed', 'hazard-surge'];
+/** Every layer the palette places itself (in a group or a popup); the rest are "Other layers". */
+const GROUPED_LAYERS = new Set([
+  ...BUILT_LAYERS,
+  ...UTILITY_LAYERS,
+  ...ELEVATION_LAYERS,
+  ...ROAD_LAYERS,
+  'transit',
+  'scenario',
+  'records-overlay',
+  'mobility',
+  'socio-heatmap',
+]);
 
 interface PaletteButtonProps {
   icon: LucideIcon;
@@ -110,12 +143,14 @@ interface PaletteButtonProps {
   accent?: string;
   pressed?: boolean;
   expanded?: boolean;
+  /** A section header (Spectral, Layers): takes a whole row of the two-column palette. */
+  wide?: boolean;
   onClick: () => void;
 }
 
-function PaletteButton({ icon: Icon, tip, label, active, accent, pressed, expanded, onClick }: PaletteButtonProps) {
+function PaletteButton({ icon: Icon, tip, label, active, accent, pressed, expanded, wide, onClick }: PaletteButtonProps) {
   return (
-    <Tooltip content={tip} side="right">
+    <Tooltip content={tip} side="right" className={wide ? 'palette-wide' : undefined}>
       <button
         type="button"
         className={`palette-btn ${accent ? 'tinted' : ''} ${active ? 'active' : ''}`}
@@ -226,6 +261,8 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
     setTheme,
     roadInventoryColorBy,
     setRoadInventoryColorBy,
+    socioHeatmapMetric,
+    setSocioHeatmapMetric,
   } = useTwinStore();
   const [hasInventory, setHasInventory] = useState(false);
   useEffect(() => {
@@ -257,9 +294,27 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
   }, [settingsOpen]);
 
   const isVisible = (l: TwinLayerDefinition) => layerState[l.id]?.visible ?? l.defaultVisible;
-  const groups = CATEGORY_ORDER.map((category) =>
-    layers.filter((l) => l.category === category && !ELEVATION_LAYERS.includes(l.id) && !ROAD_LAYERS.includes(l.id))
-  ).filter((g) => g.length > 0);
+  // Logical groups, top to bottom: map surface, built environment, roads and mobility, utilities and hazards,
+  // field data and editing. Layers not named here (custom uploads, new built-ins) land in "Other layers".
+  const layerById = new Map(layers.map((l) => [l.id, l]));
+  const layerButtons = (ids: string[]) =>
+    ids.map((id) => {
+      const layer = layerById.get(id);
+      if (!layer) return null;
+      const on = isVisible(layer);
+      return (
+        <PaletteButton
+          key={layer.id}
+          icon={LAYER_ICONS[layer.id] ?? CATEGORY_ICONS[layer.category]}
+          label={`${on ? 'Hide' : 'Show'} ${layer.name}`}
+          tip={tipText(layer.name, layer.description)}
+          active={on}
+          pressed={on}
+          onClick={() => toggleLayer(layer.id, !on)}
+        />
+      );
+    });
+  const otherLayers = layers.filter((l) => !GROUPED_LAYERS.has(l.id));
 
   // One Elevation icon opens a small popup of toggles. Relief and slope are both full-ground tints, so
   // turning one on turns the other off; contours are lines and combine with either.
@@ -279,6 +334,18 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
     toggleLayer('roads', mode === 'network');
     toggleLayer('road-inventory', mode === 'inventory');
   };
+  // The heatmap and the building colours follow one metric: pick it here, "Off" hides the heatmap.
+  const heatLayer = layerById.get('socio-heatmap');
+  const heatOn = Boolean(layerState['socio-heatmap']?.visible);
+  const heatInfo = SOCIO_HEATMAP_METRICS.find((m) => m.value === socioHeatmapMetric);
+  const setHeat = (metric: SocioHeatmapMetric | 'off') => {
+    if (metric === 'off') {
+      toggleLayer('socio-heatmap', false);
+      return;
+    }
+    setSocioHeatmapMetric(metric);
+    toggleLayer('socio-heatmap', true);
+  };
   const themeEntry = THEMES.find((t) => t.value === theme);
   const terrainLayer = layers.find((l) => l.id === 'terrain');
 
@@ -287,6 +354,7 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
       <nav className="map-palette glass-panel" aria-label="Map palette">
         {/* Spectral Views */}
         <PaletteButton
+          wide
           icon={Eye}
           label="Spectral Views"
           tip={tipText(
@@ -329,6 +397,7 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
 
         {/* Layers */}
         <PaletteButton
+          wide
           icon={Layers}
           label="Layers"
           tip={tipText('Layers', 'Click a layer icon to show or hide it. Hover for what it shows.')}
@@ -337,27 +406,127 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
           onClick={() => setLayersOpen((v) => !v)}
         />
         {layersOpen && (
-          <div className="palette-group" role="group" aria-label="Map layers">
-            {groups.map((group, gi) => (
-              <Fragment key={group[0].category}>
-                {gi > 0 && <div className="palette-sep palette-sep-thin" />}
-                {group.map((layer) => {
-                  const on = isVisible(layer);
-                  return (
-                    <PaletteButton
-                      key={layer.id}
-                      icon={LAYER_ICONS[layer.id] ?? CATEGORY_ICONS[layer.category]}
-                      label={`${on ? 'Hide' : 'Show'} ${layer.name}`}
-                      tip={tipText(layer.name, layer.description)}
-                      active={on}
-                      pressed={on}
-                      onClick={() => toggleLayer(layer.id, !on)}
-                    />
-                  );
-                })}
-              </Fragment>
-            ))}
+          <>
+            <div className="palette-group" role="group" aria-label="Map surface">
+            <PalettePopup
+              icon={themeEntry?.Icon ?? Moon}
+              label="Basemap"
+              tip={tipText('Basemap', `Now: ${themeEntry?.label ?? 'Night lights'}. Dark, light or satellite.`)}
+            >
+              {THEMES.map(({ value, label, hint, Icon }) => (
+                <Tooltip key={value} content={tipText(label, hint)} side="right">
+                  <button
+                    type="button"
+                    className={`palette-btn ${theme === value ? 'active' : ''}`}
+                    aria-label={`${label} basemap`}
+                    aria-pressed={theme === value}
+                    onClick={() => setTheme(value)}
+                  >
+                    <Icon size={17} aria-hidden="true" />
+                  </button>
+                </Tooltip>
+              ))}
+            </PalettePopup>
+            <PaletteButton
+              icon={Lightbulb}
+              label="Night lights"
+              tip={tipText(
+                'Night lights basemap',
+                `NASA Black Marble 2016 with HREA 2020 settlement lights. Turn off to go back to the ${lastDayTheme.current} basemap.`
+              )}
+              active={theme === 'night'}
+              pressed={theme === 'night'}
+              onClick={() => setTheme(theme === 'night' ? lastDayTheme.current : 'night')}
+            />
+            {terrainLayer && (
+              <PaletteButton
+                icon={MountainSnow}
+                label="3D terrain"
+                tip={tipText(
+                  '3D terrain',
+                  'Raise the map on the 30 m elevation model, with hillshade. Exaggeration and the elevation model are in Layer settings.'
+                )}
+                active={terrainEnabled}
+                pressed={terrainEnabled}
+                onClick={() => setTerrainEnabled(!terrainEnabled)}
+              />
+            )}
+            <PalettePopup
+              icon={Mountain}
+              label="Elevation views"
+              tip={tipText('Elevation views', 'Relief tint, slope and contour lines.')}
+              active={anyElevation}
+            >
+              {ELEVATION_VIEWS.map((v) => {
+                const on = elevOn(v.id);
+                return (
+                  <Tooltip key={v.id} content={v.hint} side="right">
+                    <button
+                      type="button"
+                      className={`palette-toggle ${on ? 'active' : ''}`}
+                      role="switch"
+                      aria-checked={on}
+                      aria-label={v.label}
+                      onClick={() => setElevation(v.id, !on)}
+                    >
+                      <v.icon size={16} aria-hidden="true" />
+                      <span className="palette-toggle-track" aria-hidden="true">
+                        <i />
+                      </span>
+                    </button>
+                  </Tooltip>
+                );
+              })}
+            </PalettePopup>
+            </div>
             <div className="palette-sep palette-sep-thin" />
+            <div className="palette-group" role="group" aria-label="Built environment">
+              {layerButtons(BUILT_LAYERS)}
+              {heatLayer && (
+                <PalettePopup
+                  icon={Thermometer}
+                  label="Heatmap"
+                  tip={tipText(
+                    'Heatmap',
+                    heatOn && heatInfo
+                      ? `Showing ${heatInfo.label.toLowerCase()}: a density map, and every building coloured by its own value.`
+                      : 'Pick a household, facility or electricity measure to draw as a heatmap and as building colours.'
+                  )}
+                  active={heatOn}
+                >
+                  <Tooltip content={tipText('Heatmap off', 'Hide the heatmap and go back to the building colour mode.')} side="right">
+                    <button
+                      type="button"
+                      className={`palette-btn ${!heatOn ? 'active' : ''}`}
+                      aria-label="Heatmap off"
+                      aria-pressed={!heatOn}
+                      onClick={() => setHeat('off')}
+                    >
+                      <X size={17} aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                  {SOCIO_HEATMAP_METRICS.map((m) => {
+                    const Icon = HEAT_ICONS[m.value];
+                    const on = heatOn && socioHeatmapMetric === m.value;
+                    return (
+                      <Tooltip key={m.value} content={tipText(m.label, m.unit)} side="right">
+                        <button
+                          type="button"
+                          className={`palette-btn ${on ? 'active' : ''}`}
+                          aria-label={m.label}
+                          aria-pressed={on}
+                          onClick={() => setHeat(m.value)}
+                        >
+                          <Icon size={17} aria-hidden="true" />
+                        </button>
+                      </Tooltip>
+                    );
+                  })}
+                </PalettePopup>
+              )}
+            </div>
+            <div className="palette-sep palette-sep-thin" />
+            <div className="palette-group" role="group" aria-label="Roads and mobility">
             {layers.some((l) => l.id === 'roads') && (
               <PalettePopup
                 icon={Route}
@@ -412,6 +581,26 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
                 )}
               </PalettePopup>
             )}
+              {layerButtons(['transit', 'scenario'])}
+            <PaletteButton
+              icon={Play}
+              label={`${simulating ? 'Stop' : 'Start'} traffic simulation`}
+              tip={tipText(
+                'Traffic simulation',
+                'Run the live traffic and mobility simulation. It works alongside any view, so you can watch a Plan scenario while you edit it.'
+              )}
+              active={simulating}
+              pressed={simulating}
+              onClick={() => toggleLayer('mobility', !simulating)}
+            />
+            </div>
+            <div className="palette-sep palette-sep-thin" />
+            <div className="palette-group" role="group" aria-label="Utilities and hazards">
+              {layerButtons(UTILITY_LAYERS)}
+            </div>
+            <div className="palette-sep palette-sep-thin" />
+            <div className="palette-group" role="group" aria-label="Field data and editing">
+              {layerButtons(['records-overlay'])}
             {showBuildingTools && (
               <PalettePopup
                 icon={Building2}
@@ -434,88 +623,16 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
                 ))}
               </PalettePopup>
             )}
-            <PaletteButton
-              icon={Play}
-              label={`${simulating ? 'Stop' : 'Start'} traffic simulation`}
-              tip={tipText(
-                'Traffic simulation',
-                'Run the live traffic and mobility simulation. It works alongside any view, so you can watch a Plan scenario while you edit it.'
-              )}
-              active={simulating}
-              pressed={simulating}
-              onClick={() => toggleLayer('mobility', !simulating)}
-            />
-            {terrainLayer && (
-              <PaletteButton
-                icon={MountainSnow}
-                label="3D terrain"
-                tip={tipText(
-                  '3D terrain',
-                  'Raise the map on the 30 m elevation model, with hillshade. Exaggeration and the elevation model are in Layer settings.'
-                )}
-                active={terrainEnabled}
-                pressed={terrainEnabled}
-                onClick={() => setTerrainEnabled(!terrainEnabled)}
-              />
+            </div>
+            {otherLayers.length > 0 && (
+              <>
+                <div className="palette-sep palette-sep-thin" />
+                <div className="palette-group" role="group" aria-label="Other layers">
+                  {layerButtons(otherLayers.map((l) => l.id))}
+                </div>
+              </>
             )}
-            <PalettePopup
-              icon={Mountain}
-              label="Elevation views"
-              tip={tipText('Elevation views', 'Relief tint, slope and contour lines.')}
-              active={anyElevation}
-            >
-              {ELEVATION_VIEWS.map((v) => {
-                const on = elevOn(v.id);
-                return (
-                  <Tooltip key={v.id} content={v.hint} side="right">
-                    <button
-                      type="button"
-                      className={`palette-toggle ${on ? 'active' : ''}`}
-                      role="switch"
-                      aria-checked={on}
-                      aria-label={v.label}
-                      onClick={() => setElevation(v.id, !on)}
-                    >
-                      <v.icon size={16} aria-hidden="true" />
-                      <span className="palette-toggle-track" aria-hidden="true">
-                        <i />
-                      </span>
-                    </button>
-                  </Tooltip>
-                );
-              })}
-            </PalettePopup>
-            <PalettePopup
-              icon={themeEntry?.Icon ?? Moon}
-              label="Basemap"
-              tip={tipText('Basemap', `Now: ${themeEntry?.label ?? 'Night lights'}. Dark, light or satellite.`)}
-            >
-              {THEMES.map(({ value, label, hint, Icon }) => (
-                <Tooltip key={value} content={tipText(label, hint)} side="right">
-                  <button
-                    type="button"
-                    className={`palette-btn ${theme === value ? 'active' : ''}`}
-                    aria-label={`${label} basemap`}
-                    aria-pressed={theme === value}
-                    onClick={() => setTheme(value)}
-                  >
-                    <Icon size={17} aria-hidden="true" />
-                  </button>
-                </Tooltip>
-              ))}
-            </PalettePopup>
-            <PaletteButton
-              icon={Lightbulb}
-              label="Night lights"
-              tip={tipText(
-                'Night lights basemap',
-                `NASA Black Marble 2016 with HREA 2020 settlement lights. Turn off to go back to the ${lastDayTheme.current} basemap.`
-              )}
-              active={theme === 'night'}
-              pressed={theme === 'night'}
-              onClick={() => setTheme(theme === 'night' ? lastDayTheme.current : 'night')}
-            />
-          </div>
+          </>
         )}
 
         <div className="palette-sep" />

@@ -17,7 +17,7 @@ Outputs: public/data/_region/
                             res_wp, fy, el, zv, zt, hz)
          mass.pmtiles       mass (100 m cells, z11-13), mass_lo (400 m cells, z8-10), labels (z15),
                             heat (100 m cell centres, z12-14) and heat_lo (400 m, z8-11) with NOSEPT sums per cell:
-                            hh, poor, car, moto, nopipe, nosan (households), pup (school pupils), bed (hospital beds)
+                            hh, poor, car, moto, nopipe, nosan (households), pup (school pupils), bed (hospital beds), kwh (estimated electricity, kWh per year)
          roads.pmtiles      roads (all classes, z12-16), roads_major (trunk to tertiary, z8-11)
          base.pmtiles       base (water and land use, z10-15)
          overlays.pmtiles   new_sites, hazards, transit (z10-16)
@@ -57,11 +57,11 @@ LAYER_ZOOMS = {
     "new_sites": (10, 16), "hazards": (10, 16), "transit": (10, 16), "campuses": (10, 16),
 }
 MAGICS = {"BPOP": 0x504F5042, "BFSN": 0x4E534642, "BELE": 0x454C4542, "BZVL": 0x4C565A42, "BZHD": 0x44485A42,
-          "BSOC": 0x434F5342}
+          "BSOC": 0x434F5342, "BPWR": 0x52575042}
 ZONAL_VALUE_UNIT = 5
 # Per-cell sums for the heat / heat_lo point layers: households, poor households, cars, motorcycles, households
-# without piped water / basic sanitation, school pupils, hospital beds.
-HEAT_FIELDS = ("hh", "poor", "car", "moto", "nopipe", "nosan", "pup", "bed")
+# without piped water / basic sanitation, school pupils, hospital beds, estimated electricity use (kWh per year).
+HEAT_FIELDS = ("hh", "poor", "car", "moto", "nopipe", "nosan", "pup", "bed", "kwh")
 # Not used by the app; dropped to keep the buildings file under GitHub's 100 MB per-file limit.
 DROP_PROPS = {"mvt_id", "roof_shape", "roof_color", "facade_color", "orig_name", "orig_bclass", "subtype",
               # POI details come from building_pois.json, not the tiles
@@ -91,6 +91,9 @@ def table_columns(path: Path, kind: str) -> tuple[np.ndarray, dict[str, np.ndarr
         return ids, {"el": np.frombuffer(buf, "u1", n, o)}
     if kind == "BZHD":
         return ids, {"hz": np.frombuffer(buf, "u1", n, o)}
+    if kind == "BPWR":
+        # f32 weight, u8 sales class, u8 flags (scripts/estimate_building_power.py)
+        return ids, {"w": np.frombuffer(buf, "<f4", n, o), "cls": np.frombuffer(buf, "u1", n, o + 4 * n)}
     if kind == "BSOC":
         # households x10 (u16), then after cars and motorcycles (u16 each) u8 x250: poverty, none, moto, car, ...
         hh = np.frombuffer(buf, "<u2", n, o)
@@ -129,6 +132,25 @@ def uuid_key(fid: str) -> bytes | None:
         return None
 
 
+_POWER_FACTORS: dict[str, list[float]] | None = None
+
+
+def power_factors() -> dict[str, list[float]]:
+    """LGU slug -> kWh-per-weight factors by sales class (residential, commercial, industrial, public), from
+    _region/power_use.json (scripts/calibrate_power_use.py); empty when that file has not been built."""
+    global _POWER_FACTORS
+    if _POWER_FACTORS is None:
+        path = PUBLIC / "_region" / "power_use.json"
+        _POWER_FACTORS = {}
+        if path.exists():
+            d = json.loads(path.read_text(encoding="utf-8"))
+            for slug, v in (d.get("lgus") or {}).items():
+                f = (d.get("utilities", {}).get(v.get("utility")) or {}).get("factors")
+                if f:
+                    _POWER_FACTORS[slug] = [float(x) for x in f]
+    return _POWER_FACTORS
+
+
 class PlaceData:
     """Per-building values of one LGU, looked up by building id."""
 
@@ -145,7 +167,10 @@ class PlaceData:
             "zv": table_columns(d / "building_zonal.bin", "BZVL"),
             "hz": table_columns(d / "building_hazard.bin", "BZHD"),
             "soc": table_columns(d / "building_socio.bin", "BSOC"),
+            "pw": table_columns(d / "building_power.bin", "BPWR"),
         }
+        # kWh per year of a building = weight x factor[sales class] of the utility serving this LGU
+        self.kwh_factors = power_factors().get(slug)
         # School pupils (on the school's main building) and hospital beds, from facility_capacity.json
         self.pupils: dict[bytes, float] = {}
         self.beds: dict[bytes, float] = {}
@@ -190,6 +215,19 @@ class PlaceData:
                         out[i]["pv"] = int(cols["pv"][r])
                         for c in ("_hh", "_car", "_moto", "_pov", "_pipe", "_san"):
                             out[i][c] = float(cols[c][r])
+                        # Per-building counts behind the heatmap, so buildings can be coloured by the same metric
+                        hh = float(cols["_hh"][r])
+                        for k, v in (("poor", hh * float(cols["_pov"][r])), ("car", float(cols["_car"][r])),
+                                     ("moto", float(cols["_moto"][r])), ("nopipe", hh * (1.0 - float(cols["_pipe"][r]))),
+                                     ("nosan", hh * (1.0 - float(cols["_san"][r])))):
+                            if round(v, 1) > 0:
+                                out[i][k] = round(v, 1)
+                elif name == "pw":
+                    if self.kwh_factors and float(cols["w"][r]) > 0:
+                        kwh = float(cols["w"][r]) * self.kwh_factors[int(cols["cls"][r]) & 3]
+                        out[i]["_kwh"] = kwh
+                        if kwh >= 1:
+                            out[i]["kwh"] = int(float(f"{kwh:.2g}"))  # two significant figures: few distinct values
                 elif name == "zv":
                     if int(cols["zv"][r]) > 0:
                         out[i]["zv"] = int(cols["zv"][r])
@@ -201,8 +239,10 @@ class PlaceData:
                 k = keys[i].tobytes()
                 if k in self.pupils:
                     out[i]["_pupils"] = self.pupils[k]
+                    out[i]["pup"] = int(self.pupils[k])
                 if k in self.beds:
                     out[i]["_beds"] = self.beds[k]
+                    out[i]["bed"] = int(self.beds[k])
         return out
 
 
@@ -264,6 +304,7 @@ class MassGrid:
             c["nosan"] += hh * (1.0 - attrs["_san"])
         c["pup"] += attrs.get("_pupils", 0.0)
         c["bed"] += attrs.get("_beds", 0.0)
+        c["kwh"] += attrs.get("_kwh", 0.0)
         el = attrs.get("el")
         if el in (2, 3, 4, 5):
             c["scored"] += 1

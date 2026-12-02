@@ -67,6 +67,25 @@ class TableTests(unittest.TestCase):
         self.assertEqual(a[1], {"res": 6.5, "brgy": "Alpha"})
         self.assertEqual(a[2], {})
 
+    def test_place_kwh(self):
+        pd = PlaceData.__new__(PlaceData)
+        pd.slug = "x"
+        pd.barangays = []
+        pd.pupils = {}
+        pd.beds = {}
+        pd.kwh_factors = [100.0, 10.0, 1.0, 5.0]
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "pw.bin"
+            n = 3
+            body = ids(1, 2, 3).tobytes() + np.array([2.0, 0.0, 30.0], "<f4").tobytes() + bytes([0, 1, 1]) + bytes([0, 0, 0]) + b"\0"
+            p.write_bytes(struct.pack("<4I", MAGICS["BPWR"], 1, n, 0) + body)
+            pd.tables = {"pw": table_columns(p, "BPWR")}
+        a = pd.attributes(ids(1, 2, 3, 9))
+        self.assertEqual(a[0], {"_kwh": 200.0, "kwh": 200})
+        self.assertEqual(a[1], {})  # zero weight
+        self.assertEqual(a[2], {"_kwh": 300.0, "kwh": 300})
+        self.assertEqual(a[3], {})
+
     def test_uuid_key(self):
         self.assertEqual(len(uuid_key("7e7339a5-7545-41c9-9090-7b2f5c4f0055")), 16)
         self.assertIsNone(uuid_key("way/123"))

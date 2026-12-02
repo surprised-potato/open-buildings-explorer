@@ -505,6 +505,7 @@ export function TwinViewport({
           powerGridFilters: snap.powerGridFilters,
           roadInventoryColorBy: snap.roadInventoryColorBy,
           socioHeatmapMetric: snap.socioHeatmapMetric,
+          socioHeatmapActive: Boolean(snap.layerState['socio-heatmap']?.visible),
           barangayChoropleth: snap.barangayChoropleth,
           selectedBarangayName: snap.selectedBarangayName,
           poiCategoryFilter: snap.poiCategoryFilter,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildSocioBuildingColor, getSocioBuildingLegend } from '../layers/builtins/heatMetrics';
 import {
   SOCIO_HEATMAP_METRICS,
   buildSocioHeatmapPaint,
@@ -7,8 +8,8 @@ import {
 } from '../layers/builtins/socioHeatmapLayer';
 
 describe('socio heatmap layer', () => {
-  it('covers the seven NOSEPT metrics', () => {
-    expect(SOCIO_HEATMAP_METRICS.map((m) => m.value)).toEqual(['poor', 'car', 'moto', 'nopipe', 'nosan', 'pup', 'bed']);
+  it('covers the seven NOSEPT metrics and modelled electricity use', () => {
+    expect(SOCIO_HEATMAP_METRICS.map((m) => m.value)).toEqual(['poor', 'car', 'moto', 'nopipe', 'nosan', 'pup', 'bed', 'kwh']);
     expect(socioHeatmapLayer.defaultVisible).toBe(false);
     expect(socioHeatmapLayer.category).toBe('civic');
   });
@@ -35,4 +36,17 @@ describe('socio heatmap layer', () => {
     const paint = buildSocioHeatmapPaint(undefined, 'hi', 'dark', 1);
     expect(JSON.stringify(paint['heatmap-weight'])).toContain('"poor"');
   });
+
+  for (const m of SOCIO_HEATMAP_METRICS) {
+    it(`colours buildings by their own ${m.value} value`, () => {
+      const e = buildSocioBuildingColor(m.value, 'dark') as unknown as unknown[];
+      expect(e[0]).toBe('step');
+      expect(e[1]).toEqual(['coalesce', ['get', m.value], 0]);
+      // grey base + 5 colours, one threshold each
+      expect(e).toHaveLength(2 + 1 + 2 * 5);
+      expect(m.buildingStops).toHaveLength(4);
+      expect([...m.buildingStops].sort((a, b) => a - b)).toEqual(m.buildingStops);
+      expect(getSocioBuildingLegend(m.value, 'light')).toHaveLength(6);
+    });
+  }
 });
