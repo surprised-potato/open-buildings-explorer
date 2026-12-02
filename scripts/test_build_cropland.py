@@ -35,5 +35,23 @@ class CroplandCellTests(unittest.TestCase):
         self.assertEqual((cells, n), ([], 0))
 
 
+class WaterEdgeTests(unittest.TestCase):
+    def test_shore_cell_found_on_land_side(self):
+        arr = np.full((25, 50), 40, dtype=np.uint8)
+        arr[:, 40:] = 80  # sea in the east of the second cell (15 land columns, 10 water columns)
+        cells = bc.water_edge_cells(arr, 123.0, 10.5, 0.0001)
+        self.assertEqual(len(cells), 1)
+        lon, lat, w = cells[0]
+        self.assertLess(lon, 123.0 + 40 * 0.0001)  # centroid of the land pixels, west of the shore
+        self.assertAlmostEqual(lon, 123.0 + 32.5 * 0.0001, places=6)
+        self.assertEqual(w, 10 * 25)
+
+    def test_open_sea_and_dry_land_are_not_anchors(self):
+        sea = np.full((25, 25), 80, dtype=np.uint8)
+        dry = np.full((25, 25), 40, dtype=np.uint8)
+        self.assertEqual(bc.water_edge_cells(sea, 123.0, 10.5, 0.0001), [])
+        self.assertEqual(bc.water_edge_cells(dry, 123.0, 10.5, 0.0001), [])
+
+
 if __name__ == "__main__":
     unittest.main()

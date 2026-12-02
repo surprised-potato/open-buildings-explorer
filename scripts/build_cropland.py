@@ -4,6 +4,7 @@
 Input : the place's WorldCover clip (landcover_tif in the region registry), boundaries.geojson
 Output: public/data/<place>/cropland_cells.json  (cells plus per-barangay totals)
         {"cell_m": 250, "cells": [[lon, lat, hectares, barangay_index], ...], "barangays": [names],
+         "fishing_cells": [[lon, lat, weight, barangay_index], ...],
          "barangay_ha": {name: hectares}, "source": ..., "min_ha": ...}
 
 Cells are 25 x 25 WorldCover pixels. A cell keeps its cropland area in hectares (pixel count x true pixel area at
@@ -28,6 +29,10 @@ from place import add_place_argument, current_place  # noqa: E402
 PLACE = current_place()
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CROPLAND = 40
+WATER_CLASSES = (80, 95)  # permanent water bodies (sea, rivers, fishponds) and mangroves
+NODATA = 0
+MIN_WATER_PX = 10       # a fishing anchor needs water in the cell ...
+MIN_LAND_SHARE = 0.25   # ... and enough land to stand on
 BLOCK = 25  # pixels per cell side; 25 x 10 m = 250 m
 MIN_HA = 0.5
 M_PER_DEG = 111_320.0
@@ -54,6 +59,37 @@ def cropland_cells(arr: np.ndarray, west: float, north: float, cs: float, block:
         else:
             cells.append((lon, lat, ha))
     return cells, dropped_ha, dropped_n
+
+
+def water_edge_cells(arr: np.ndarray, west: float, north: float, cs: float,
+                     block: int = BLOCK) -> list[tuple[float, float, float]]:
+    """Fishing anchors: cells holding both water/mangrove and land, placed at the land pixels' centroid.
+
+    Weight is the smaller of the water and land pixel counts (a shore cell outranks open sea or dry land).
+    """
+    nrows, ncols = arr.shape
+    r_blocks, c_blocks = math.ceil(nrows / block), math.ceil(ncols / block)
+    shape = (r_blocks * block, c_blocks * block)
+    water = np.zeros(shape, dtype=bool)
+    land = np.zeros(shape, dtype=bool)
+    water[:nrows, :ncols] = np.isin(arr, WATER_CLASSES)
+    land[:nrows, :ncols] = (arr != NODATA) & ~np.isin(arr, WATER_CLASSES)
+
+    def per_block(a: np.ndarray) -> np.ndarray:
+        return a.reshape(r_blocks, block, c_blocks, block).sum(axis=(1, 3))
+
+    n_water, n_land = per_block(water), per_block(land)
+    rows_idx = np.broadcast_to(np.arange(shape[0])[:, None], shape)
+    cols_idx = np.broadcast_to(np.arange(shape[1])[None, :], shape)
+    sum_r = per_block(np.where(land, rows_idx, 0))
+    sum_c = per_block(np.where(land, cols_idx, 0))
+    out: list[tuple[float, float, float]] = []
+    ok = (n_water >= MIN_WATER_PX) & (n_land >= MIN_LAND_SHARE * block * block)
+    for r, c in zip(*np.nonzero(ok)):
+        rr = sum_r[r, c] / n_land[r, c] + 0.5
+        cc = sum_c[r, c] / n_land[r, c] + 0.5
+        out.append((west + cc * cs, north - rr * cs, float(min(n_water[r, c], n_land[r, c]))))
+    return out
 
 
 def assign_barangays(cells: list[tuple[float, float, float]], polys: list[tuple[str, Any]]) -> list[int]:
@@ -102,6 +138,9 @@ def main() -> None:
     kept = [(c, b) for c, b in zip(cells, brgy_idx) if b >= 0]
     outside_ha = sum(c[2] for c, b in zip(cells, brgy_idx) if b < 0)
     names = [n for n, _ in polys]
+    fish = water_edge_cells(arr, west, north, cs)
+    fish_idx = assign_barangays(fish, polys)
+    fish_kept = [(c, b) for c, b in zip(fish, fish_idx) if b >= 0]
     ha_by: dict[str, float] = {}
     for (lon, lat, ha), b in kept:
         ha_by[names[b]] = ha_by.get(names[b], 0.0) + ha
@@ -112,6 +151,9 @@ def main() -> None:
         "barangays": names,
         "cells": [[round(lon, 5), round(lat, 5), round(ha, 2), b] for (lon, lat, ha), b in kept],
         "barangay_ha": {k: round(v, 1) for k, v in sorted(ha_by.items())},
+        "fishing_cells": [[round(lon, 5), round(lat, 5), round(w, 1), b] for (lon, lat, w), b in fish_kept],
+        "fishing_note": "Fishing and aquaculture anchors: cells with WorldCover water (80) or mangrove (95) and land, "
+                        "at the land centroid; weight = min(water, land) pixels.",
         "dropped_small_cells": {"count": dropped_n, "hectares": round(dropped_ha, 1)},
         "outside_barangays_ha": round(outside_ha, 1),
     }
@@ -119,7 +161,7 @@ def main() -> None:
     out.write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     total = sum(ha_by.values())
     print(f"{len(kept)} cells, {total:,.0f} ha in {len(ha_by)} barangays; dropped {dropped_n} small cells "
-          f"({dropped_ha:,.0f} ha), outside barangays {outside_ha:,.0f} ha -> {out}")
+          f"({dropped_ha:,.0f} ha), outside barangays {outside_ha:,.0f} ha; {len(fish_kept)} fishing anchors -> {out}")
 
 
 if __name__ == "__main__":
