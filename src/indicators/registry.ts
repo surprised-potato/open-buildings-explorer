@@ -426,7 +426,7 @@ export function formatIndicator(ind: Indicator, v: number | null, withUnit = tru
       s = `${int(v)} km`;
       break;
     case 'mwh':
-      s = v >= 1e4 ? `${(v / 1e3).toFixed(0)} GWh` : `${int(v)} MWh`;
+      s = v >= 1e3 ? `${(v / 1e3).toFixed(v < 1e5 ? 1 : 0)} GWh` : `${int(v)} MWh`;
       break;
     default:
       s = dec(v);

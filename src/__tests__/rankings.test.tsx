@@ -1,0 +1,91 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { createElement } from 'react';
+import { describe, expect, it } from 'vitest';
+import { RankingsView } from '../components/reports/RankingsView';
+import { classOf, quantileBreaks, rankingColumns, rankingCsv, rankingTable, sortRows } from '../indicators/rankings';
+import { INDICATOR_BY_ID } from '../indicators/registry';
+import type { BarangayBundle } from '../utils/barangayData';
+import { buildProvince, regionalInputs } from '../reports/units';
+
+const readPath = <T,>(p: string): T | null => (existsSync(p) ? (JSON.parse(readFileSync(p, 'utf8')) as T) : null);
+const files: Array<[keyof BarangayBundle, string]> = [
+  ['analytics', 'barangay_analytics.json'], ['demographics', 'barangay_demographics.json'], ['demand', 'barangay_demand.json'],
+  ['typology', 'barangay_typology.json'], ['landcover', 'barangay_landcover.json'], ['employment', 'barangay_employment.json'],
+  ['property', 'barangay_property.json'], ['electrification', 'building_electrification.json'], ['firstSeen', 'building_first_seen.json'],
+  ['population', 'building_population.json'], ['place', 'place.json'], ['manifest', 'manifest.json'], ['zonal', 'building_zonal.json'],
+];
+const bundle = (slug: string) =>
+  Object.fromEntries([['slug', slug], ...files.map(([k, f]) => [k, readPath(`public/data/${slug}/${f}`)])]) as unknown as BarangayBundle;
+const slugs = (JSON.parse(readFileSync('public/data/places.json', 'utf8')) as { places: Array<{ slug: string }> }).places.map((p) => p.slug);
+const province = buildProvince(
+  slugs.map(bundle),
+  'Negros Occidental',
+  regionalInputs(
+    readPath('public/data/_region/power_use.json'),
+    readPath('public/data/_region/road_inventory_index.json'),
+    readPath('public/data/_region/travel_model_lgu_flows.json')
+  )
+);
+
+describe('rankings table', () => {
+  it('puts ranked columns first and ranks only where rankAt allows', () => {
+    const cols = rankingColumns('economy');
+    const firstUnranked = cols.findIndex((c) => !c.rankAt.includes('lgu'));
+    expect(cols.slice(firstUnranked).every((c) => !c.rankAt.includes('lgu'))).toBe(true);
+    const t = rankingTable('economy', province.lgus);
+    expect(t.rows).toHaveLength(province.lgus.length);
+    expect(t.rows.every((r) => r.cells['jobs-per-resident'].rank === null)).toBe(true);
+    expect(t.rows.some((r) => r.cells['nonfarm-share'].rank === 1)).toBe(true);
+  });
+
+  it('sorts best first by direction, missing values last, and reverses', () => {
+    const t = rankingTable('people', province.lgus);
+    const best = sortRows(t, 'poverty', 'best').map((r) => r.cells.poverty.value).filter((v) => v !== null) as number[];
+    expect(best).toEqual([...best].sort((a, b) => a - b)); // lower poverty is better
+    const worst = sortRows(t, 'poverty', 'worst');
+    expect(worst[0].cells.poverty.value).toBe(Math.max(...best));
+    expect(sortRows(t, 'population')[0].unit.lgu).toBe('bacolod');
+  });
+
+  it('CSV has one line per LGU, raw values, rank columns and sources', () => {
+    const t = rankingTable('transport', province.lgus);
+    const csv = rankingCsv(t).split('\n');
+    expect(csv[0]).toContain('Road length');
+    expect(csv[0]).toContain('Road length: rank');
+    const bacolod = csv.find((l) => l.startsWith('Bacolod'))!;
+    const km = INDICATOR_BY_ID.get('road-km')!.get(province.lgus.find((u) => u.lgu === 'bacolod')!)!;
+    expect(bacolod.split(',')[2]).toBe(String(+km.toPrecision(8)));
+    expect(csv.filter((l) => l.startsWith('# ')).length).toBe(t.columns.length);
+  });
+
+  it('quantile classes cover the range', () => {
+    const vals = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const b = quantileBreaks(vals);
+    expect(b).toHaveLength(4);
+    expect(classOf(1, b)).toBe(0);
+    expect(classOf(10, b)).toBe(4);
+  });
+});
+
+describe('rankings view', () => {
+  it('renders the lens table, sorts on a header click and opens an LGU', () => {
+    window.localStorage.removeItem('twin.rankingsLens');
+    const opened: string[] = [];
+    const shapes = province.lgus.map((u, i) => ({ lgu: u.lgu!, rings: [[[i, 0], [i + 1, 0], [i + 1, 1], [i, 0]] as Array<[number, number]>] }));
+    render(createElement(RankingsView, { province, shapes, onOpenLgu: (s: string) => opened.push(s) }));
+    const rows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows()).toHaveLength(province.lgus.length);
+    expect(rows()[0].textContent).toContain('Bacolod'); // largest population first
+
+    fireEvent.click(screen.getByRole('button', { name: /Residents/ })); // same column again: reverse
+    expect(rows()[0].textContent).not.toContain('Bacolod');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Health' }));
+    expect(screen.getByRole('button', { name: /Hospital beds per 1,000/ })).toBeTruthy();
+
+    fireEvent.click(within(rows()[0]).getByRole('button'));
+    expect(opened).toHaveLength(1);
+    expect(screen.getByRole('img', { name: /by LGU/ }).querySelectorAll('path.rankings-lgu')).toHaveLength(province.lgus.length);
+  });
+});

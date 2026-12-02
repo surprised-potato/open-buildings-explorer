@@ -7,6 +7,7 @@ import {
   Droplets,
   FileText,
   Landmark,
+  ListOrdered,
   LayoutDashboard,
   MapPin,
   Printer,
@@ -39,6 +40,7 @@ import { loadRoadInventory, loadRoadInventoryIndex, type RoadInventoryFile, type
 import { loadWaterCandidates } from '../watershed/loader';
 import type { WatershedCandidates } from '../watershed/types';
 import { RoadSegmentTable, type Bbox } from './reports/RoadSegmentTable';
+import { RankingsView } from './reports/RankingsView';
 import {
   loadProvince,
   parseScopeKey,
@@ -70,6 +72,8 @@ const TOPIC_ICONS: Record<string, LucideIcon> = {
 };
 
 const TOPIC_KEY = 'twin.reportTopic';
+/** Pseudo-topic: the LGU rankings table instead of a report. */
+const RANKINGS = 'rankings';
 const HASH_KEY = 'reports';
 
 /** "electricity:main@lgu/talisay" ⇄ topic, view and scope, for the shareable hash. */
@@ -117,7 +121,8 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
     return { topic: storedTopic() ?? 'overview', view: null as string | null, scope };
   });
   const [scope, setScope] = useState<ReportScope>(initial.scope);
-  const [topicId, setTopicId] = useState(findTopic(initial.topic).id);
+  const [topicId, setTopicId] = useState(initial.topic === RANKINGS ? RANKINGS : findTopic(initial.topic).id);
+  const rankings = topicId === RANKINGS;
   const [viewId, setViewId] = useState<string | null>(initial.view);
 
   // ------------------------------------------------------------ province data (all LGUs, loaded once)
@@ -147,12 +152,13 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(TOPIC_KEY, topic.id);
+      window.localStorage.setItem(TOPIC_KEY, rankings ? RANKINGS : topic.id);
     } catch {
       /* storage blocked */
     }
-    if (data) writeHash(`${topic.id}${view && views.length > 1 ? `:${view.id}` : ''}@${scopeKey(data.scope)}`);
-  }, [topic.id, view, views.length, data]);
+    if (rankings) writeHash(`${RANKINGS}@province`);
+    else if (data) writeHash(`${topic.id}${view && views.length > 1 ? `:${view.id}` : ''}@${scopeKey(data.scope)}`);
+  }, [rankings, topic.id, view, views.length, data]);
   useEffect(() => () => writeHash(null), []);
 
   // ------------------------------------------------------------ per-LGU extras: POI pins, dark clusters
@@ -223,7 +229,7 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
   }, [wantsRoadIndex]);
 
   // ------------------------------------------------------------ simulation (LGU open on the map only)
-  const wantsSim = Boolean(view?.needsSim && isActivePlace);
+  const wantsSim = Boolean(!rankings && view?.needsSim && isActivePlace);
   const wantsCorridors = Boolean(view?.needsCorridors && isActivePlace);
   const wantsTally = Boolean(view?.needsTripTally && isActivePlace);
   const [bg, setBg] = useState<{ running: boolean; progress: number; error: string | null }>({ running: false, progress: 0, error: null });
@@ -454,6 +460,20 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
       <div className="reports-layout">
         <nav className="reports-side scrollable-panel" aria-label="Report topics">
           <div className="report-list" role="listbox" aria-label="Topics">
+            <button
+              type="button"
+              role="option"
+              aria-selected={rankings}
+              className={`report-item ${rankings ? 'active' : ''}`}
+              onClick={() => setTopicId(RANKINGS)}
+              title="Rank the LGUs by any indicator of a lens"
+            >
+              <span className="report-item-icon" aria-hidden="true"><ListOrdered size={16} /></span>
+              <span className="report-item-text">
+                <span className="report-item-title">LGU rankings</span>
+                <span className="report-item-desc">All 32 LGUs side by side, by lens, with a map.</span>
+              </span>
+            </button>
             {TOPICS.map((t) => {
               const Icon = TOPIC_ICONS[t.id] ?? FileText;
               return (
@@ -461,8 +481,8 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
                   key={t.id}
                   type="button"
                   role="option"
-                  aria-selected={t.id === topic.id}
-                  className={`report-item ${t.id === topic.id ? 'active' : ''}`}
+                  aria-selected={!rankings && t.id === topic.id}
+                  className={`report-item ${!rankings && t.id === topic.id ? 'active' : ''}`}
                   onClick={() => {
                     setTopicId(t.id);
                     setViewId(null);
@@ -481,6 +501,19 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
         </nav>
 
         <div className="reports-main scrollable-panel" ref={mainRef}>
+          {rankings && province && (
+            <section className="report-preview rankings-preview">
+              <RankingsView
+                province={province}
+                onOpenLgu={(slug) => {
+                  setTopicId('overview');
+                  setViewId(null);
+                  go({ level: 'lgu', lgu: slug });
+                }}
+              />
+            </section>
+          )}
+          {!rankings && (
           <div className="report-toolbar">
             {views.length > 1 && (
               <div className="segmented-control report-views" role="tablist" aria-label={`${topic.title} views`}>
@@ -573,6 +606,7 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
               </button>
             </section>
           </div>
+          )}
 
           <section className="report-preview" aria-live="polite">
             {!province && !loadError && (
@@ -587,11 +621,11 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
                 <button type="button" className="btn" onClick={() => setAttempt((a) => a + 1)}>Retry</button>
               </p>
             )}
-            {wantsSim && bg.running && (
+            {!rankings && wantsSim && bg.running && (
               <p className="report-note">Preparing this report: simulating the morning peak in the background. The map and other reports stay usable.</p>
             )}
-            {report && !(wantsSim && bg.running) && <ReportView report={report} onOpenRow={(id) => go(scopeOfUnitId(id))} />}
-            {report && topic.id === 'roads' && view?.id === 'segments' && roadInventory && (
+            {!rankings && report && !(wantsSim && bg.running) && <ReportView report={report} onOpenRow={(id) => go(scopeOfUnitId(id))} />}
+            {!rankings && report && topic.id === 'roads' && view?.id === 'segments' && roadInventory && (
               <RoadSegmentTable
                 file={roadInventory}
                 barangay={data?.scope.level === 'barangay' ? data.subject.name : null}
