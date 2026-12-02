@@ -287,3 +287,39 @@
   color: var(--text-secondary);
   border: 1px solid var(--border-subtle);
 }
+
+/* ---------- Inspector: lens tab (src/components/inspector/LensPanel.tsx) ---------- */
+.lens-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.lens-chip {
+  padding: 3px 9px; border-radius: 999px; font-size: 11px; cursor: pointer;
+  border: 1px solid var(--border-subtle); background: var(--bg-surface-elevated); color: var(--text-secondary);
+}
+.lens-chip:hover { color: var(--text-primary); }
+.lens-chip.active { background: var(--accent, #2563eb); border-color: transparent; color: #fff; }
+.lens-desc { margin-top: 0; }
+.lens-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lens-row {
+  padding: 7px 9px; border-radius: var(--radius-sm);
+  background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle);
+}
+.lens-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.lens-label { font-size: 11.5px; color: var(--text-secondary); min-width: 0; }
+.lens-value { font-size: 13px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.lens-row-meta { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 10.5px; color: var(--text-muted); }
+.lens-row-meta .insp-chip { font-size: 10.5px; padding: 1px 7px; font-variant-numeric: tabular-nums; }
+.lens-norank { font-style: italic; }
+.lens-compare { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lens-tier {
+  margin-left: auto; width: 16px; height: 16px; border-radius: 4px; display: inline-grid; place-items: center;
+  font-size: 9.5px; font-weight: 700; border: 1px solid var(--border-subtle); color: var(--text-secondary);
+}
+.lens-tier.tier-A { border-color: var(--status-good); color: var(--status-good); }
+.lens-tier.tier-C { border-style: dashed; }
+.lens-strip { margin-top: 6px; }
+.lens-strip-track { position: relative; height: 10px; border-bottom: 1px solid var(--border-subtle); }
+.lens-strip-tick { position: absolute; bottom: 0; width: 1px; height: 6px; background: var(--viz-ref); transform: translateX(-50%); }
+.lens-strip-mark {
+  position: absolute; bottom: -3px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent, #2563eb); border: 1.5px solid var(--bg-surface-elevated); transform: translateX(-50%);
+}
+.lens-strip-ends { display: flex; justify-content: space-between; font-size: 9.5px; color: var(--text-muted); margin-top: 3px; font-variant-numeric: tabular-nums; }

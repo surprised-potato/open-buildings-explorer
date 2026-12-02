@@ -1,0 +1,66 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createElement } from 'react';
+import { describe, expect, it } from 'vitest';
+import { LensPanel } from '../components/inspector/LensPanel';
+import { INDICATOR_BY_ID, formatIndicator } from '../indicators/registry';
+import type { BarangayBundle } from '../utils/barangayData';
+import { buildProvince, regionalInputs, type ProvinceData } from '../reports/units';
+
+const readPath = <T,>(p: string): T | null => (existsSync(p) ? (JSON.parse(readFileSync(p, 'utf8')) as T) : null);
+const read = <T,>(slug: string, f: string): T | null => readPath<T>(`public/data/${slug}/${f}`);
+const files: Array<[keyof BarangayBundle, string]> = [
+  ['analytics', 'barangay_analytics.json'], ['demographics', 'barangay_demographics.json'], ['demand', 'barangay_demand.json'],
+  ['typology', 'barangay_typology.json'], ['landcover', 'barangay_landcover.json'], ['employment', 'barangay_employment.json'],
+  ['property', 'barangay_property.json'], ['electrification', 'building_electrification.json'], ['firstSeen', 'building_first_seen.json'],
+  ['population', 'building_population.json'], ['place', 'place.json'], ['manifest', 'manifest.json'], ['zonal', 'building_zonal.json'],
+];
+const bundle = (slug: string) => Object.fromEntries([['slug', slug], ...files.map(([k, f]) => [k, read(slug, f)])]) as unknown as BarangayBundle;
+
+const slugs = (JSON.parse(readFileSync('public/data/places.json', 'utf8')) as { places: Array<{ slug: string }> }).places.map((p) => p.slug);
+const province: ProvinceData = buildProvince(
+  slugs.map(bundle),
+  'Negros Occidental',
+  regionalInputs(
+    readPath('public/data/_region/power_use.json'),
+    readPath('public/data/_region/road_inventory_index.json'),
+    readPath('public/data/_region/travel_model_lgu_flows.json')
+  )
+);
+const load = () => Promise.resolve(province);
+
+describe('lens panel', () => {
+  it('shows an LGU ranked among all LGUs, and switches lens', async () => {
+    window.localStorage.removeItem('twin.inspectorLens');
+    render(createElement(LensPanel, { scope: { level: 'lgu', lgu: 'bacolod' }, load }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'People & welfare' })).toBeTruthy());
+    const list = screen.getByRole('list', { name: 'People & welfare indicators' });
+    expect(within(list).getAllByText(`#1 of ${province.lgus.length}`).length).toBeGreaterThan(0); // largest population
+    const bacolod = province.lgus.find((u) => u.lgu === 'bacolod')!;
+    const pov = INDICATOR_BY_ID.get('poverty')!;
+    expect(within(list).getByText(formatIndicator(pov, pov.get(bacolod)))).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Transport & mobility' }));
+    const transport = screen.getByRole('list', { name: 'Transport & mobility indicators' });
+    expect(within(transport).getByText('Road length')).toBeTruthy();
+    expect(window.localStorage.getItem('twin.inspectorLens')).toBe('transport');
+  });
+
+  it('ranks a barangay among its LGU\'s barangays, and leaves spread LGU figures unranked', async () => {
+    window.localStorage.setItem('twin.inspectorLens', 'people');
+    const lgu = province.lgus.find((u) => u.lgu === 'bacolod')!;
+    const b = lgu.children[0];
+    render(createElement(LensPanel, { scope: { level: 'barangay', lgu: 'bacolod', barangay: b.name }, load }));
+    await waitFor(() => expect(screen.getByRole('list', { name: 'People & welfare indicators' })).toBeTruthy());
+    const rows = screen.getAllByRole('listitem');
+    const poverty = rows.find((r) => r.textContent?.includes('Households in poverty'))!;
+    expect(poverty.textContent).toContain('not ranked');
+    const residents = rows.find((r) => r.textContent?.startsWith('Residents'))!;
+    expect(residents.textContent).toContain(`of ${lgu.children.length}`);
+    expect(residents.textContent).toContain('of LGU');
+    // Transport road figures exist for LGUs only.
+    expect(screen.queryByRole('tab', { name: 'Transport & mobility' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Transport & mobility' }));
+    expect(screen.queryByText('Road length')).toBeNull();
+  });
+});

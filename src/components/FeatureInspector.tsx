@@ -36,6 +36,7 @@ import { BuildingInspector } from './inspector/BuildingInspector';
 import { TrackRecordForm } from './inspector/TrackRecordForm';
 import { BarangayInspector } from './inspector/BarangayInspector';
 import { LguInspector } from './inspector/LguInspector';
+import { LensPanel } from './inspector/LensPanel';
 import { RoadInspector } from './inspector/RoadInspector';
 import { CampusInspector } from './inspector/CampusInspector';
 import { CroplandInspector } from './inspector/CroplandInspector';
@@ -56,6 +57,7 @@ interface FeatureInspectorProps {
 }
 
 const INSPECTOR_MODE_KEY = 'twin.inspectorMode';
+type InspectorMode = 'overview' | 'lenses' | 'details';
 
 export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps = {}) {
   const {
@@ -75,14 +77,15 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
   const [poisExpanded, setPoisExpanded] = useState(false);
   const [curationBusy, setCurationBusy] = useState(false);
   const [curationStatus, setCurationStatus] = useState<string | null>(null);
-  const [inspectorMode, setInspectorModeState] = useState<'overview' | 'details'>(() => {
+  const [inspectorMode, setInspectorModeState] = useState<InspectorMode>(() => {
     try {
-      return window.localStorage.getItem(INSPECTOR_MODE_KEY) === 'details' ? 'details' : 'overview';
+      const m = window.localStorage.getItem(INSPECTOR_MODE_KEY);
+      return m === 'details' || m === 'lenses' ? m : 'overview';
     } catch {
       return 'overview';
     }
   });
-  const setInspectorMode = (m: 'overview' | 'details') => {
+  const setInspectorMode = (m: InspectorMode) => {
     setInspectorModeState(m);
     try {
       window.localStorage.setItem(INSPECTOR_MODE_KEY, m);
@@ -151,6 +154,9 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
   const isLgu = selectedFeature?.layerId === 'lgu-boundary';
   const lguLayerOn = Boolean(layerState['lgu-boundary']?.visible);
   const lguPlace = typeof props.lgu === 'string' && props.lgu ? props.lgu : PLACE_SLUG;
+  // Lenses exist for LGUs and barangays only; buildings show their overview while that tab is remembered.
+  const buildingMode = inspectorMode === 'lenses' ? 'overview' : inspectorMode;
+  const shownMode: InspectorMode = isBarangay || isLgu ? inspectorMode : buildingMode;
   /** Cycle between the two panels: the LGU, and the barangay that is highlighted on the map. */
   const selectLgu = (place: string) =>
     setSelectedFeature({
@@ -572,16 +578,16 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
         )}
         {(isBuildingFeature || isBarangay || isLgu || isBuildingRecord) && (
           <div className="insp-tabs segmented-control" role="tablist" aria-label="Inspector view">
-            {(['overview', 'details'] as const).map((m) => (
+            {((isBarangay || isLgu) ? (['overview', 'lenses', 'details'] as const) : (['overview', 'details'] as const)).map((m) => (
               <button
                 key={m}
                 type="button"
                 role="tab"
-                aria-selected={inspectorMode === m}
-                className={`segmented-btn ${inspectorMode === m ? 'active' : ''}`}
+                aria-selected={shownMode === m}
+                className={`segmented-btn ${shownMode === m ? 'active' : ''}`}
                 onClick={() => setInspectorMode(m)}
               >
-                {m === 'overview' ? 'Overview' : 'Details'}
+                {m === 'overview' ? 'Overview' : m === 'lenses' ? 'Lenses' : 'Details'}
               </button>
             ))}
           </div>
@@ -641,7 +647,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
               });
             return (
               <BuildingInspector
-                mode={inspectorMode}
+                mode={buildingMode}
                 props={buildingRecordProps}
                 gersId={existing?.targetId ?? (typeof props.targetId === 'string' && props.targetId ? props.targetId : null)}
                 place={existing?.place ?? PLACE_SLUG}
@@ -658,7 +664,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
         )}
         {isBuildingFeature && (
           <BuildingInspector
-            mode={inspectorMode}
+            mode={buildingMode}
             props={props}
             gersId={gersId}
             place={buildingPlace}
@@ -667,10 +673,14 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
             highlightedPoiId={selectedFeature.highlightedPoiId}
           />
         )}
-        {isBarangay && barangayName && (
+        {isBarangay && barangayName && inspectorMode === 'lenses' && (
+          <LensPanel scope={{ level: 'barangay', lgu: barangayPlace, barangay: barangayName }} />
+        )}
+        {isBarangay && barangayName && inspectorMode !== 'lenses' && (
           <BarangayInspector mode={inspectorMode} name={barangayName} place={barangayPlace} onFitBounds={onFitBounds} />
         )}
-        {isLgu && lguLayerOn && (
+        {isLgu && lguLayerOn && inspectorMode === 'lenses' && <LensPanel scope={{ level: 'lgu', lgu: lguPlace }} />}
+        {isLgu && lguLayerOn && inspectorMode !== 'lenses' && (
           <LguInspector
             mode={inspectorMode}
             place={lguPlace}

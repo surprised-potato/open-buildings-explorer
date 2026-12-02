@@ -395,3 +395,41 @@ export function rankTable(ind: Indicator, units: ReportUnit[]): Array<{ unit: Re
     return { ...r, rank: lastRank };
   });
 }
+
+export const TIER_LABELS: Record<Tier, string> = {
+  A: 'Published count',
+  B: 'Derived from published data',
+  C: 'Modelled or assumed',
+};
+
+const int = (v: number) => Math.round(v).toLocaleString('en-PH');
+const dec = (v: number) => (Math.abs(v) >= 100 ? int(v) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
+
+/** An indicator value as text, with its unit where the format does not carry one. */
+export function formatIndicator(ind: Indicator, v: number | null, withUnit = true): string {
+  if (v === null) return '–';
+  let s: string;
+  switch (ind.format) {
+    case 'count':
+      s = int(v);
+      break;
+    case 'pct':
+      s = `${v.toFixed(Math.abs(v) < 10 ? 1 : 0)}%`;
+      break;
+    case 'peso':
+      s = v >= 1e9 ? `₱${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `₱${(v / 1e6).toFixed(1)}M` : `₱${int(v)}`;
+      break;
+    case 'ha':
+      s = `${int(v)} ha`;
+      break;
+    case 'km':
+      s = `${int(v)} km`;
+      break;
+    case 'mwh':
+      s = v >= 1e4 ? `${(v / 1e3).toFixed(0)} GWh` : `${int(v)} MWh`;
+      break;
+    default:
+      s = dec(v);
+  }
+  return withUnit && ind.unit ? `${s} ${ind.unit}` : s;
+}
