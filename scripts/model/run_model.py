@@ -263,7 +263,7 @@ def main() -> int:
                                         "Target shares: the calibrated Bacolod state's (from Metro Cebu HIS 2014), matched on trips produced in Bacolod; other LGUs' shares follow from their ownership segments"],
                         "scope": ["Closed province: no trips to Negros Oriental; the airport and passenger ports draw access trips only (special generators)",
                                   "Trucks (21,472 registered in 2021, NOSEPT Table 12.2) and intercity buses are not modelled: no freight O-D data"]},
-        "data_sources": ["PSA 2020 CPH age bands per barangay", "JICA Metro Cebu HIS 2014 (Supporting Report 1)",
+        "data_sources": ["PSA 2024 POPCEN barangay totals with 2020 CPH age bands shifted to 2024", "JICA Metro Cebu HIS 2014 (Supporting Report 1)",
                          "JICA-DPWH Regional Growth Centers study 2003-04 (Metro Bacolod, validation only)",
                          "MMUTIS 1996 / MUCEP manual (trip-time ceiling)", "OpenStreetMap snapshot 2026-11-26",
                          "MKJI 1997 / PKJI 2014 capacity method",

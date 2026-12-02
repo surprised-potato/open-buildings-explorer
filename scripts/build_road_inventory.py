@@ -552,7 +552,7 @@ def apply_lane_model(segments: list[Segment], place: Place) -> dict[str, Any]:
     urban_tree = service_roads.urban_areas(place.out_dir)
     fr = lane_model.FrictionIndex(place.out_dir)
     ovr = lane_model.load_overrides(place.slug)
-    pop = float(place.population_2020 or 0)
+    pop = float(place.population or 0)
     counts: Counter[str] = Counter()
     for s in segments:
         mid = segment_position(s)

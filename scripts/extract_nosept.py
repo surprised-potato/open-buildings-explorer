@@ -3,7 +3,7 @@
 
 Input : data/sources/nosept-2022/*.pdf (download list in SOURCE_URLS.txt; Provincial Planning and Development
         Office, https://www.negros-occ.gov.ph/new-full-disclosure/ -> "NOSEPT 2022")
-        public/data/<lgu>/barangay_demographics.json (PSA 2020, for the cross-checks)
+        public/data/<lgu>/barangay_demographics.json (PSA census population, for the cross-checks)
         config/demographics/nosept_2022_overrides.json (hand-checked values for what the PDFs lack or garble)
 Output: config/demographics/nosept_2022.json
 
@@ -377,7 +377,7 @@ def psa_totals() -> dict:
         a514 = sum(r.get("age_5_14") or 0 for r in rows)
         a1524 = sum(r.get("age_15_24") or 0 for r in rows)
         a04 = sum(r.get("age_0_4") or 0 for r in rows)
-        out[slug] = {"population_2020": int(pop), "age_0_4": int(a04), "age_5_14": int(a514), "age_15_24": int(a1524)}
+        out[slug] = {"population": int(pop), "population_year": int(d.get("population_year", 2020)), "age_0_4": int(a04), "age_5_14": int(a514), "age_15_24": int(a1524)}
     return out
 
 
@@ -405,18 +405,20 @@ def main() -> int:
         lgu[s]["road_km_from_bacolod"] = km
     src["road_km_from_bacolod"] = "12.6 (DPWH)"
 
-    # Checks against PSA 2020.
+    # Checks against the PSA census population in barangay_demographics.json (2024 POPCEN once rebuilt).
     for s, r in lgu.items():
         p = psa.get(s)
         if not p:
             continue
-        r["population_2020_psa"] = p["population_2020"]
+        r["population_psa"] = p["population"]
+        r["population_psa_year"] = p["population_year"]
         if "households_2015" in r and r.get("hh_size_2015"):
             implied = r["households_2015"] * r["hh_size_2015"]
-            # 2015 population, so allow growth to 2020 (province grew ~1%/yr)
-            ratio = p["population_2020"] / implied
-            if not 0.95 <= ratio <= 1.20:
-                probs.add(f"{s}: PSA 2020 population / (2015 households x size) = {ratio:.2f}")
+            # 2015 population, so allow growth to the census year (province grew ~1%/yr)
+            ratio = p["population"] / implied
+            hi = 1.0 + 0.04 * (p["population_year"] - 2015)
+            if not 0.95 <= ratio <= hi:
+                probs.add(f"{s}: PSA {p['population_year']} population / (2015 households x size) = {ratio:.2f}")
         # Enrolment vs the school-age population (shares of PSA age bands, single years assumed even).
         for key, base, lo, hi in (
             ("kinder", 0.2 * p["age_0_4"] + 0.1 * p["age_5_14"], 0.4, 1.6),  # age 5

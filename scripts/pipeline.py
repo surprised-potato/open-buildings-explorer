@@ -80,7 +80,8 @@ def _bir(p: Place) -> list[Path]:
 
 
 def _psa(p: Place) -> list[Path]:
-    return [REPO_ROOT / "data" / "psa" / "2020_popn_single_age_admin4.xlsx", REPO_ROOT / "data" / "psa" / "2024_popcen_NIR_admin4.xlsx"]
+    return [REPO_ROOT / "data" / "psa" / "2020_popn_single_age_admin4.xlsx", REPO_ROOT / "data" / "psa" / "2024_popcen_NIR_admin4.xlsx",
+            REPO_ROOT / "data" / "psa" / "2024_household_pop_age_NIR.csv"]
 
 
 REGION_OSM = REPO_ROOT / "data" / "osm" / "negros-occidental"
@@ -555,7 +556,7 @@ def main() -> int:
             print(f"{st.name:<16} {'[net] ' if st.network else '      '}{st.description}")
         print()
         for p in all_places():
-            print(f"{p.slug:<20} {p.status:<8} {p.kind:<13} {p.barangay_count:>3} barangays  {p.population_2020:>9,}")
+            print(f"{p.slug:<20} {p.status:<8} {p.kind:<13} {p.barangay_count:>3} barangays  {p.population:>9,} ({p.population_year})")
         return 0
 
     if args.all:

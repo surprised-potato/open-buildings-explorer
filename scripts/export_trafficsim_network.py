@@ -990,7 +990,7 @@ def population_home_factors(
     home_w        each building's base home weight (0 for non-residential)
     cell_pop      raw grid population per cell
     cell_barangay barangay index of each cell (-1 outside the city)
-    psa_pop       PSA 2020 population per barangay; the grid is rescaled to these totals
+    psa_pop       PSA census population per barangay (2024 POPCEN); the grid is rescaled to these totals
 
     A cell's density is its (rescaled) population per unit of home weight; the factor compares it with
     the barangay average, blended with 1 and clipped. The grid only redistributes people between cells

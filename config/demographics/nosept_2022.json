@@ -29,7 +29,8 @@
  "lgus": {
   "bacolod": {
    "name": "Bacolod City",
-   "population_2020_psa": 600783,
+   "population_psa": 624787,
+   "population_psa_year": 2024,
    "hh_size_2015": 4.3,
    "_override_notes": {
     "hh_size_2015": "assumed",
@@ -62,7 +63,8 @@
    "elementary_enrolment": 24321,
    "elementary_school_year": "2020-2021",
    "road_km_from_bacolod": 21.5,
-   "population_2020_psa": 191210
+   "population_psa": 192993,
+   "population_psa_year": 2024
   },
   "binalbagan": {
    "name": "Binalbagan",
@@ -83,7 +85,8 @@
    "shs_enrolment": 2529,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 64.0,
-   "population_2020_psa": 71407
+   "population_psa": 72594,
+   "population_psa_year": 2024
   },
   "cadiz": {
    "name": "Cadiz City",
@@ -104,7 +107,8 @@
    "jhs_enrolment": 13959,
    "jhs_school_year": "2020-2021",
    "road_km_from_bacolod": 65.2,
-   "population_2020_psa": 158544
+   "population_psa": 161558,
+   "population_psa_year": 2024
   },
   "calatrava": {
    "name": "Calatrava",
@@ -125,7 +129,8 @@
    "shs_enrolment": 2051,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 129.9,
-   "population_2020_psa": 82540
+   "population_psa": 83813,
+   "population_psa_year": 2024
   },
   "candoni": {
    "name": "Candoni",
@@ -148,7 +153,8 @@
    "shs_enrolment": 698,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 132.0,
-   "population_2020_psa": 23751
+   "population_psa": 22083,
+   "population_psa_year": 2024
   },
   "cauayan": {
    "name": "Cauayan",
@@ -169,7 +175,8 @@
    "shs_enrolment": 2813,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 113.0,
-   "population_2020_psa": 108480
+   "population_psa": 110899,
+   "population_psa_year": 2024
   },
   "enrique-b-magalona": {
    "name": "Enrique B. Magalona",
@@ -190,7 +197,8 @@
    "shs_enrolment": 1186,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 23.9,
-   "population_2020_psa": 64290
+   "population_psa": 65730,
+   "population_psa_year": 2024
   },
   "escalante": {
    "name": "Escalante City",
@@ -205,7 +213,8 @@
    "water_level3_share": 0.1952,
    "basic_sanitation_share_2021": 0.6353,
    "road_km_from_bacolod": 95.2,
-   "population_2020_psa": 96159
+   "population_psa": 97050,
+   "population_psa_year": 2024
   },
   "himamaylan": {
    "name": "Himamaylan City",
@@ -222,7 +231,8 @@
    "elementary_enrolment": 17748,
    "elementary_school_year": "2020-2021",
    "road_km_from_bacolod": 73.0,
-   "population_2020_psa": 116240
+   "population_psa": 117286,
+   "population_psa_year": 2024
   },
   "hinigaran": {
    "name": "Hinigaran",
@@ -245,7 +255,8 @@
    "shs_enrolment": 3087,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 54.0,
-   "population_2020_psa": 88909
+   "population_psa": 90403,
+   "population_psa_year": 2024
   },
   "hinoba-an": {
    "name": "Hinoba-an",
@@ -268,7 +279,8 @@
    "shs_enrolment": 1719,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 190.0,
-   "population_2020_psa": 60865
+   "population_psa": 64364,
+   "population_psa_year": 2024
   },
   "ilog": {
    "name": "Ilog",
@@ -291,7 +303,8 @@
    "shs_enrolment": 1484,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 99.0,
-   "population_2020_psa": 59855
+   "population_psa": 63444,
+   "population_psa_year": 2024
   },
   "isabela": {
    "name": "Isabela",
@@ -314,7 +327,8 @@
    "shs_enrolment": 1619,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 74.0,
-   "population_2020_psa": 64516
+   "population_psa": 65399,
+   "population_psa_year": 2024
   },
   "kabankalan": {
    "name": "Kabankalan City",
@@ -333,7 +347,8 @@
    "jhs_enrolment": 20488,
    "jhs_school_year": "2020-2021",
    "road_km_from_bacolod": 90.0,
-   "population_2020_psa": 200198
+   "population_psa": 210893,
+   "population_psa_year": 2024
   },
   "la-carlota": {
    "name": "La Carlota City",
@@ -348,7 +363,8 @@
    "water_level3_share": 0.8365,
    "basic_sanitation_share_2021": 0.9269,
    "road_km_from_bacolod": 45.9,
-   "population_2020_psa": 66664
+   "population_psa": 67740,
+   "population_psa_year": 2024
   },
   "la-castellana": {
    "name": "La Castellana",
@@ -371,7 +387,8 @@
    "shs_enrolment": 2413,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 67.0,
-   "population_2020_psa": 79492
+   "population_psa": 82500,
+   "population_psa_year": 2024
   },
   "manapla": {
    "name": "Manapla",
@@ -394,7 +411,8 @@
    "shs_enrolment": 998,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 43.2,
-   "population_2020_psa": 55083
+   "population_psa": 55882,
+   "population_psa_year": 2024
   },
   "moises-padilla": {
    "name": "Moises Padilla",
@@ -417,7 +435,8 @@
    "shs_enrolment": 1028,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 80.0,
-   "population_2020_psa": 43462
+   "population_psa": 44864,
+   "population_psa_year": 2024
   },
   "murcia": {
    "name": "Murcia",
@@ -438,7 +457,8 @@
    "shs_enrolment": 4609,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 17.0,
-   "population_2020_psa": 88868
+   "population_psa": 90123,
+   "population_psa_year": 2024
   },
   "pontevedra": {
    "name": "Pontevedra",
@@ -461,7 +481,8 @@
    "shs_enrolment": 1260,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 48.4,
-   "population_2020_psa": 54502
+   "population_psa": 54941,
+   "population_psa_year": 2024
   },
   "pulupandan": {
    "name": "Pulupandan",
@@ -484,7 +505,8 @@
    "shs_enrolment": 693,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 31.1,
-   "population_2020_psa": 30117
+   "population_psa": 31942,
+   "population_psa_year": 2024
   },
   "sagay": {
    "name": "Sagay City",
@@ -505,7 +527,8 @@
    "jhs_enrolment": 14367,
    "jhs_school_year": "2020-2021",
    "road_km_from_bacolod": 82.9,
-   "population_2020_psa": 148894
+   "population_psa": 152543,
+   "population_psa_year": 2024
   },
   "salvador-benedicto": {
    "name": "Salvador Benedicto",
@@ -525,10 +548,9 @@
    "elementary_school_year": "2020-2021",
    "jhs_enrolment": 2211,
    "jhs_school_year": "2020-2021",
-   "shs_enrolment": 321,
-   "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 47.0,
-   "population_2020_psa": 26922
+   "population_psa": 28231,
+   "population_psa_year": 2024
   },
   "san-carlos": {
    "name": "San Carlos City",
@@ -545,7 +567,8 @@
    "elementary_enrolment": 16403,
    "elementary_school_year": "2020-2021",
    "road_km_from_bacolod": 144.3,
-   "population_2020_psa": 132650
+   "population_psa": 133175,
+   "population_psa_year": 2024
   },
   "san-enrique": {
    "name": "San Enrique",
@@ -568,7 +591,8 @@
    "shs_enrolment": 383,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 37.2,
-   "population_2020_psa": 24177
+   "population_psa": 24424,
+   "population_psa_year": 2024
   },
   "silay": {
    "name": "Silay City",
@@ -587,7 +611,8 @@
    "jhs_enrolment": 11356,
    "jhs_school_year": "2020-2021",
    "road_km_from_bacolod": 14.3,
-   "population_2020_psa": 130478
+   "population_psa": 136802,
+   "population_psa_year": 2024
   },
   "sipalay": {
    "name": "Sipalay City",
@@ -602,7 +627,8 @@
    "water_level3_share": 0.0732,
    "basic_sanitation_share_2021": 0.873,
    "road_km_from_bacolod": 171.0,
-   "population_2020_psa": 72448
+   "population_psa": 73847,
+   "population_psa_year": 2024
   },
   "talisay": {
    "name": "Talisay City",
@@ -625,7 +651,8 @@
    "shs_enrolment": 3699,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 7.3,
-   "population_2020_psa": 108909
+   "population_psa": 109204,
+   "population_psa_year": 2024
   },
   "toboso": {
    "name": "Toboso",
@@ -648,7 +675,8 @@
    "shs_enrolment": 1086,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 114.2,
-   "population_2020_psa": 43445
+   "population_psa": 44973,
+   "population_psa_year": 2024
   },
   "valladolid": {
    "name": "Valladolid",
@@ -671,7 +699,8 @@
    "shs_enrolment": 844,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 31.3,
-   "population_2020_psa": 39996
+   "population_psa": 40487,
+   "population_psa_year": 2024
   },
   "victorias": {
    "name": "Victorias City",
@@ -694,7 +723,8 @@
    "shs_enrolment": 3555,
    "shs_school_year": "2020-2021",
    "road_km_from_bacolod": 34.0,
-   "population_2020_psa": 90101
+   "population_psa": 90290,
+   "population_psa_year": 2024
   }
  },
  "province": {
@@ -1044,7 +1074,8 @@
   "13.6: pontevedra water levels sum to 12,808 > 11,917 households; shares normalised to their sum",
   "13.6: salvador-benedicto water levels sum to 7,333 > 6,440 households; shares normalised to their sum",
   "13.6: san-carlos water levels sum to 34,823 > 30,061 households; shares normalised to their sum",
-  "kabankalan: kinder enrolment 129 vs school-age ~8724 (ratio 0.01); dropped",
-  "murcia: jhs enrolment 14406 vs school-age ~7567 (ratio 1.90); dropped"
+  "kabankalan: kinder enrolment 129 vs school-age ~7786 (ratio 0.02); dropped",
+  "murcia: jhs enrolment 14406 vs school-age ~7339 (ratio 1.96); dropped",
+  "salvador-benedicto: shs enrolment 321 vs school-age ~1127 (ratio 0.28); dropped"
  ]
 }

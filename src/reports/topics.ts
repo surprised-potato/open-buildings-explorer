@@ -34,6 +34,7 @@ import type { WatershedCandidates } from '../watershed/types';
 import { energyReport, type PowerPoints } from './energy';
 import type { ReportContext, ReportOutput, ReportSection, ReportTable, ReportTile, UnelectrifiedCluster } from './types';
 import { CLASS_LABELS, PURPOSE_LABELS, d, rankAmong, type ReportUnit, type ScopeData, type ScopeLevel } from './units';
+import { POP_CITATION, POP_LABEL } from '../utils/censusSource';
 
 // ---------------------------------------------------------------- formatting
 
@@ -219,7 +220,7 @@ function overviewTiles(data: ScopeData): ReportTile[] {
   const s = data.subject;
   const x = d(s);
   return [
-    tile(data, 'Residents (PSA 2020)', n0(s.facts.population), (u) => u.facts.population),
+    tile(data, `Residents (${POP_LABEL})`, n0(s.facts.population), (u) => u.facts.population),
     tile(data, 'Buildings', n0(s.facts.buildings), (u) => u.facts.buildings),
     tile(data, 'Buildings per km²', n0(x.buildingDensity), (u) => d(u).buildingDensity, true),
     tile(data, 'Est. property value', money(x.valueTotal), (u) => d(u).valueTotal),
@@ -273,7 +274,7 @@ const overview: Topic = {
             },
           ]),
         ],
-        caveats: ['Building classes come from OSM tags, Overture and heuristics; many buildings are unclassified.', 'Population is PSA 2020, spread to buildings by residential floor area.'],
+        caveats: ['Building classes come from OSM tags, Overture and heuristics; many buildings are unclassified.', `Population is ${POP_LABEL}, spread to buildings by residential floor area.`],
       };
     }
     if (s.level === 'lgu' && ctx) {
@@ -309,7 +310,7 @@ const people: Topic = {
       ...header(data, 'People'),
       sections: [
         tilesSection([
-          tile(data, 'Residents (PSA 2020)', n0(s.facts.population), (u) => u.facts.population),
+          tile(data, `Residents (${POP_LABEL})`, n0(s.facts.population), (u) => u.facts.population),
           { label: 'WorldPop 2020 estimate', value: n0(s.facts.worldpop), sub: fin(x.worldpopDiffPct) ? `${x.worldpopDiffPct > 0 ? '+' : ''}${x.worldpopDiffPct.toFixed(0)}% vs census` : undefined },
           tile(data, 'Residents per km²', n0(x.popDensity), (u) => d(u).popDensity, true),
           tile(data, 'Children (0–14)', p1(x.childrenPct), (u) => d(u).childrenPct),
@@ -345,7 +346,7 @@ const people: Topic = {
             {
               kind: 'scatter',
               title: 'Census vs WorldPop',
-              xLabel: 'PSA 2020 residents',
+              xLabel: `${POP_LABEL} residents`,
               yLabel: 'WorldPop 2020',
               points: data.children.filter((u) => u.facts.worldpop > 0).map((u) => ({ label: shortName(u), x: u.facts.population, y: u.facts.worldpop })),
               note: 'Dots above the diagonal are where WorldPop counts more people than the census.',
@@ -354,7 +355,7 @@ const people: Topic = {
         ),
       ],
       caveats: [
-        'Residents: PSA 2020 Census of Population and Housing (via HDX, CC BY), spread over each barangay’s homes by residential floor area.',
+        `Residents: ${POP_CITATION}, spread over each barangay’s homes by residential floor area.`,
         'WorldPop 2020 (constrained, 100 m) is a modelled grid, shown as a second opinion; it often differs from the census in rural barangays.',
       ],
     };

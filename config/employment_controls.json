@@ -66,6 +66,12 @@
     "negros_occidental_excl_bacolod": 2623172,
     "note": "Both figures are checked against the PSA 2020 workbook sums by scripts/verify_employment_sources.py"
   },
+  "population_2024": {
+    "source": "psa-popcen-2024-barangay",
+    "bacolod_city": 624787,
+    "negros_occidental_excl_bacolod": 2680477,
+    "note": "PSA 2024 POPCEN totals as printed (1 July 2024); checked against the workbook sums by scripts/verify_employment_sources.py"
+  },
   "sector_employment_shares": {
     "source": "lfs-jan-2026-table-8",
     "file": "config/employment_lfs_2026_01.json",

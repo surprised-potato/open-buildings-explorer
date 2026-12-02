@@ -40,8 +40,18 @@ class Place:
     province: str
     province_display: str
     population_2020: int
+    population_2024: int
     barangay_count: int
     raw: dict[str, Any] = field(repr=False, compare=False)
+
+    @property
+    def population(self) -> int:
+        """The current census total: PSA 2024 POPCEN when the registry has it, else 2020."""
+        return self.population_2024 or self.population_2020
+
+    @property
+    def population_year(self) -> int:
+        return 2024 if self.population_2024 else 2020
 
     # ---- locations ----
     @property
@@ -151,6 +161,7 @@ def place_from_entry(entry: dict[str, Any], region: dict[str, Any]) -> Place:
         province=region["province"],
         province_display=region.get("province_display", region["province"].title()),
         population_2020=int(entry.get("population_2020", 0)),
+        population_2024=int(entry.get("population_2024", 0)),
         barangay_count=int(entry.get("barangay_count", 0)),
         raw=entry,
     )

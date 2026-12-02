@@ -5,7 +5,7 @@ The "hybrid" route of pipeline-plan.md:
   graph, zone connectors, economy, demand,
   mode calibration                          <- the author's trafficsim_map code (vendor/trafficsim), unchanged
   zones                                     <- our barangay boundaries (PSA-checked, overrides applied)
-  zone population                           <- barangay_demographics.json (PSA 2020)
+  zone population                           <- barangay_demographics.json (PSA 2024 POPCEN)
   mode constants, demand parameters         <- Bacolod's calibrated state (the reference), then re-calibrated
                                                so each place's mode shares hit the same targets
 
@@ -51,7 +51,7 @@ PLACE = current_place()
 REGION_OSM = REPO_ROOT / "data" / "osm" / "negros-occidental"
 CLIP_MARGIN_DEG = 0.01
 CALIBRATION_ROUNDS = 14
-POP_SOURCE = "PSA 2020 Census of Population and Housing (via HDX, CC BY)"
+POP_SOURCE = "PSA 2020 Census of Population and Housing (via HDX, CC BY)"  # fallback when the file names no source
 
 
 def reference_state_dir() -> Path:
@@ -149,7 +149,7 @@ def apply_lane_capacity(P: Project, place: Place, ways: list[dict]) -> tuple[dic
 
     net = P.net
     attrs = lane_model.edge_attributes(net.node_ids, net.src, net.dst, ways, place.out_dir, place.slug,
-                                       float(place.population_2020 or 0))
+                                       float(place.population or 0))
     m = attrs["matched"] & np.isfinite(attrs["capacity"])
     before = float(np.nanmean(net.capacity[m])) if m.any() else float("nan")
     net.capacity[m] = attrs["capacity"][m]
@@ -166,7 +166,27 @@ def save_lane_attrs(attrs: dict[str, Any], out: Path) -> None:
     np.savez(out / "edge_lanes.npz", **{k: attrs[k] for k in lane_model.EDGE_FIELDS})
 
 
-def splice_calibrated(place: Place, boundaries: dict, osm_dir: Path, out: Path) -> dict[str, Any]:
+def set_zone_population(zones: list[dict], demographics: dict[str, Any]) -> list[str]:
+    """Barangay zones take the census population of barangay_demographics.json; returns zones without one.
+
+    Campus zones are skipped (they hold jobs and students, not residents)."""
+    demo = demographics.get("barangays", {})
+    year = int(demographics.get("population_year", 2020))
+    src = str(demographics.get("source") or POP_SOURCE)
+    missing = []
+    for z in zones:
+        if z.get("kind") == "campus":
+            continue
+        rec = demo.get(z["name"])
+        if rec:
+            z.update(pop=int(rec["population"]), pop_year=year, pop_src=src)
+        else:
+            missing.append(z["name"])
+    return missing
+
+
+def splice_calibrated(place: Place, boundaries: dict, osm_dir: Path, out: Path,
+                      demographics: dict[str, Any] | None = None) -> dict[str, Any]:
     """Bacolod: its calibrated state plus the simulated service roads, written to `out`."""
     t0 = time.time()
     city = next(f for f in boundaries["features"] if f["properties"].get("level") == "city")
@@ -177,6 +197,10 @@ def splice_calibrated(place: Place, boundaries: dict, osm_dir: Path, out: Path) 
     roads = clip_elements(load_elements("roads.json", osm_dir), clip)
     service = sim_service_ways(place, osm_dir, clip)
     rep = service_roads.splice(P, service, roads)
+    before = sum(int(z.get("pop") or 0) for z in P.zones)
+    no_pop = set_zone_population(P.zones, demographics) if demographics else []
+    pop_rep = {"before": before, "after": sum(int(z.get("pop") or 0) for z in P.zones), "without_population": no_pop,
+               "year": (demographics or {}).get("population_year")}
     campus_rep = campus_zones.add_to_project(P, place)  # before lane attrs: arrays must line up with the saved edges
     attrs, lane_rep = apply_lane_capacity(P, place, roads + service)
     P.prepare_modes()
@@ -186,7 +210,9 @@ def splice_calibrated(place: Place, boundaries: dict, osm_dir: Path, out: Path) 
             "service_roads": {**rep, "rule": "untyped or alley, public access, urban barangay"},
             "campus_zones": campus_rep,
             "lane_capacity": lane_rep,
-            "assumptions": ["Mode constants and demand are the calibrated state's; not recalibrated after adding service roads",
+            "zone_population": pop_rep,
+            "assumptions": ["Mode constants and demand parameters are the calibrated state's; not recalibrated after adding "
+                            "service roads or updating zone populations to the current census",
                             f"Service roads: {service_roads.SIM_SERVICE_SPEED_KMH} km/h unless tagged, "
                             "800 veh/h per lane"],
             "seconds": round(time.time() - t0, 1)}
@@ -235,14 +261,7 @@ def build(place: Place, boundaries: dict, demographics: dict, osm_dir: Path, ref
     # Zones: one per barangay from our boundaries, population from PSA.
     brgys = sorted((f for f in feats if f["properties"].get("level") == "barangay"), key=lambda f: f["properties"]["name"])
     P.add_zones([{"name": f["properties"]["name"], "polygon": outer_ring(f["geometry"])} for f in brgys])
-    demo = demographics.get("barangays", {})
-    missing_pop = []
-    for z in P.zones:
-        rec = demo.get(z["name"])
-        if rec:
-            z.update(pop=int(rec["population"]), pop_year=2020, pop_src=POP_SOURCE)
-        else:
-            missing_pop.append(z["name"])
+    missing_pop = set_zone_population(P.zones, demographics)
     report["zones"] = {"count": len(P.zones), "without_population": missing_pop}
 
     # Economy: trafficsim's activity counts and floor area, from the same OSM extract.
@@ -306,15 +325,15 @@ def main() -> int:
     args = ap.parse_args()
 
     boundaries = json.loads((PLACE.out_dir / "boundaries.geojson").read_text(encoding="utf-8"))
+    demo_path = PLACE.out_dir / "barangay_demographics.json"
+    demographics = json.loads(demo_path.read_text(encoding="utf-8")) if demo_path.exists() else {}
     if PLACE.trafficsim_state:
-        report = splice_calibrated(PLACE, boundaries, args.osm_dir, args.out)
+        report = splice_calibrated(PLACE, boundaries, args.osm_dir, args.out, demographics)
         (args.out.parent / "network_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         r = report["service_roads"]
         print(f"{PLACE.slug}: calibrated state + {r['edges_added']} service-road edges ({r['edges_split']} edges split, "
               f"{r['edges_dropped_unconnected']} unconnected dropped); {r['nodes']} nodes, {r['edges']} edges -> {args.out}")
         return 0
-    demo_path = PLACE.out_dir / "barangay_demographics.json"
-    demographics = json.loads(demo_path.read_text(encoding="utf-8")) if demo_path.exists() else {}
     P, report = build(PLACE, boundaries, demographics, args.osm_dir, args.reference_state or reference_state_dir(),
                       calibrate=not args.no_calibrate)
     store.save(P, str(args.out))

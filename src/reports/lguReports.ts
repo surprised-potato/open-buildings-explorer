@@ -9,6 +9,7 @@ import type { ReportChart } from './charts';
 import type { CorridorRow } from './corridors';
 import type { BuildingTripRow } from './tripGeneration';
 import type { ReportContext, ReportDefinition, ReportOutput } from './types';
+import { AGE_CITATION, POP_LABEL } from '../utils/censusSource';
 
 const AGE_LABELS: Record<string, string> = {
   age_0_4: 'Under 5', age_5_14: '5–14', age_15_24: '15–24', age_25_59: '25–59', age_60_plus: '60+',
@@ -75,7 +76,7 @@ export const citySnapshot: ReportDefinition = {
           heading: 'Built environment',
           facts: [
             ['Barangays', n0(c.barangays)],
-            ...(ctx.population ? ([['Residents (PSA 2020)', n0(ctx.population.population)]] as Array<[string, string]>) : []),
+            ...(ctx.population ? ([[`Residents (${POP_LABEL})`, n0(ctx.population.population)]] as Array<[string, string]>) : []),
             ['Area', `${n1(c.area_km2)} km²`],
             ['Buildings', n0(c.building_count)],
             ['Built coverage', `${n1(c.built_coverage_pct)}%`],
@@ -252,7 +253,7 @@ export const barangayProfile: ReportDefinition = {
         ...(b.population !== undefined
           ? [
               {
-                heading: 'Population (PSA 2020)',
+                heading: `Population (${POP_LABEL})`,
                 facts: [
                   ['Residents', n0(b.population)],
                   ['Density', b.pop_density_per_km2 ? `${n0(b.pop_density_per_km2)} per km²` : '–'],
@@ -844,7 +845,7 @@ export const electricityReport: ReportDefinition = {
       caveats: [
         m.note,
         m.source,
-        'People are modelled per building: census-matched spreads each barangay’s PSA 2020 total over its homes; WorldPop keeps WorldPop’s own 2020 grid totals.',
+        `People are modelled per building: census-matched spreads each barangay’s ${POP_LABEL} total over its homes; WorldPop keeps WorldPop’s own 2020 grid totals.`,
       ],
     };
   },
@@ -1235,7 +1236,7 @@ export const purposeReport: ReportDefinition = {
       ],
       caveats: [
         'Trip rates are from the JICA Metro Cebu 2014 household survey (not Negros Occidental). The survey gives no purpose split by age; the matrix is an assumption.',
-        'Age data: PSA 2020 Census of Population and Housing via HDX (CC BY). Mix describes residents’ trips; commuting inflows are handled by the gravity model, not here.',
+        `Age data: ${AGE_CITATION}. Mix describes residents’ trips; commuting inflows are handled by the gravity model, not here.`,
         'Area types are an unvalidated grouping (the TSSP 2023 study reports 41 urban and 20 suburban barangays).',
       ],
     };

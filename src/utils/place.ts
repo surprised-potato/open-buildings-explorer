@@ -28,6 +28,9 @@ export interface PlaceMeta {
   bbox: [number, number, number, number];
   barangayCount: number;
   population2020: number;
+  /** Current census total (PSA 2024 POPCEN) and its year; absent in place.json files built before 2024 data. */
+  population?: number;
+  populationYear?: number;
   homeView: { center: [number, number]; zoom: number; pitch: number; bearing: number };
   cameraPresets: CameraPreset[];
   landmarks: LandmarkItem[];

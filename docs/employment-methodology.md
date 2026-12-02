@@ -10,8 +10,9 @@ split into sectors with the **relative labour productivity (RLP) method** and th
 
 ## 1. Control totals
 LFS 2024P employed (Quickstat, October 2026): Negros Occidental excluding Bacolod 1,077k, Bacolod 277k. These
-replace the old 0.463 jobs-per-resident constant, which is Bacolod's own ratio (0.461). The rest of the province
-is 0.411 (1,077k / 2,623,172 residents), so 0.463 overstated it by 13%.
+replace the old 0.463 jobs-per-resident constant, which is Bacolod's own ratio against the 2020 census (0.461). Against
+the same-year PSA 2024 POPCEN (2,680,477 residents outside Bacolod, 624,787 in Bacolod) the ratios are 0.402 and 0.443,
+so 0.463 overstated the rest of the province by about 15%.
 
 An LGU's employed residents are `E_L = E_control × (LGU population aged 15+ / control-area population aged 15+)`,
 using PSA 2020 age bands carried to 2024 (see section 11).
@@ -60,7 +61,7 @@ total and flagged in the register and tests.
 - **Registered jobs are about 9% of employed residents** outside Bacolod (94,177 of 1,077k), so agriculture and informal
   work dominate and are estimated, not observed.
 - **Fishing** sits inside "agriculture, forestry and fishing" and is placed on cropland in the first version.
-- **Years differ:** CPH 2020, WorldCover and NOSEPT 2021, LFS 2024P (preliminary), GRDP 2021 and 2023-25.
+- **Years differ:** POPCEN 2024 (totals) and CPH 2020 (age shape), WorldCover and NOSEPT 2021, LFS 2024P (preliminary), GRDP 2021 and 2023-25.
 - **Commuting** (residence versus workplace) comes from the existing origin-destination model, not a measurement.
 
 ## 6. Sector shares now in use

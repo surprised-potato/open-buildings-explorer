@@ -12,6 +12,7 @@ import {
   type SignalControlMode,
 } from '../utils/mobilityTypes';
 import { CAT, PURPOSE_COLORS } from '../theme/palette';
+import { POP_LABEL } from '../utils/censusSource';
 
 const MODE_CHIP_ITEMS: Array<{
   id: MobilityModeId;
@@ -870,7 +871,7 @@ export function MobilityTabPanel({
               );
             })}
             <p style={{ margin: 0, fontSize: 10.5, color: 'var(--text-muted)', lineHeight: 1.35 }}>
-              Expected mix comes from residents&apos; age (PSA 2020) and Cebu household survey trip rates; the
+              Expected mix comes from residents&apos; age ({POP_LABEL}) and Cebu household survey trip rates; the
               age-to-purpose split is an assumption.
             </p>
           </div>

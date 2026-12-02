@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Trip production by purpose (home-work / home-school / home-other) for each barangay.
 
-Inputs : public/data/bacolod/barangay_demographics.json (PSA 2020 age bands, parse_psa_age_sex.py)
+Inputs : public/data/bacolod/barangay_demographics.json (PSA 2024 POPCEN totals, age bands, parse_psa_age_sex.py)
          public/data/bacolod/mobility_zones.json (city purpose shares, for calibration)
 Output : public/data/bacolod/barangay_demand.json
 
@@ -103,7 +103,7 @@ def main() -> None:
     barangays = build_demand(demo, targets)
     payload = {
         "meta": {
-            "source": "PSA 2020 age bands x JICA Metro Cebu 2014 HIS trip rates; age-to-purpose matrix assumed",
+            "source": "PSA 2024 POPCEN age bands (2020 shape shifted to 2024) x JICA Metro Cebu 2014 HIS trip rates; age-to-purpose matrix assumed",
             "tripRates": TRIP_RATES,
             "purposeMatrix": PURPOSE_MATRIX,
             "cityShares": targets,

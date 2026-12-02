@@ -58,6 +58,34 @@
       "retrieved_by": "download (existing pipeline input)"
     },
     {
+      "id": "psa-popcen-2024-barangay",
+      "publisher": "Philippine Statistics Authority",
+      "title": "2024 Census of Population (POPCEN): total population by province, city, municipality and barangay, as of 1 July 2024, Negros Island Region",
+      "url": "not recorded: supplied by the user as NIR_0.xlsx (PSA 2024 POPCEN release, Negros Island Region)",
+      "local_path": "data/psa/2024_popcen_NIR_admin4.xlsx",
+      "sha256": "2e68254acb31e46b374cdf5dfca6dac405d86911ab759938383d7378d53cb4dd",
+      "reference_year": 2024,
+      "geography": "Negros Occidental, City of Bacolod, Negros Oriental, Siquijor; barangay",
+      "basis": "resident, total population",
+      "preliminary": false,
+      "tier": "A",
+      "retrieved_by": "supplied by the user (PSA site blocks automated clients; not scraped)"
+    },
+    {
+      "id": "psa-popcen-2024-age",
+      "publisher": "Philippine Statistics Authority (OpenSTAT table 1A6DPAG0)",
+      "title": "Household population by age group, sex, region, province and highly urbanized city, 2024",
+      "url": "not recorded: supplied by the user as 1A6DPAG0.csv (PSA OpenSTAT table code)",
+      "local_path": "data/psa/2024_household_pop_age_NIR.csv",
+      "sha256": "19cf40289c7924076a6f79712284668d84e1588fbd3a6d5f43edfdcc0a0a22a1",
+      "reference_year": 2024,
+      "geography": "Negros Island Region, provinces, City of Bacolod (5-year age groups)",
+      "basis": "household population (excludes institutional population)",
+      "preliminary": false,
+      "tier": "A",
+      "retrieved_by": "supplied by the user (PSA site blocks automated clients; not scraped)"
+    },
+    {
       "id": "esa-worldcover-2021",
       "publisher": "ESA WorldCover 10 m 2021 v200 (CC BY 4.0)",
       "title": "Land cover, class 40 = cropland",

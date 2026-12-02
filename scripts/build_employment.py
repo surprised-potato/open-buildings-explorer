@@ -2,7 +2,7 @@
 """Province-wide jobs per LGU: totals from LFS controls, sector split by raking (docs/employment-methodology.md).
 
 Inputs : config/employment_controls.json, config/employment_nosept_2021.json, config/employment_lfs_*.json,
-         the PSA 2020 age workbook, public/data/<place>/cropland_cells.json for every place (scripts/build_cropland.py)
+         the PSA 2020 age workbook (15+ shares) and the 2024 POPCEN workbook (LGU totals), public/data/<place>/cropland_cells.json for every place (scripts/build_cropland.py)
 Output : public/data/_region/employment.json
 
 Sectors: agriculture_forestry (placed on cropland cells), fishing (placed on water-edge cells), industry, services

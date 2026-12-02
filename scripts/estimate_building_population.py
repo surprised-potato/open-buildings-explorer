@@ -9,7 +9,7 @@ mixed-use footprints of 1,000 m2 or more and other non-apartment footprints of 3
 It is computed here for every building in the tiles (the simulation's own table only keeps buildings inside
 its zone outlines, which leave gaps).
 Buildings are placed in barangays by the current boundary polygons (so Bacolod's Bata fix applies).
-Barangay totals match PSA 2020 exactly; the split inside a barangay is an estimate. Age shares are the
+Barangay totals match the PSA 2024 POPCEN exactly; the split inside a barangay is an estimate. Age shares are the
 barangay's (the census has no finer level).
 
 Inputs : <place>_buildings.pmtiles, building_pois.json, WorldPop grid, boundaries.geojson, barangay_demographics.json,
@@ -312,7 +312,7 @@ def main() -> int:
         }
     unplaced = float(sum(p for b, p in enumerate(pops) if not np.any(brgy_of == b)))
     meta = {
-        "source": "PSA 2020 census (barangay totals and age bands) spread over buildings by the simulation's home weights",
+        "source": "PSA 2024 POPCEN barangay totals (age bands: 2020 CPH shape shifted to 2024) spread over buildings by the simulation's home weights",
         "method": "residents = barangay population x building home weight / barangay total home weight",
         "note": "Estimate. Totals match the census per barangay; individual buildings are modelled, not counted.",
         "residentScale": RESIDENT_SCALE,

@@ -1,6 +1,6 @@
 """Trip generation: productions and attractions per zone and purpose, for every barangay in the province.
 
-Productions (person trips per day), from PSA 2020 age bands x JICA Metro Cebu HIS 2014 trip rates by age
+Productions (person trips per day), from PSA 2024 POPCEN age bands x JICA Metro Cebu HIS 2014 trip rates by age
 (Table 1.5.5, the same rates as scripts/build_barangay_demand.py):
   * NHB (neither end at home) is 9.3% of all trips: Metro Cebu Table 1.5.6 has 4.87 M trips to non-home
     destinations and 4.04 M trips to home; the 0.83 M difference are trips between two non-home places.

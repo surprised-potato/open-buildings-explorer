@@ -10,7 +10,7 @@
   ],
   "bbox_note": "Province extent from the Project NOAH Negros Occidental shapefiles plus a margin; also catches Guimaras and edges of Negros Oriental, which per-LGU clipping removes.",
   "default_place": "bacolod",
-  "census_source": "PSA 2020 Census of Population and Housing, via HDX (CC BY)",
+  "census_source": "PSA 2024 Census of Population (POPCEN, 1 July 2024) for population_2024; PSA 2020 Census of Population and Housing, via HDX (CC BY), for PSGC codes, barangay counts and population_2020",
   "places": [
     {
       "slug": "bacolod",
@@ -176,7 +176,8 @@
         "ilog",
         "candoni",
         "hinoba-an"
-      ]
+      ],
+      "population_2024": 624787
     },
     {
       "slug": "kabankalan",
@@ -273,7 +274,8 @@
         "effectivity": "2023-12-19",
         "name_matching": "zone",
         "target_city": "kabankalan city"
-      }
+      },
+      "population_2024": 210893
     },
     {
       "slug": "bago",
@@ -365,7 +367,8 @@
         "aliases": {
           "BO. MA-AO": "Ma-ao Barrio"
         }
-      }
+      },
+      "population_2024": 192993
     },
     {
       "slug": "cadiz",
@@ -451,7 +454,8 @@
         "effectivity": "2023-12-15",
         "name_matching": "zone",
         "target_city": "cadiz"
-      }
+      },
+      "population_2024": 161558
     },
     {
       "slug": "sagay",
@@ -543,7 +547,8 @@
         "aliases": {
           "Maquiling": "Makiling"
         }
-      }
+      },
+      "population_2024": 152543
     },
     {
       "slug": "san-carlos",
@@ -625,7 +630,8 @@
         "effectivity": "2023-12-15",
         "name_matching": "zone",
         "target_city": "san carlos city"
-      }
+      },
+      "population_2024": 133175
     },
     {
       "slug": "silay",
@@ -709,7 +715,8 @@
           "E.Lopez": "Eustaquio Lopez",
           "Hawaiian": "Barangay VI Pob."
         }
-      }
+      },
+      "population_2024": 136802
     },
     {
       "slug": "himamaylan",
@@ -793,7 +800,8 @@
         "effectivity": "2023-12-19",
         "name_matching": "zone",
         "target_city": "himamaylan"
-      }
+      },
+      "population_2024": 117286
     },
     {
       "slug": "talisay",
@@ -884,7 +892,8 @@
         "department_order": "058-2023",
         "revision": "5th",
         "effectivity": "2023-11-01"
-      }
+      },
+      "population_2024": 109204
     },
     {
       "slug": "cauayan",
@@ -974,7 +983,8 @@
         "effectivity": "2023-12-19",
         "name_matching": "zone",
         "target_city": "cauayan"
-      }
+      },
+      "population_2024": 110899
     },
     {
       "slug": "escalante",
@@ -1059,7 +1069,8 @@
         "effectivity": "2023-12-15",
         "name_matching": "zone",
         "target_city": "escalante"
-      }
+      },
+      "population_2024": 97050
     },
     {
       "slug": "victorias",
@@ -1149,7 +1160,8 @@
         "effectivity": "2023-12-15",
         "name_matching": "zone",
         "target_city": "victorias"
-      }
+      },
+      "population_2024": 90290
     },
     {
       "slug": "hinigaran",
@@ -1238,7 +1250,8 @@
         "effectivity": "2023-12-19",
         "name_matching": "zone",
         "target_city": "hinigaran"
-      }
+      },
+      "population_2024": 90403
     },
     {
       "slug": "murcia",
@@ -1325,7 +1338,8 @@
         "department_order": "058-2023",
         "revision": "5th",
         "effectivity": "2023-11-01"
-      }
+      },
+      "population_2024": 90123
     },
     {
       "slug": "calatrava",
@@ -1432,7 +1446,8 @@
         "aliases": {
           "Minapasok": "Minapasuk"
         }
-      }
+      },
+      "population_2024": 83813
     },
     {
       "slug": "la-castellana",
@@ -1510,7 +1525,8 @@
         "effectivity": "2023-12-19",
         "name_matching": "zone",
         "target_city": "la castellana"
-      }
+      },
+      "population_2024": 82500
     },
     {
       "slug": "sipalay",
@@ -1595,7 +1611,8 @@
         "aliases": {
           "MALUCAHOC": "Manlucahoc"
         }
-      }
+      },
+      "population_2024": 73847
     },
     {
       "slug": "binalbagan",
@@ -1679,7 +1696,8 @@
         "aliases": {
           "POBLACION VI (PAGLA-UM)": "Paglaum"
         }
-      }
+      },
+      "population_2024": 72594
     },
     {
       "slug": "la-carlota",
@@ -1758,7 +1776,8 @@
         "effectivity": "2023-12-19",
         "name_matching": "zone",
         "target_city": "la carlota"
-      }
+      },
+      "population_2024": 67740
     },
     {
       "slug": "isabela",
@@ -1853,7 +1872,8 @@
         "effectivity": "2023-12-19",
         "name_matching": "zone",
         "target_city": "isabela"
-      }
+      },
+      "population_2024": 65399
     },
     {
       "slug": "enrique-b-magalona",
@@ -1940,7 +1960,8 @@
         "effectivity": "2023-12-15",
         "name_matching": "zone",
         "target_city": "eb magalona"
-      }
+      },
+      "population_2024": 65730
     },
     {
       "slug": "hinoba-an",
@@ -2021,7 +2042,8 @@
         "aliases": {
           "TALAGACAY": "Talacagay"
         }
-      }
+      },
+      "population_2024": 64364
     },
     {
       "slug": "ilog",
@@ -2101,7 +2123,8 @@
         "effectivity": "2023-12-19",
         "name_matching": "zone",
         "target_city": "ilog"
-      }
+      },
+      "population_2024": 63444
     },
     {
       "slug": "manapla",
@@ -2177,7 +2200,8 @@
         "effectivity": "2023-12-15",
         "name_matching": "zone",
         "target_city": "manapla"
-      }
+      },
+      "population_2024": 55882
     },
     {
       "slug": "pontevedra",
@@ -2262,7 +2286,8 @@
         "effectivity": "2023-12-19",
         "name_matching": "zone",
         "target_city": "pontevedra"
-      }
+      },
+      "population_2024": 54941
     },
     {
       "slug": "moises-padilla",
@@ -2342,7 +2367,8 @@
         "effectivity": "2023-12-19",
         "name_matching": "zone",
         "target_city": "moises padilla"
-      }
+      },
+      "population_2024": 44864
     },
     {
       "slug": "toboso",
@@ -2415,7 +2441,8 @@
         "effectivity": "2023-12-15",
         "name_matching": "zone",
         "target_city": "toboso"
-      }
+      },
+      "population_2024": 44973
     },
     {
       "slug": "valladolid",
@@ -2496,7 +2523,8 @@
         "effectivity": "2023-12-19",
         "name_matching": "zone",
         "target_city": "valladolid"
-      }
+      },
+      "population_2024": 40487
     },
     {
       "slug": "pulupandan",
@@ -2581,7 +2609,8 @@
         "effectivity": "2023-12-19",
         "name_matching": "zone",
         "target_city": "pulupandan"
-      }
+      },
+      "population_2024": 31942
     },
     {
       "slug": "salvador-benedicto",
@@ -2652,7 +2681,8 @@
         "department_order": "058-2023",
         "revision": "5th",
         "effectivity": "2023-11-01"
-      }
+      },
+      "population_2024": 28231
     },
     {
       "slug": "san-enrique",
@@ -2727,7 +2757,8 @@
         "effectivity": "2023-12-19",
         "name_matching": "zone",
         "target_city": "san enrique"
-      }
+      },
+      "population_2024": 24424
     },
     {
       "slug": "candoni",
@@ -2801,7 +2832,8 @@
         "effectivity": "2023-12-19",
         "name_matching": "zone",
         "target_city": "candoni"
-      }
+      },
+      "population_2024": 22083
     }
   ],
   "national_foreign_localities": [

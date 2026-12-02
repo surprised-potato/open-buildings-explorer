@@ -16,6 +16,7 @@ import { ChartCard, DetailSection, KvTable, StatTile, compact } from './charts';
 import { formatPhp } from './format';
 import { LguJobsDetails, LguJobsTiles } from './EmploymentPanels';
 import { DATA_BASE } from '../../utils/appBase';
+import { POP_LABEL } from '../../utils/censusSource';
 
 const n0 = (v: number | null | undefined) => (v === null || v === undefined ? '–' : Math.round(v).toLocaleString('en-PH'));
 
@@ -83,7 +84,7 @@ export function LguInspector({ mode, place, onFitBounds, onSelectBarangay }: Lgu
 
   const c = bundle.analytics.citywide;
   const name = bundle.place?.displayName ?? bundle.place?.name ?? place;
-  const population = bundle.population?.population ?? bundle.place?.population2020 ?? null;
+  const population = bundle.population?.population ?? bundle.place?.population ?? bundle.place?.population2020 ?? null;
   const bbox = bundle.place?.bbox;
   const topByPop = [...totals.rows].sort((a, b) => b.population - a.population).slice(0, 8);
 
@@ -120,7 +121,7 @@ export function LguInspector({ mode, place, onFitBounds, onSelectBarangay }: Lgu
           <StatTile
             label="Residents"
             value={n0(population)}
-            sub={population && c.area_km2 ? `${n0(population / c.area_km2)} per km² · PSA 2020` : 'PSA 2020 census'}
+            sub={population && c.area_km2 ? `${n0(population / c.area_km2)} per km² · ${POP_LABEL}` : `${POP_LABEL} census`}
           />
           <StatTile label="Buildings" value={n0(c.building_count)} sub={`${c.built_coverage_pct.toFixed(1)}% of the land built on`} />
           <StatTile

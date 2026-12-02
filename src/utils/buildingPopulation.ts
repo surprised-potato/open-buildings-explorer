@@ -1,5 +1,5 @@
 /** Estimated residents per building, written by scripts/estimate_building_population.py. Two estimates share
- *  one layout: building_population.bin ('psa': each barangay's PSA 2020 population spread over its buildings by
+ *  one layout: building_population.bin ('psa': each barangay's PSA 2024 POPCEN population spread over its buildings by
  *  the simulation's home weights) and building_population_worldpop.bin ('worldpop': each WorldPop 100 m cell's
  *  people split among the buildings in it, not rescaled to the census). Ids are sorted 16-byte UUIDs; lookup is
  *  a binary search. */

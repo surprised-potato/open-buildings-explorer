@@ -9,6 +9,7 @@ import { PLACE_SLUG, placeFile } from '../../utils/place';
 import { regionFile } from '../../utils/regionTiles';
 import { seqSteps } from '../../theme/palette';
 import { DATA_BASE } from '../../utils/appBase';
+import { POP_LABEL } from '../../utils/censusSource';
 
 /** Every LGU's outlines and barangays when region files exist (tagged with `lgu`), else this LGU's. */
 function getBoundariesUrl(): string {
@@ -107,14 +108,14 @@ export const CHOROPLETH_CONFIG: Record<
   },
   children_pct: {
     metric: 'children_pct',
-    label: 'Children aged 0–14 (% of residents, PSA 2020)',
+    label: `Children aged 0–14 (% of residents, ${POP_LABEL})`,
     shortLabel: 'Children %',
     unit: '%',
     breaks: [18, 22, 26, 30, 34],
   },
   seniors_pct: {
     metric: 'seniors_pct',
-    label: 'Seniors aged 60+ (% of residents, PSA 2020)',
+    label: `Seniors aged 60+ (% of residents, ${POP_LABEL})`,
     shortLabel: 'Seniors %',
     unit: '%',
     breaks: [5, 7, 9, 11, 14],

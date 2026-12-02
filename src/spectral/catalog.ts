@@ -12,6 +12,7 @@ import type {
   RoadInventoryColorBy,
 } from '../layers/types';
 import type { RecordTrack } from '../records/types';
+import { POP_LABEL } from '../utils/censusSource';
 
 export type SpectralLensId =
   | 'electricity'
@@ -163,7 +164,7 @@ export const SPECTRAL_LENSES: SpectralLensDefinition[] = [
     label: 'Population Density',
     shortLabel: 'Population',
     accent: '#a855f7',
-    description: 'Per-building PSA 2020 / WorldPop residents and barangay density.',
+    description: `Per-building ${POP_LABEL} / WorldPop residents and barangay density.`,
     dimBasemap: true,
     preset: {
       buildingColorMode: 'population',

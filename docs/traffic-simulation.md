@@ -25,7 +25,7 @@ flowchart LR
   subgraph Sources
     OSM[OpenStreetMap<br/>Geofabrik extract]
     OVT[Overture buildings<br/>and places]
-    PSA[PSA 2020 census<br/>barangay age bands]
+    PSA[PSA 2024 census<br/>barangay population, age bands]
     WP[WorldPop 2020<br/>100 m grid]
     NOS[NOSEPT 2022<br/>provincial tables]
   end
@@ -92,7 +92,7 @@ road inventory gives every road real lanes and capacities. The lane-level simula
 ![Bacolod's barangays coloured by population density, one barangay selected in the inspector](img/traffic/01-barangay-zones.png)
 *Barangays are the first zones: every trip starts and ends in one of them.*
 
-**What it does.** Every barangay is a zone. Its population comes from the 2020 census and its jobs, school seats
+**What it does.** Every barangay is a zone. Its population comes from the 2024 census (PSA POPCEN) and its jobs, school seats
 and shops from mapped buildings and places. A census-based rate says how many trips its residents make each day
 and for what purpose: work, school or other.
 
@@ -105,7 +105,7 @@ already uses them.
   with hand fixes in `overrides/<place>/` applied by [`apply_boundary_overrides.py`](../scripts/apply_boundary_overrides.py).
   [`build_road_network.py`](../scripts/build_road_network.py) makes one zone per barangay and drives the vendored
   trafficsim code ([`vendor/trafficsim/`](../vendor/trafficsim/README.md)) headlessly.
-- **Zone population.** Population comes from `barangay_demographics.json` (PSA 2020 CPH age bands, parsed by
+- **Zone population.** Population comes from `barangay_demographics.json` (PSA 2024 POPCEN totals with the 2020 CPH age shape shifted to 2024, parsed by
   [`parse_psa_age_sex.py`](../scripts/parse_psa_age_sex.py)).
 - **Jobs, students and commerce.** These come from the trafficsim economy model: OSM and Overture points of interest
   and activity buildings counted inside each zone (`economy.count_by_zone`, `economy.floor_by_zone`). Places
@@ -246,7 +246,7 @@ official figure; only the split inside it is modelled.
 
 ```mermaid
 flowchart TD
-  A[PSA 2020: population<br/>and age bands per barangay] --> R
+  A[PSA 2024: population<br/>and age bands per barangay] --> R
   W[WorldPop 2020<br/>100 m grid] --> F[home_factor per building<br/>density vs barangay mean,<br/>blend 0.5, clip 0.2 to 5]
   B[Building footprints,<br/>classes, POIs] --> H[home weight<br/>building_role_weights]
   F --> H
@@ -265,7 +265,7 @@ flowchart TD
 
 #### Step 1: residents per building (PSA + WorldPop)
 
-[`estimate_building_population.py`](../scripts/estimate_building_population.py) spreads each barangay's PSA 2020
+[`estimate_building_population.py`](../scripts/estimate_building_population.py) spreads each barangay's PSA 2024
 population over its buildings in proportion to their home weight (dasymetric mapping):
 
 `residents(b) = population(barangay) × home_weight(b) / Σ home_weight(barangay)`
@@ -355,7 +355,7 @@ The vehicle then drives from that building's road node, along the hub trees or a
 
 | Exact (matches the source) | Modelled (an estimate) |
 |---|---|
-| Barangay population and age bands (PSA 2020) | Residents of an individual building |
+| Barangay population and age bands (PSA 2024; age shape from 2020) | Residents of an individual building |
 | LGU households and household size, poverty incidence, water and sanitation shares (NOSEPT) | Which buildings are poorer, own cars, have piped water |
 | Province vehicle registrations (LTO 2021) | Their split over LGUs and buildings |
 | LGU enrolment by level (DepEd) | Enrolment of an individual school |

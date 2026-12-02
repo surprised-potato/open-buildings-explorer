@@ -114,6 +114,11 @@ def check_lfs(pop: dict[str, dict[str, int]]) -> None:
         check("PASS", "workers per resident (LFS 2024P / CPH 2020)",
               f"Bacolod {r_bac:.3f}, rest of province {r_prov:.3f}; the 0.463 constant over-states the rest by "
               f"{0.463 / r_prov - 1:.0%}")
+        p24 = CONTROLS.get("population_2024")
+        if p24:
+            r_bac, r_prov = e_bac / p24["bacolod_city"], e_prov / p24["negros_occidental_excl_bacolod"]
+            check("PASS", "workers per resident (LFS 2024P / POPCEN 2024)",
+                  f"Bacolod {r_bac:.3f}, rest of province {r_prov:.3f} (same-year ratio)")
         for k, v in pop.items():
             if k != bacolod_key:
                 continue
@@ -161,10 +166,43 @@ def check_lfs_table1(pop: dict[str, dict[str, int]]) -> None:
           f"{bac['labor_force_thousands']['2024f']['cv_percent']:.1f}% for Bacolod; job controls are +/- that much at one SE")
     if pop:
         bac_key = next((k for k in pop if "BACOLOD" in k.upper()), None)
-        n15 = sum(v["total"] for k, v in pop.items() if k != bac_key)
+        p24 = (CONTROLS.get("population_2024") or {}).get("negros_occidental_excl_bacolod")
+        n15, yr = (p24, "POPCEN 2024") if p24 else (sum(v["total"] for k, v in pop.items() if k != bac_key), "CPH 2020")
         pop15 = noc["population_15_plus_thousands"]["2024f"]["estimate"]
-        check("PASS", "15+ population 2024f (Table 1) vs total CPH 2020, Negros Occidental excl. Bacolod",
-              f"{pop15:,.1f}k aged 15+ of 2020 total {n15 / 1000:,.0f}k = {pop15 * 1000 / n15:.0%} (adult share check)")
+        check("PASS", f"15+ population 2024f (Table 1) vs total {yr}, Negros Occidental excl. Bacolod",
+              f"{pop15:,.1f}k aged 15+ of total {n15 / 1000:,.0f}k = {pop15 * 1000 / n15:.0%} (adult share check)")
+
+
+def check_population_2024() -> None:
+    """2024 POPCEN totals in the config against the workbook, and the age table against the totals."""
+    stated = CONTROLS.get("population_2024")
+    wb = ROOT / "data" / "psa" / "2024_popcen_NIR_admin4.xlsx"
+    if not stated or not wb.exists():
+        check("WARN", "PSA 2024 POPCEN", "config or workbook missing; 2024 population checks skipped")
+        return
+    lgus = {k: sum(v.values()) for k, v in psa.read_popcen_2024(wb).items()}
+    import place as pl
+    from names import lgu_key
+
+    noc = {lgu_key(p.psa_name) for p in pl.all_places()}
+    missing = sorted(noc - set(lgus))
+    check("PASS" if not missing else "FAIL", "POPCEN 2024 workbook covers every registry LGU",
+          f"{len(noc) - len(missing)} of {len(noc)}" + (f"; missing {missing}" if missing else ""))
+    bac = lgus.get("bacolod", 0)
+    rest = sum(v for k, v in lgus.items() if k in noc and k != "bacolod")
+    check("PASS" if bac == stated["bacolod_city"] else "FAIL", "Bacolod 2024 population vs POPCEN workbook",
+          f"workbook {bac:,}, config {stated['bacolod_city']:,}")
+    check("PASS" if rest == stated["negros_occidental_excl_bacolod"] else "FAIL",
+          "Negros Occidental excl. Bacolod 2024 population vs POPCEN workbook",
+          f"barangay sum {rest:,}, config {stated['negros_occidental_excl_bacolod']:,}")
+    age = ROOT / "data" / "psa" / "2024_household_pop_age_NIR.csv"
+    if age.exists():
+        hh = psa.read_age_2024(age)
+        for area, key in (("Negros Occidental", "negros_occidental_excl_bacolod"), ("City of Bacolod", "bacolod_city")):
+            n = sum(hh[area].values())
+            share = n / stated[key]
+            check("PASS" if 0.97 <= share <= 1.0 else "FAIL", f"2024 household population by age, {area}",
+                  f"{n:,} household persons = {share:.1%} of the POPCEN total (rest institutional)")
 
 
 def read_population() -> dict[str, dict[str, int]]:
@@ -186,6 +224,7 @@ def main() -> int:
     check_nosept()
     check_grdp()
     check_lfs_industry()
+    check_population_2024()
     pop = read_population()
     if pop:
         check_lfs(pop)

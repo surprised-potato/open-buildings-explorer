@@ -1,6 +1,7 @@
 /** Modelled jobs and cropland for the barangay and LGU inspectors (scripts/build_barangay_employment.py). */
 import { EMPLOYMENT_SECTORS, type BarangayBundle, type BarangayView } from '../../utils/barangayData';
 import { ChartCard, DetailSection, KvTable, StackBar, StatTile } from './charts';
+import { POP_LABEL } from '../../utils/censusSource';
 
 const n0 = (v: number | null | undefined) => (v === null || v === undefined ? '–' : Math.round(v).toLocaleString('en-PH'));
 const n1 = (v: number | null | undefined) => (v === null || v === undefined ? '–' : v.toLocaleString('en-PH', { maximumFractionDigits: 1, minimumFractionDigits: 1 }));
@@ -45,7 +46,7 @@ export function BarangayJobsDetails({ emp }: { emp: Jobs }) {
           ['Cropland (WorldCover 2021)', `${n0(r.cropland_ha)} ha`],
           ['Farm jobs per cropland ha', n1(r.farm_jobs_per_ha)],
           ['Fishing shore cells', n0(r.fishing_cells)],
-          ['Residents (PSA 2020)', n0(r.population)],
+          [`Residents (${POP_LABEL})`, n0(r.population)],
           ['Jobs per resident', r.jobs_per_resident === null ? '–' : r.jobs_per_resident.toFixed(2)],
           ['LGU farm and fishing share', emp.lgu.farmShare === null ? '–' : `${(100 * emp.lgu.farmShare).toFixed(1)}%`],
         ]}

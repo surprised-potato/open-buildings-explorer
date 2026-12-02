@@ -73,6 +73,7 @@ import {
   type BuildingKwh,
 } from '../../utils/buildingPower';
 import { POWER_FUEL_LABELS } from '../../theme/palette';
+import { POP_LABEL } from '../../utils/censusSource';
 
 const gersIndexCache = new WeakMap<MobilityBuildings, Map<string, number>>();
 
@@ -543,7 +544,7 @@ export function BuildingInspector({
                       ? `${usePsa ? 'WorldPop' : 'Census-matched'} ${fmtResidents(otherPop.residents)}`
                       : 'Estimate, not a count'
             }
-            title="Census-matched: PSA 2020 barangay total spread over homes by floor area. WorldPop: the 100 m cell's people split among its homes."
+            title={`Census-matched: ${POP_LABEL} barangay total spread over homes by floor area. WorldPop: the 100 m cell's people split among its homes.`}
           />
           <StatTile
             label="Height"
@@ -826,7 +827,7 @@ export function BuildingInspector({
           <KvTable
             rows={[
               ['Barangay', population?.barangay ?? '–'],
-              ['Census-matched (PSA 2020)', population ? fmtResidents(population.residents) : '–'],
+              [`Census-matched (${POP_LABEL})`, population ? fmtResidents(population.residents) : '–'],
               ['WorldPop 2020', populationWp ? fmtResidents(populationWp.residents) : '–'],
               ...(view?.residentsPerHome ? [['Barangay residents per home', view.residentsPerHome.toFixed(1)]] : []),
             ]}

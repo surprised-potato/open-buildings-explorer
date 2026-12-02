@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Parse PSA 2020 CPH population by single-year age and barangay into age bands for Bacolod.
+"""Barangay population and age bands: PSA 2024 POPCEN totals, with the PSA 2020 CPH single-year ages as the age shape.
+
+The 2020 age bands are shifted to PSA's 2024 household population by age (province level) and scaled to each barangay's
+2024 total; `population_2020` keeps the census-2020 count.
 
 Input : data/psa/2020_popn_single_age_admin4.xlsx (HDX "Population by Single-Year Age, Sex and
-        Admin4 (Barangay), Census 2020", CC BY; national file, only City of Bacolod rows are used)
-Output: public/data/bacolod/barangay_demographics.json
+        Admin4 (Barangay), Census 2020", CC BY; national file, only the place's rows are used)
+        data/psa/2024_popcen_NIR_admin4.xlsx (PSA 2024 POPCEN barangay totals, Negros Island Region)
+        data/psa/2024_household_pop_age_NIR.csv (PSA 2024 household population by age group, province level)
+Output: public/data/<place>/barangay_demographics.json
 
 Bands: 0-4, 5-14, 15-24, 25-59, 60+. Rows are matched to the boundaries file by normalised name.
 Run with `uv run python -I scripts/parse_psa_age_sex.py` (the workbook is untrusted data).

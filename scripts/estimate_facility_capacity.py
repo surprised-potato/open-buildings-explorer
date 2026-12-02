@@ -9,7 +9,7 @@ language and vocational centres are left out, NOSEPT has no tertiary or non-DepE
 split over its schools that teach that level, weighted by the square root of the school's building floor area
 (capped at 4,000 m2).
 Where NOSEPT has no usable enrolment for an LGU and level (and for Bacolod, a separate schools division), the
-school-age population (PSA 2020 age bands) times the median enrolment ratio of the LGUs that do is used, flagged.
+school-age population (PSA 2024 POPCEN age bands) times the median enrolment ratio of the LGUs that do is used, flagged.
 
 Hospitals: the NOSEPT hospital list (Table 8.14, with beds from Table 8.10A for the provincial hospitals) is matched
 to hospital POIs by name within the LGU. Beds for matched hospitals without a figure, and for hospital POIs not on

@@ -37,6 +37,8 @@ def build_meta(place: Place, curated: dict[str, Any]) -> dict[str, Any]:
         "center": center,
         "bbox": list(place.bbox),
         "barangayCount": place.barangay_count,
+        "population": place.population,
+        "populationYear": place.population_year,
         "population2020": place.population_2020,
         "homeView": home,
         "cameraPresets": presets,

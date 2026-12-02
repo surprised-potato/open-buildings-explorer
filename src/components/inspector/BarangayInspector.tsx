@@ -19,6 +19,7 @@ import { SURGE_COLORS, electricityColors } from '../../theme/palette';
 import { formatPhp } from './format';
 import { BarangayJobsCard, BarangayJobsDetails } from './EmploymentPanels';
 import { DATA_BASE } from '../../utils/appBase';
+import { POP_LABEL } from '../../utils/censusSource';
 
 
 const rankText = (r?: Rank) => (r ? `#${r.rank} of ${r.of}` : undefined);
@@ -128,7 +129,7 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
             label="Residents"
             value={n0(view.population)}
             badge={rankText(view.ranks.population)}
-            sub={view.popDensity ? `${n0(view.popDensity)} per km² · PSA 2020` : 'PSA 2020 census'}
+            sub={view.popDensity ? `${n0(view.popDensity)} per km² · ${POP_LABEL}` : `${POP_LABEL} census`}
           />
           <StatTile
             label="Buildings"
