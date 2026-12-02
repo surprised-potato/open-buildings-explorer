@@ -1,0 +1,70 @@
+{
+  "source": "NOSEPT 2022 Tables 5.3a/5.3b (PSA business register, Negros Occidental, 2021)",
+  "note": "Registered establishments only; agriculture, fishing and informal work are undercounted. Bacolod City is not in Table 5.3b.",
+  "lfs_employed_2024p_thousands": {
+    "source": "PSA NIR Quickstat October 2026, Number of Employed by Sex and Province: 2024P (preliminary)",
+    "negros_occidental_excl_bacolod": {
+      "male": 673,
+      "female": 404,
+      "total": 1077
+    },
+    "bacolod_city": {
+      "male": 146,
+      "female": 131,
+      "total": 277
+    }
+  },
+  "province_industry_jobs": {
+    "agriculture": 17981,
+    "mining": 289,
+    "manufacturing": 21648,
+    "utilities": 2732,
+    "water_waste": 1374,
+    "construction": 3040,
+    "trade": 65879,
+    "transport": 9448,
+    "food_lodging": 20044,
+    "information": 1797,
+    "finance": 12780,
+    "real_estate": 3182,
+    "professional": 1941,
+    "admin_support": 24794,
+    "education": 8357,
+    "health": 6824,
+    "arts": 2322,
+    "other_services": 5361
+  },
+  "lgu_jobs": {
+    "Bago City": 4833,
+    "Binalbagan": 3091,
+    "Cadiz City": 5107,
+    "Calatrava": 1422,
+    "Candoni": 217,
+    "Cauayan": 1442,
+    "Enrique B. Magalona (Saravia)": 1086,
+    "Escalante City": 2975,
+    "Himamaylan City": 2835,
+    "Hinigaran": 3433,
+    "Hinoba-an (Asia)": 1200,
+    "Ilog": 1016,
+    "Isabela": 2016,
+    "Kabankalan City": 10197,
+    "La Carlota City": 5949,
+    "La Castellana": 2679,
+    "Manapla": 1845,
+    "Moises Padilla (Magallon)": 685,
+    "Murcia": 2903,
+    "Pontevedra": 1499,
+    "Pulupandan": 715,
+    "Sagay City": 5278,
+    "Salvador Benedicto": 877,
+    "San Carlos City": 7430,
+    "San Enrique": 545,
+    "Silay City": 8115,
+    "Sipalay City": 2012,
+    "Talisay City": 7510,
+    "Toboso": 446,
+    "Valladolid": 1277,
+    "Victorias City": 3542
+  }
+}

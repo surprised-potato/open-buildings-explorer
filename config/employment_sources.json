@@ -1,0 +1,89 @@
+{
+  "_note": "Source register for the employment layer. sha256 is of the file as used (data/sources is not in git). tier: A = published table read as printed, B = derived from published tables, C = assumption.",
+  "sources": [
+    {
+      "id": "nosept-5.3",
+      "publisher": "Provincial Planning and Development Office, Negros Occidental (data: PSA business register)",
+      "title": "NOSEPT 2022, Tables 5.3a and 5.3b: establishments and employment by industry section / city-municipality, 2021",
+      "url": "https://www.negros-occ.gov.ph/wp-content/uploads/2026/10/15-Chapter-05-Tables-Establishment-Characteristics-Tables.pdf",
+      "local_path": "data/sources/nosept-2022/15-Chapter-05-Tables-Establishment-Characteristics-Tables.pdf",
+      "sha256": "78607a7fc9e82400920a9e249b84971497317cefa8c4aefbd666c64a3ca21b46",
+      "reference_year": 2021,
+      "geography": "Negros Occidental (5.3a province; 5.3b 31 LGUs, Bacolod absent)",
+      "basis": "workplace, registered establishments only",
+      "preliminary": false,
+      "tier": "A",
+      "retrieved_by": "download listed in data/sources/nosept-2022/SOURCE_URLS.txt"
+    },
+    {
+      "id": "nosept-17.1",
+      "publisher": "PPDO Negros Occidental (data: PSA Provincial Product Accounts, Nov 2022)",
+      "title": "NOSEPT 2022, Table 17.1: Gross Domestic Product by industry, 2018-2021, current prices",
+      "url": "https://www.negros-occ.gov.ph/wp-content/uploads/2026/10/Chapter-17-Tables-Economic-Accounts.pdf",
+      "local_path": "data/sources/nosept-2022/Chapter-17-Tables-Economic-Accounts.pdf",
+      "sha256": "c765ca0a9a3fdaef2742c2a554b9a1b6e41664ab5bf6d36768db936daa0099fb",
+      "reference_year": 2021,
+      "geography": "Negros Occidental",
+      "basis": "output, current prices",
+      "preliminary": false,
+      "tier": "A",
+      "retrieved_by": "download listed in data/sources/nosept-2022/SOURCE_URLS.txt"
+    },
+    {
+      "id": "nir-quickstat-2026-10",
+      "publisher": "PSA Regional Statistical Services Office, Negros Island Region",
+      "title": "Quickstat, Negros Island Region, as of October 2026 (LFS 2024P employed by province; GRDP 2023-2025 constant 2018 prices)",
+      "url": "https://rssonir.psa.gov.ph/sites/default/files/publication/October%202026%20Quickstat%20-%20Negros%20Island%20Region.pdf",
+      "local_path": "data/sources/psa-quickstat/2026-10-NIR-Quickstat.pdf",
+      "sha256": "cb70f0de05f6fedea7609628769d617b6ed5fdd243be7dbcd612d023fadbef5c",
+      "reference_year": 2024,
+      "geography": "Negros Island Region, provinces, Bacolod City (HUC listed separately)",
+      "basis": "resident (LFS); output (GRDP)",
+      "preliminary": true,
+      "tier": "A",
+      "retrieved_by": "supplied by the user (PSA site blocks automated clients with a Cloudflare check; not scraped)"
+    },
+    {
+      "id": "psa-cph-2020-age",
+      "publisher": "PSA via HDX",
+      "title": "2020 Census of Population and Housing, population by single-year age, sex, barangay",
+      "url": "https://data.humdata.org (HDX, CC BY)",
+      "local_path": "data/psa/2020_popn_single_age_admin4.xlsx",
+      "sha256": "7865dc000fab8308a6f57f9fe087024b99e9df12df7e9ff61c47c4dbf2263a64",
+      "reference_year": 2020,
+      "geography": "national, barangay",
+      "basis": "resident",
+      "preliminary": false,
+      "tier": "A",
+      "retrieved_by": "download (existing pipeline input)"
+    },
+    {
+      "id": "esa-worldcover-2021",
+      "publisher": "ESA WorldCover 10 m 2021 v200 (CC BY 4.0)",
+      "title": "Land cover, class 40 = cropland",
+      "url": "https://esa-worldcover.org",
+      "local_path": "data/landcover/worldcover_2021_negros-occidental.tif",
+      "sha256": "b542866e89ae74160865678afa1f05f09afd7b45bfbe0df9a2e2c4247fe57a6e",
+      "reference_year": 2021,
+      "geography": "Negros Occidental clip",
+      "basis": "land area",
+      "preliminary": false,
+      "tier": "A",
+      "retrieved_by": "scripts/fetch_region_rasters.py"
+    },
+    {
+      "id": "lfs-industry-negros-occidental",
+      "publisher": "PSA (LFS or CPH 2020 gainful workers by industry)",
+      "title": "MISSING: employed persons by industry group for Negros Occidental",
+      "url": "not yet obtained (rsso06.psa.gov.ph and foi.gov.ph blocked/offline); user to supply",
+      "local_path": null,
+      "sha256": null,
+      "reference_year": null,
+      "geography": "Negros Occidental",
+      "basis": "resident",
+      "preliminary": null,
+      "tier": "C",
+      "retrieved_by": "pending"
+    }
+  ]
+}
