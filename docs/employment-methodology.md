@@ -63,15 +63,32 @@ total and flagged in the register and tests.
 - **Years differ:** CPH 2020, WorldCover and NOSEPT 2021, LFS 2024P (preliminary), GRDP 2021 and 2023-25.
 - **Commuting** (residence versus workplace) comes from the existing origin-destination model, not a measurement.
 
-## 6. Plausibility flag: agriculture per cropland hectare
-WorldCover finds 155,803 ha of cropland in the 32 LGUs. A scenario run with 30% of employment in agriculture
-(`build_employment.py --shares 0.30,0.18,0.52`, not a source) gives 2.6 agricultural workers per cropland hectare,
-which is high for sugarcane and rice. Either the true agriculture share is lower, cropland is undercounted (tree crops,
-fishponds and coconut are other classes), or LFS counts part-time and seasonal workers. The real LFS or CPH industry
-share, plus an area source such as the Sugar Regulatory Administration or the Bureau of Agricultural Statistics, is needed
-before any agricultural job count is published.
+## 6. Sector shares now in use
+PSA LFS January 2026 Table 8 (by industry), Negros Island Region, as a regional proxy for Negros Occidental:
+agriculture 28.2% (agriculture and forestry 25.5% + fishing 2.7%), industry 15.3%, services 56.5%
+(`config/employment_lfs_2026_01.json`, parsed by `scripts/parse_lfs_industry.py`). Table 7 (occupation) gives a floor:
+skilled agricultural workers are 11.9% of employed. Path recorded in the output: `lfs-regional`.
 
-## 7. Build status
-`build_cropland.py` (all 32 places), `build_employment.py` (totals for all 32 LGUs; sector split waits for real shares),
-and the audit run. Not built: writing agricultural jobs into the simulation as cropland pseudo-buildings, the
+Limits: the region includes Negros Oriental, Siquijor and Bacolod (Bacolod is urban, so Negros Occidental outside
+Bacolod is probably more agricultural than the regional figure); the standard error of the agriculture and forestry
+share is 1.9 points; it is one survey month (January, sugar milling season). The CPH 2020 province table would replace it.
+
+## 7. Control totals and their error
+LFS Table 1 (2024f): Negros Occidental excluding Bacolod has 1,817.3k aged 15+, a labor force of 1,126.8k and a participation
+rate of 62.0%; Bacolod 443.2k, 285.3k and 64.4%. The labor-force coefficient of variation is 8.4% (Bacolod 7.3%, NIR 5.2%),
+so the 1,077k employed control is uncertain by about that much at one standard error. The output carries this as
+`control_uncertainty_cv_percent`. Employed (Quickstat 2024P) is below the labor force in both areas, and the implied
+unemployed (49.8k) agrees with the 52k the Quickstat prints.
+
+## 8. Plausibility flag: agriculture per cropland hectare
+With the real regional shares the builder gives 381,188 agricultural jobs on 155,803 ha of WorldCover cropland, 2.45 workers
+per hectare, and between 1.5 and 4.0 per hectare by LGU. That is high for sugarcane and rice. Likely reasons: the regional
+share is applied to the province; LFS counts part-time and seasonal work (a person with one hour of paid work counts);
+fishing and forestry are inside the 28.2%; and WorldCover cropland omits tree crops, fishponds and some sugarcane.
+An area source (Sugar Regulatory Administration or Bureau of Agricultural Statistics hectares) is needed before agricultural
+job counts are published. Until then agricultural jobs go on cropland as relative weights, not counts per hectare.
+
+## 9. Build status
+Built and committed: `build_cropland.py` (all 32 places), `build_employment.py` (totals and sector split, 32 LGUs),
+three LFS parsers and the 36-check audit. Not built: agricultural jobs as cropland pseudo-buildings in the simulation,
 industry-aware building work weights, and the web layer.

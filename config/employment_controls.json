@@ -3,15 +3,33 @@
   "lfs_employed_2024p_thousands": {
     "source": "nir-quickstat-2026-10",
     "table": "Number of Employed and Employment Rate by Sex and by Province: 2024P",
-    "negros_occidental_excl_bacolod": {"male": 673, "female": 404},
-    "bacolod_city": {"male": 146, "female": 131},
-    "negros_island_region": {"male": 1249, "female": 834}
+    "negros_occidental_excl_bacolod": {
+      "male": 673,
+      "female": 404
+    },
+    "bacolod_city": {
+      "male": 146,
+      "female": 131
+    },
+    "negros_island_region": {
+      "male": 1249,
+      "female": 834
+    }
   },
   "nir_labor_indicators": {
     "source": "nir-quickstat-2026-10",
-    "population_15_plus_thousands": {"2024": 3344, "2025p": 3375},
-    "labor_participation_rate": {"2024": 64.5, "2025p": 63.7},
-    "employment_rate": {"2024": 96.6, "2025p": 96.1}
+    "population_15_plus_thousands": {
+      "2024": 3344,
+      "2025p": 3375
+    },
+    "labor_participation_rate": {
+      "2024": 64.5,
+      "2025p": 63.7
+    },
+    "employment_rate": {
+      "2024": 96.6,
+      "2025p": 96.1
+    }
   },
   "grdp_negros_occidental_2021_current_prices_thousand_php": {
     "source": "nosept-17.1",
@@ -22,15 +40,37 @@
   },
   "grdp_nir_constant_2018_thousand_php": {
     "source": "nir-quickstat-2026-10",
-    "2023": {"agriculture": 92944001, "industry": 129162837, "services": 378910446, "total": 601017284},
-    "2024": {"agriculture": 82971043, "industry": 141838874, "services": 410657114, "total": 635467031},
-    "2025": {"agriculture": 89983464, "industry": null, "services": 433857947, "total": 671683346,
-             "industry_note": "printed as 147,841,G35 (text glitch); reconstructed as total - agriculture - services = 147,841,935"}
+    "2023": {
+      "agriculture": 92944001,
+      "industry": 129162837,
+      "services": 378910446,
+      "total": 601017284
+    },
+    "2024": {
+      "agriculture": 82971043,
+      "industry": 141838874,
+      "services": 410657114,
+      "total": 635467031
+    },
+    "2025": {
+      "agriculture": 89983464,
+      "industry": null,
+      "services": 433857947,
+      "total": 671683346,
+      "industry_note": "printed as 147,841,G35 (text glitch); reconstructed as total - agriculture - services = 147,841,935"
+    }
   },
   "population_2020": {
     "source": "psa-cph-2020-age",
     "bacolod_city": 600783,
     "negros_occidental_excl_bacolod": 2623172,
     "note": "Both figures are checked against the PSA 2020 workbook sums by scripts/verify_employment_sources.py"
+  },
+  "sector_employment_shares": {
+    "source": "lfs-jan-2026-table-8",
+    "file": "config/employment_lfs_2026_01.json",
+    "region": "nir",
+    "geography_note": "Negros Island Region used as a proxy for Negros Occidental; the province is probably more agricultural than the NIR average (Negros Oriental, Siquijor and Bacolod are in the region).",
+    "period_note": "January 2026 only (sugar milling season)"
   }
 }

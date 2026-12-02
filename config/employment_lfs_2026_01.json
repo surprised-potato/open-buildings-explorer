@@ -1,0 +1,294 @@
+{
+ "source": "PSA Labor Force Survey, January 2026: Table 8 (by industry) and Table 7 (by occupation)",
+ "note": "Regional, one survey month (January, sugar milling season). Percent as printed; standard errors for totals.",
+ "regions": {
+  "philippines": {
+   "employed_thousands": 47938.214,
+   "industry_percent": {
+    "agriculture and forestry": {
+     "percent": 15.677,
+     "se": 0.22
+    },
+    "fishing and aquaculture": {
+     "percent": 2.435,
+     "se": 0.117
+    },
+    "mining and quarrying": {
+     "percent": 0.537,
+     "se": 0.031
+    },
+    "manufacturing": {
+     "percent": 7.746,
+     "se": 0.144
+    },
+    "electricity, gas, steam, and air conditioning supply": {
+     "percent": 0.224,
+     "se": 0.015
+    },
+    "water supply; sewerage, waste management and remediation activities": {
+     "percent": 0.207,
+     "se": 0.014
+    },
+    "construction": {
+     "percent": 9.588,
+     "se": 0.107
+    },
+    "wholesale and retail trade; repair of motor vehicles and motorcycles": {
+     "percent": 18.835,
+     "se": 0.138
+    },
+    "transportation and storage": {
+     "percent": 8.379,
+     "se": 0.09
+    },
+    "accommodation & food service activities": {
+     "percent": 6.265,
+     "se": 0.084
+    },
+    "information and communication": {
+     "percent": 1.117,
+     "se": 0.034
+    },
+    "financial and insurance activities": {
+     "percent": 1.518,
+     "se": 0.037
+    },
+    "real estate activities": {
+     "percent": 0.574,
+     "se": 0.024
+    },
+    "professional, scientific and technical activities": {
+     "percent": 1.012,
+     "se": 0.034
+    },
+    "administrative and support service activities": {
+     "percent": 6.442,
+     "se": 0.092
+    },
+    "public administration and defense; compulsory social security": {
+     "percent": 6.584,
+     "se": 0.078
+    },
+    "education": {
+     "percent": 3.503,
+     "se": 0.058
+    },
+    "human health & social work activities": {
+     "percent": 1.719,
+     "se": 0.04
+    },
+    "arts, entertainment and recreation": {
+     "percent": 1.008,
+     "se": 0.032
+    },
+    "other service activities": {
+     "percent": 6.629,
+     "se": 0.076
+    },
+    "activities of extraterritorial organizations and bodies": {
+     "percent": 0.002,
+     "se": 0.001
+    }
+   },
+   "three_sector_percent": {
+    "agriculture": 18.112,
+    "industry": 18.302,
+    "services": 63.587,
+    "total": 100.001
+   },
+   "skilled_agricultural_occupation_percent": 9.545
+  },
+  "western_visayas": {
+   "employed_thousands": 2086.513,
+   "industry_percent": {
+    "agriculture and forestry": {
+     "percent": 19.019,
+     "se": 1.122
+    },
+    "fishing and aquaculture": {
+     "percent": 3.087,
+     "se": 0.407
+    },
+    "mining and quarrying": {
+     "percent": 0.225,
+     "se": 0.058
+    },
+    "manufacturing": {
+     "percent": 5.369,
+     "se": 0.31
+    },
+    "electricity, gas, steam, and air conditioning supply": {
+     "percent": 0.338,
+     "se": 0.076
+    },
+    "water supply; sewerage, waste management and remediation activities": {
+     "percent": 0.133,
+     "se": 0.035
+    },
+    "construction": {
+     "percent": 9.268,
+     "se": 0.473
+    },
+    "wholesale and retail trade; repair of motor vehicles and motorcycles": {
+     "percent": 19.056,
+     "se": 0.572
+    },
+    "transportation and storage": {
+     "percent": 7.518,
+     "se": 0.432
+    },
+    "accommodation & food service activities": {
+     "percent": 5.573,
+     "se": 0.363
+    },
+    "information and communication": {
+     "percent": 0.601,
+     "se": 0.081
+    },
+    "financial and insurance activities": {
+     "percent": 1.3,
+     "se": 0.125
+    },
+    "real estate activities": {
+     "percent": 0.271,
+     "se": 0.056
+    },
+    "professional, scientific and technical activities": {
+     "percent": 0.557,
+     "se": 0.078
+    },
+    "administrative and support service activities": {
+     "percent": 4.393,
+     "se": 0.293
+    },
+    "public administration and defense; compulsory social security": {
+     "percent": 7.767,
+     "se": 0.35
+    },
+    "education": {
+     "percent": 4.348,
+     "se": 0.277
+    },
+    "human health & social work activities": {
+     "percent": 1.916,
+     "se": 0.186
+    },
+    "arts, entertainment and recreation": {
+     "percent": 0.794,
+     "se": 0.146
+    },
+    "other service activities": {
+     "percent": 8.46,
+     "se": 0.338
+    },
+    "activities of extraterritorial organizations and bodies": {
+     "percent": 0.007,
+     "se": 0.007
+    }
+   },
+   "three_sector_percent": {
+    "agriculture": 22.106,
+    "industry": 15.333,
+    "services": 62.561,
+    "total": 100.0
+   },
+   "skilled_agricultural_occupation_percent": 12.166
+  },
+  "nir": {
+   "employed_thousands": 1978.817,
+   "industry_percent": {
+    "agriculture and forestry": {
+     "percent": 25.469,
+     "se": 1.86
+    },
+    "fishing and aquaculture": {
+     "percent": 2.684,
+     "se": 0.56
+    },
+    "mining and quarrying": {
+     "percent": 0.147,
+     "se": 0.069
+    },
+    "manufacturing": {
+     "percent": 5.741,
+     "se": 0.448
+    },
+    "electricity, gas, steam, and air conditioning supply": {
+     "percent": 0.181,
+     "se": 0.055
+    },
+    "water supply; sewerage, waste management and remediation activities": {
+     "percent": 0.119,
+     "se": 0.044
+    },
+    "construction": {
+     "percent": 9.155,
+     "se": 0.609
+    },
+    "wholesale and retail trade; repair of motor vehicles and motorcycles": {
+     "percent": 17.292,
+     "se": 0.726
+    },
+    "transportation and storage": {
+     "percent": 8.058,
+     "se": 0.531
+    },
+    "accommodation & food service activities": {
+     "percent": 5.098,
+     "se": 0.35
+    },
+    "information and communication": {
+     "percent": 0.57,
+     "se": 0.109
+    },
+    "financial and insurance activities": {
+     "percent": 1.081,
+     "se": 0.152
+    },
+    "real estate activities": {
+     "percent": 0.246,
+     "se": 0.071
+    },
+    "professional, scientific and technical activities": {
+     "percent": 0.421,
+     "se": 0.083
+    },
+    "administrative and support service activities": {
+     "percent": 5.245,
+     "se": 0.353
+    },
+    "public administration and defense; compulsory social security": {
+     "percent": 5.324,
+     "se": 0.396
+    },
+    "education": {
+     "percent": 3.071,
+     "se": 0.297
+    },
+    "human health & social work activities": {
+     "percent": 1.64,
+     "se": 0.194
+    },
+    "arts, entertainment and recreation": {
+     "percent": 1.078,
+     "se": 0.204
+    },
+    "other service activities": {
+     "percent": 7.381,
+     "se": 0.408
+    },
+    "activities of extraterritorial organizations and bodies": {
+     "percent": 0.0,
+     "se": 0.0
+    }
+   },
+   "three_sector_percent": {
+    "agriculture": 28.153,
+    "industry": 15.343,
+    "services": 56.505,
+    "total": 100.001
+   },
+   "skilled_agricultural_occupation_percent": 11.892
+  }
+ }
+}

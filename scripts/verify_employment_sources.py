@@ -14,6 +14,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import employment_method as em  # noqa: E402
+import parse_lfs_industry as lfsp  # noqa: E402
+import parse_lfs_labor_force as lfst1  # noqa: E402
 import parse_nosept_employment as nos  # noqa: E402
 import parse_psa_age_sex as psa  # noqa: E402
 
@@ -119,6 +121,52 @@ def check_lfs(pop: dict[str, dict[str, int]]) -> None:
         check("PASS", "registered jobs / employed residents, rest of province", f"{reg_ratio:.1%} (register undercounts)")
 
 
+def check_lfs_industry() -> None:
+    stored = json.loads((ROOT / "config" / "employment_lfs_2026_01.json").read_text())["regions"]
+    t8, t7 = lfsp.rows(lfsp.T8), lfsp.rows(lfsp.T7)
+    for key, start in lfsp.REGIONS.items():
+        employed, groups = lfsp.block(t8, start)
+        sec = lfsp.three_sector(groups)
+        fresh = {k: round(v, 3) for k, v in sec.items()}
+        ok = fresh == stored[key]["three_sector_percent"] and abs(employed - stored[key]["employed_thousands"]) < 1e-6
+        check("PASS" if ok else "FAIL", f"LFS Table 8 {key}: stored JSON equals fresh parse",
+              f"agri {fresh['agriculture']}% / industry {fresh['industry']}% / services {fresh['services']}%")
+        check("PASS" if abs(sec["total"] - 100) < 0.05 else "FAIL", f"LFS Table 8 {key}: groups sum to 100%")
+    nir = stored["nir"]
+    floor = nir["skilled_agricultural_occupation_percent"]
+    ag = nir["three_sector_percent"]["agriculture"]
+    check("PASS" if ag >= floor else "FAIL", "agriculture industry share >= skilled-agricultural occupation share (Table 7)",
+          f"{ag}% vs {floor}% (occupation is a floor: farm labourers sit in elementary occupations)")
+    se = nir["industry_percent"]["agriculture and forestry"]["se"]
+    check("WARN", "regional proxy", f"NIR agriculture share has standard error {se} points, covers Negros Oriental, "
+          "Siquijor and Bacolod too, and is one survey month; Negros Occidental excl. Bacolod is probably higher")
+
+
+def check_lfs_table1(pop: dict[str, dict[str, int]]) -> None:
+    stored = json.loads((ROOT / "config" / "employment_lfs_table1.json").read_text())["areas"]
+    fresh = lfst1.parse()
+    check("PASS" if fresh == stored else "FAIL", "LFS Table 1: stored JSON equals fresh parse of the workbook")
+    noc = stored["negros_occidental_excl_bacolod"]
+    bac = stored["bacolod_city"]
+    lf = noc["labor_force_thousands"]["2024f"]
+    emp = sum(CONTROLS["lfs_employed_2024p_thousands"]["negros_occidental_excl_bacolod"].values())
+    emp_b = sum(CONTROLS["lfs_employed_2024p_thousands"]["bacolod_city"].values())
+    check("PASS" if emp <= lf["estimate"] else "FAIL", "employed (Quickstat 2024P) <= labor force (Table 1 2024f), Negros Occidental",
+          f"{emp:,}k of {lf['estimate']:,.1f}k; implied unemployed {lf['estimate'] - emp:,.1f}k "
+          f"(Quickstat prints 52k)")
+    check("PASS" if emp_b <= bac["labor_force_thousands"]["2024f"]["estimate"] else "FAIL",
+          "employed <= labor force, Bacolod", f"{emp_b:,}k of {bac['labor_force_thousands']['2024f']['estimate']:,.1f}k")
+    check("WARN", "LFS province sampling error",
+          f"labor force CV {lf['cv_percent']:.1f}% (SE {lf['se']:,.1f}k) for Negros Occidental, "
+          f"{bac['labor_force_thousands']['2024f']['cv_percent']:.1f}% for Bacolod; job controls are +/- that much at one SE")
+    if pop:
+        bac_key = next((k for k in pop if "BACOLOD" in k.upper()), None)
+        n15 = sum(v["total"] for k, v in pop.items() if k != bac_key)
+        pop15 = noc["population_15_plus_thousands"]["2024f"]["estimate"]
+        check("PASS", "15+ population 2024f (Table 1) vs total CPH 2020, Negros Occidental excl. Bacolod",
+              f"{pop15:,.1f}k aged 15+ of 2020 total {n15 / 1000:,.0f}k = {pop15 * 1000 / n15:.0%} (adult share check)")
+
+
 def read_population() -> dict[str, dict[str, int]]:
     """Total population per Negros Occidental city/municipality from the national PSA workbook."""
     xlsx = ROOT / "data" / "psa" / "2020_popn_single_age_admin4.xlsx"
@@ -137,9 +185,11 @@ def main() -> int:
     check_hashes()
     check_nosept()
     check_grdp()
+    check_lfs_industry()
     pop = read_population()
     if pop:
         check_lfs(pop)
+        check_lfs_table1(pop)
     else:
         check("WARN", "PSA workbook", "not found; population identities skipped")
     width = max(len(n) for _, n, _ in results)

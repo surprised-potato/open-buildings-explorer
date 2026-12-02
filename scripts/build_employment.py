@@ -74,7 +74,9 @@ def province_shares(ctrl: dict[str, Any], scenario: list[float] | None) -> tuple
         s = em.shares(dict(zip(SECTORS, scenario)))
         return s, "scenario"
     if ctrl.get("sector_employment_shares"):
-        return em.shares(ctrl["sector_employment_shares"]["shares"]), "lfs"
+        ref = ctrl["sector_employment_shares"]
+        lfs = json.loads((ROOT / ref["file"]).read_text())["regions"][ref["region"]]["three_sector_percent"]
+        return em.shares({k: lfs[k] for k in SECTORS}), "lfs-regional"
     if ctrl.get("rlp_by_sector"):
         g = ctrl["grdp_negros_occidental_2021_current_prices_thousand_php"]
         gs = em.shares({k: g[k] for k in SECTORS})
@@ -166,8 +168,12 @@ def main() -> int:
         ag_per_ha = lgus_ag = sum(lgus[k]["sector_jobs"]["agriculture"] for k in order) / max(sum(crop.values()), 1e-6)
         notes.append(f"Province agriculture jobs per cropland hectare: {ag_per_ha:.2f} (plausibility check).")
 
+    t1 = json.loads((ROOT / "config" / "employment_lfs_table1.json").read_text())["areas"]
+    unc = {k: t1[k]["labor_force_thousands"]["2024f"]["cv_percent"] for k in ("negros_occidental_excl_bacolod", "bacolod_city")}
     payload = {
         "method": "docs/employment-methodology.md",
+        "control_uncertainty_cv_percent": {**unc, "note": "LFS sampling CV of the labor force (Table 1, 2024f); the employed "
+                                           "totals carry about the same relative error at one standard error"},
         "path": path,
         "controls": {"employed_rest_of_province": e_rest, "employed_bacolod": e_bac,
                      "source": "PSA NIR Quickstat Oct 2026, LFS 2024P (nir-quickstat-2026-10)"},

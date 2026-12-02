@@ -1,0 +1,195 @@
+{
+ "source": "PSA LFS Table 1, annual 2024f and 2025f ('000)",
+ "areas": {
+  "nir": {
+   "population_15_plus_thousands": {
+    "2024f": {
+     "estimate": 3344.062,
+     "se": 172.739,
+     "cv_percent": 5.165544179503849
+    },
+    "2025f": {
+     "estimate": 3375.28,
+     "se": 172.4,
+     "cv_percent": 5.1077243961982415
+    }
+   },
+   "labor_force_thousands": {
+    "2024f": {
+     "estimate": 2155.868,
+     "se": 112.263,
+     "cv_percent": 5.207322526240012
+    },
+    "2025f": {
+     "estimate": 2151.834,
+     "se": 109.572,
+     "cv_percent": 5.0920284743153985
+    }
+   },
+   "labor_force_participation_rate_percent": {
+    "2024f": {
+     "estimate": 64.469,
+     "se": 0.712,
+     "cv_percent": 1.1044067691448605
+    },
+    "2025f": {
+     "estimate": 63.753,
+     "se": 0.671,
+     "cv_percent": 1.0524994902200682
+    }
+   }
+  },
+  "negros_occidental_excl_bacolod": {
+   "population_15_plus_thousands": {
+    "2024f": {
+     "estimate": 1817.269,
+     "se": 148.593,
+     "cv_percent": 8.17672012233742
+    },
+    "2025f": {
+     "estimate": 1835.004,
+     "se": 147.027,
+     "cv_percent": 8.012353106587234
+    }
+   },
+   "labor_force_thousands": {
+    "2024f": {
+     "estimate": 1126.767,
+     "se": 94.322,
+     "cv_percent": 8.371029680492951
+    },
+    "2025f": {
+     "estimate": 1101.521,
+     "se": 88.715,
+     "cv_percent": 8.053863703007025
+    }
+   },
+   "labor_force_participation_rate_percent": {
+    "2024f": {
+     "estimate": 62.003,
+     "se": 1.032,
+     "cv_percent": 1.6644355918262022
+    },
+    "2025f": {
+     "estimate": 60.028,
+     "se": 0.893,
+     "cv_percent": 1.4876391017525157
+    }
+   }
+  },
+  "bacolod_city": {
+   "population_15_plus_thousands": {
+    "2024f": {
+     "estimate": 443.208,
+     "se": 31.114,
+     "cv_percent": 7.020180141152686
+    },
+    "2025f": {
+     "estimate": 446.383,
+     "se": 32.234,
+     "cv_percent": 7.221153135312052
+    }
+   },
+   "labor_force_thousands": {
+    "2024f": {
+     "estimate": 285.311,
+     "se": 20.835,
+     "cv_percent": 7.302557559995935
+    },
+    "2025f": {
+     "estimate": 290.474,
+     "se": 21.352,
+     "cv_percent": 7.350743956429835
+    }
+   },
+   "labor_force_participation_rate_percent": {
+    "2024f": {
+     "estimate": 64.374,
+     "se": 0.922,
+     "cv_percent": 1.4322552583341102
+    },
+    "2025f": {
+     "estimate": 65.073,
+     "se": 0.857,
+     "cv_percent": 1.31698246584605
+    }
+   }
+  },
+  "negros_oriental": {
+   "population_15_plus_thousands": {
+    "2024f": {
+     "estimate": 1012.625,
+     "se": 82.036,
+     "cv_percent": 8.101320824589557
+    },
+    "2025f": {
+     "estimate": 1022.36,
+     "se": 83.505,
+     "cv_percent": 8.167866504949332
+    }
+   },
+   "labor_force_thousands": {
+    "2024f": {
+     "estimate": 691.023,
+     "se": 56.893,
+     "cv_percent": 8.233155770502574
+    },
+    "2025f": {
+     "estimate": 707.566,
+     "se": 60.242,
+     "cv_percent": 8.51397608138322
+    }
+   },
+   "labor_force_participation_rate_percent": {
+    "2024f": {
+     "estimate": 68.241,
+     "se": 1.329,
+     "cv_percent": 1.9475095617004439
+    },
+    "2025f": {
+     "estimate": 69.209,
+     "se": 1.216,
+     "cv_percent": 1.7569969223655884
+    }
+   }
+  },
+  "siquijor": {
+   "population_15_plus_thousands": {
+    "2024f": {
+     "estimate": 70.961,
+     "se": 7.819,
+     "cv_percent": 11.018728597398571
+    },
+    "2025f": {
+     "estimate": 71.534,
+     "se": 9.619,
+     "cv_percent": 13.446752593172477
+    }
+   },
+   "labor_force_thousands": {
+    "2024f": {
+     "estimate": 52.766,
+     "se": 5.951,
+     "cv_percent": 11.278095743471175
+    },
+    "2025f": {
+     "estimate": 52.273,
+     "se": 7.12,
+     "cv_percent": 13.620798500181738
+    }
+   },
+   "labor_force_participation_rate_percent": {
+    "2024f": {
+     "estimate": 74.36,
+     "se": 1.361,
+     "cv_percent": 1.8302850995158688
+    },
+    "2025f": {
+     "estimate": 73.074,
+     "se": 1.328,
+     "cv_percent": 1.8173358513287903
+    }
+   }
+  }
+ }
+}
