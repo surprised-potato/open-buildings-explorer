@@ -75,7 +75,7 @@ export interface PurposeMixData {
     barangays: Record<string, { population: number; prod: Record<string, number>; mix: Record<string, number> }>;
   };
   demographics: {
-    barangays: Record<string, { population: number; age_0_4: number; age_5_14: number; age_15_24: number; age_25_59: number; age_60_plus: number }>;
+    barangays: Record<string, { population: number; age_0_4: number; age_5_14: number; age_15_24: number; age_25_59: number; age_60_plus: number; population_2020?: number }>;
   };
   typology: { barangays: Record<string, { type: string; label: string }> } | null;
 }

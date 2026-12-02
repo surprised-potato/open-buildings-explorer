@@ -65,17 +65,31 @@ def main() -> int:
     areas = np.array([float(geoms_m[i].area) for i in keep])
     keys_arr = np.vstack(keys) if keys else np.zeros((0, 16), dtype="u1")
 
-    fc = json.loads((out_dir / "boundaries.geojson").read_text(encoding="utf-8"))
-    brgys = [f for f in fc["features"] if f["properties"].get("level") == "barangay"]
-    names = [f["properties"]["name"] for f in brgys]
-    rep = [g.representative_point() for g in geoms]
-    pairs = STRtree([shape(f["geometry"]) for f in brgys]).query(points([p.x for p in rep], [p.y for p in rep]), predicate="within")
-    brgy_of = np.full(len(ids), -1)
-    brgy_of[pairs[0]] = pairs[1]
+    # The place's buildings and their barangays: the population table's (the same set every other per-building table
+    # and the region tiles use). The buildings tiles also hold about 300 m of each neighbour; counting those would
+    # give this LGU's utility factor to the neighbours' buildings and inflate the LGU total.
+    pop_path = out_dir / "building_population.bin"
+    pop_table = read_sorted_table(pop_path, MAGIC_BPOP, "<u2")
+    if pop_table is not None:
+        names = json.loads((out_dir / "building_population.json").read_text(encoding="utf-8"))["barangays"]
+        bidx_table = read_sorted_table(pop_path, MAGIC_BPOP, "<u2", column_offset=2 * len(pop_table[0]))
+        brgy_of = lookup(bidx_table, keys_arr, -1).astype(int)
+        inside = np.flatnonzero(brgy_of >= 0)
+        print(f"{place.slug}: {len(ids) - len(inside):,} buildings in the tiles belong to neighbouring LGUs, left out")
+        ids = [ids[i] for i in inside]
+        geoms = [geoms[i] for i in inside]
+        areas, keys_arr, brgy_of = areas[inside], keys_arr[inside], brgy_of[inside]
+    else:  # no population table yet: barangay by polygon, every building kept
+        fc = json.loads((out_dir / "boundaries.geojson").read_text(encoding="utf-8"))
+        brgys = [f for f in fc["features"] if f["properties"].get("level") == "barangay"]
+        names = [f["properties"]["name"] for f in brgys]
+        rep = [g.representative_point() for g in geoms]
+        pairs = STRtree([shape(f["geometry"]) for f in brgys]).query(points([p.x for p in rep], [p.y for p in rep]), predicate="within")
+        brgy_of = np.full(len(ids), -1)
+        brgy_of[pairs[0]] = pairs[1]
 
     floors = floors_by_id(out_dir / "building_floors.bin")
     el = lookup(read_sorted_table(out_dir / "building_electrification.bin", MAGIC_BELE, "u1"), keys_arr, 0)
-    pop_table = read_sorted_table(out_dir / "building_population.bin", MAGIC_BPOP, "<u2")
     people = lookup(pop_table, keys_arr, 0) / 10 if pop_table is not None else None
     mills = mill_members(out_dir)
     intensity = pu.load_intensity()

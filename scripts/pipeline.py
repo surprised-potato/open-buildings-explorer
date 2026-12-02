@@ -103,7 +103,9 @@ def _mobility_raw(p: Place) -> list[Path]:
 def _network_raw(p: Place) -> list[Path]:
     ref = get_place("bacolod").trafficsim_state or BUILD / "bacolod" / "trafficsim_state"
     own = sorted(p.trafficsim_state.glob("state.*")) if p.trafficsim_state else []
-    return [REGION_OSM / "meta.json", REGION_OSM / "minor_roads.json", ref / "state.json", *own, *_lane_inputs(p)]
+    # School enrolment for campus zones (campus_zones.py); written by scripts/estimate_facility_capacity.py
+    return [REGION_OSM / "meta.json", REGION_OSM / "minor_roads.json", ref / "state.json", *own, *_lane_inputs(p),
+            p.out_dir / "facility_capacity.json"]
 
 
 def _lane_inputs(p: Place) -> list[Path]:

@@ -143,7 +143,27 @@ Short version:
 - **Not redone:** the `network` stage reads school enrolment for campus zones (`campus_zones.py`) but does not list
   `facility_capacity.json` as an input. The networks keep the enrolment they were built with until their next rebuild.
 
-## 7. What the taxonomy registry should record per indicator
-`id`, `label`, `unit`, `lens`, `kind` (M / E / A / N), `levels` (building, barangay, LGU, province), `rollup` (sum, ratio,
-weighted mean, median, count by class, none), `rank_at` (from section 5), `direction` (higher is better, worse or neutral),
-`source` (register id), `year`, `tier` (A published / B derived / C modelled).
+## 7. The registry
+`src/indicators/registry.ts` holds 10 lenses and 44 indicators. Each indicator records:
+- `lens`, `kind` (M / E / A / N) and `rollup` (sum, ratio, weighted mean, share);
+- `levels` and `rankAt`, which follow section 5;
+- `direction` (1 higher is better, -1 lower is better, 0 neither);
+- `tier` (A published / B derived / C modelled), plus `source` and `note`.
+
+Values come from the report unit model (`src/reports/units.ts`). There, barangays hold additive counts, LGUs and the
+province are sums, and every ratio is a ratio of sums. The unit model also carries:
+- households and their poverty, car, water and sanitation counts, pupils, beds, 2020 population, and MWh per
+  barangay (`_region/power_use.json`);
+- LGU-only extras: road km and bridges (`_region/road_inventory_index.json`), and trips in and out
+  (`_region/travel_model_lgu_flows.json`).
+
+`rankIndicator` returns no rank where `rankAt` excludes the level. `src/__tests__/indicators.test.ts` checks the
+following on the built data:
+- sums tie from barangay to LGU to province;
+- residents equal the 2024 census;
+- pupils, beds and MWh tie to the LGU files;
+- trips in equal trips out.
+
+The MWh check found a fourth leak. The `power-use` stage weighted every building in the LGU's tiles, including about
+300 m of each neighbour (Bacolod: 203,517 buildings against 160,807 in the city). That spread the utility's sales over
+other LGUs' buildings. The stage now uses the population table's buildings and barangays.

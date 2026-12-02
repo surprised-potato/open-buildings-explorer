@@ -1,0 +1,397 @@
+/**
+ * Indicator registry: one list of lenses (sectors) and the indicators in each, read by the inspectors, the map
+ * lenses, Reports and the LGU rankings. Rules come from docs/data-taxonomy.md:
+ * - `kind`: M measured at the building, E estimated by rule, A allocated from a barangay or LGU total, N not per
+ *   building. Only kinds M, E and A can be shown on a building.
+ * - `rollup`: how barangays add up to an LGU and LGUs to the province. Every value is computed from the unit's summed
+ *   facts (units.ts), so a ratio is always a ratio of sums.
+ * - `rankAt`: the levels where a rank means something. A barangay value that is an LGU figure spread by a rule is
+ *   not ranked: the rank would only reflect the rule.
+ * - `direction`: 1 = higher is better, -1 = lower is better, 0 = neither (ranked by size, largest first).
+ * - `tier`: A published count, B derived from published tables, C modelled or assumed.
+ */
+import { DARK_CLASSES } from '../utils/barangayData';
+import { POP_LABEL } from '../utils/censusSource';
+import { d, type ReportUnit, type ScopeLevel } from '../reports/units';
+
+export type LensId =
+  | 'people'
+  | 'housing'
+  | 'economy'
+  | 'agriculture'
+  | 'education'
+  | 'health'
+  | 'transport'
+  | 'energy'
+  | 'water'
+  | 'hazards';
+
+export interface Lens {
+  id: LensId;
+  label: string;
+  description: string;
+}
+
+export const LENSES: Lens[] = [
+  { id: 'people', label: 'People & welfare', description: 'Residents, growth, age, households and poverty.' },
+  { id: 'housing', label: 'Housing & land', description: 'Buildings, new construction, floor area and estimated value.' },
+  { id: 'economy', label: 'Commerce & industry', description: 'Industry and services jobs and places of business.' },
+  { id: 'agriculture', label: 'Agriculture & fisheries', description: 'Cropland and farm and fishing jobs.' },
+  { id: 'education', label: 'Education', description: 'School pupils (DepEd enrolment by LGU).' },
+  { id: 'health', label: 'Health', description: 'Hospital beds.' },
+  { id: 'transport', label: 'Transport & mobility', description: 'Roads, bridges, car ownership and travel between LGUs.' },
+  { id: 'energy', label: 'Energy', description: 'Night-light electricity access and estimated electricity use.' },
+  { id: 'water', label: 'Water & sanitation', description: 'Piped water and basic sanitation.' },
+  { id: 'hazards', label: 'Hazards & environment', description: 'Storm surge, low-lying land and tree cover.' },
+];
+
+export type Kind = 'M' | 'E' | 'A' | 'N';
+export type Rollup = 'sum' | 'ratio' | 'weighted-mean' | 'share';
+export type Tier = 'A' | 'B' | 'C';
+export type Direction = 1 | -1 | 0;
+export type Format = 'count' | 'pct' | 'decimal' | 'peso' | 'ha' | 'km' | 'mwh';
+
+export interface Indicator {
+  id: string;
+  lens: LensId;
+  label: string;
+  /** Unit shown after the value, e.g. "per km²". */
+  unit?: string;
+  format: Format;
+  kind: Kind;
+  rollup: Rollup;
+  /** Levels where the indicator exists. Province is implied wherever LGU is. */
+  levels: Array<'barangay' | 'lgu'>;
+  rankAt: Array<'barangay' | 'lgu'>;
+  direction: Direction;
+  tier: Tier;
+  source: string;
+  /** Why it is not ranked, or how to read it. */
+  note?: string;
+  get: (u: ReportUnit) => number | null;
+}
+
+const BOTH: Array<'barangay' | 'lgu'> = ['barangay', 'lgu'];
+const LGU: Array<'barangay' | 'lgu'> = ['lgu'];
+const NONE: Array<'barangay' | 'lgu'> = [];
+
+const fin = (v: number | null | undefined): number | null => (v === null || v === undefined || !Number.isFinite(v) ? null : v);
+const per = (a: number, b: number, k = 1) => (b > 0 ? (k * a) / b : null);
+const sum = (xs: number[]) => xs.reduce((s, v) => s + v, 0);
+/** Value only when the unit had the file behind it (avoid reading a missing file as zero). */
+const when = (ok: boolean, v: number | null) => (ok ? fin(v) : null);
+
+const SPREAD_NOTE = 'An LGU figure spread over barangays by an assumed rule, so barangays are not ranked on it.';
+
+export const INDICATORS: Indicator[] = [
+  // ------------------------------------------------------------------ people & welfare
+  {
+    id: 'population', lens: 'people', label: `Residents (${POP_LABEL})`, format: 'count', kind: 'A', rollup: 'sum',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'A', source: 'PSA 2024 POPCEN',
+    get: (u) => u.facts.population || null,
+  },
+  {
+    id: 'growth', lens: 'people', label: 'Population growth 2020–2024', format: 'pct', kind: 'N', rollup: 'ratio',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'A', source: 'PSA 2020 CPH and 2024 POPCEN',
+    get: (u) => (u.facts.population2020 > 0 ? (100 * (u.facts.population - u.facts.population2020)) / u.facts.population2020 : null),
+  },
+  {
+    id: 'pop-density', lens: 'people', label: 'Population density', unit: 'per km²', format: 'count', kind: 'N', rollup: 'ratio',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'A', source: 'PSA 2024 POPCEN; boundary areas',
+    get: (u) => fin(d(u).popDensity),
+  },
+  {
+    id: 'children', lens: 'people', label: 'Children (0–14)', format: 'pct', kind: 'A', rollup: 'share',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'B', source: 'PSA 2020 age shape shifted to 2024',
+    get: (u) => fin(d(u).childrenPct),
+  },
+  {
+    id: 'seniors', lens: 'people', label: 'Seniors (60+)', format: 'pct', kind: 'A', rollup: 'share',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'B', source: 'PSA 2020 age shape shifted to 2024',
+    get: (u) => fin(d(u).seniorsPct),
+  },
+  {
+    id: 'dependency', lens: 'people', label: 'Dependants per 100 aged 15–59', unit: 'under 15 or 60+', format: 'decimal', kind: 'A',
+    rollup: 'ratio', levels: BOTH, rankAt: BOTH, direction: 0, tier: 'B', source: 'PSA 2020 age shape shifted to 2024',
+    get: (u) => {
+      const a = u.facts.ages;
+      return per((a[0] ?? 0) + (a[1] ?? 0) + (a[4] ?? 0), (a[2] ?? 0) + (a[3] ?? 0), 100);
+    },
+  },
+  {
+    id: 'households', lens: 'people', label: 'Households', format: 'count', kind: 'A', rollup: 'sum',
+    levels: BOTH, rankAt: LGU, direction: 0, tier: 'B', source: 'Residents ÷ LGU household size (NOSEPT 2022)',
+    note: 'A barangay\'s households are its residents times a constant, so only LGUs are ranked.',
+    get: (u) => when(u.facts.has.socio > 0, u.facts.households),
+  },
+  {
+    id: 'poverty', lens: 'people', label: 'Households in poverty', format: 'pct', kind: 'A', rollup: 'weighted-mean',
+    levels: BOTH, rankAt: LGU, direction: -1, tier: 'A', source: 'PSA 2018 small-area poverty estimates (NOSEPT 2022)',
+    note: SPREAD_NOTE,
+    get: (u) => when(u.facts.has.socio > 0, per(u.facts.poorHouseholds, u.facts.households, 100)),
+  },
+
+  // ------------------------------------------------------------------ housing & land
+  {
+    id: 'buildings', lens: 'housing', label: 'Buildings', format: 'count', kind: 'M', rollup: 'sum',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'B', source: 'Overture footprints',
+    get: (u) => u.facts.buildings || null,
+  },
+  {
+    id: 'new-buildings', lens: 'housing', label: 'Buildings first seen 2017–2023', format: 'count', kind: 'M', rollup: 'sum',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'B', source: 'Google Open Buildings 2.5D Temporal',
+    get: (u) => when(u.facts.has.firstSeen > 0, d(u).newSince2017),
+  },
+  {
+    id: 'new-buildings-share', lens: 'housing', label: 'New since 2017', unit: 'of buildings', format: 'pct', kind: 'M', rollup: 'share',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'B', source: 'Google Open Buildings 2.5D Temporal',
+    get: (u) => when(u.facts.has.firstSeen > 0, per(d(u).newSince2017, sum(u.facts.firstSeen), 100)),
+  },
+  {
+    id: 'floor-per-resident', lens: 'housing', label: 'Floor area per resident', unit: 'm²', format: 'decimal', kind: 'E', rollup: 'ratio',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'C', source: 'Footprints × estimated floors',
+    note: 'Floors are estimated for almost every building.',
+    get: (u) => per(u.facts.gfaM2, u.facts.population),
+  },
+  {
+    id: 'value', lens: 'housing', label: 'Estimated property value', format: 'peso', kind: 'E', rollup: 'sum',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'C', source: 'BIR zonal values × inferred lots + assumed build cost',
+    note: 'Not market prices.',
+    get: (u) => when(u.facts.has.property > 0, d(u).valueTotal),
+  },
+  {
+    id: 'value-per-resident', lens: 'housing', label: 'Estimated value per resident', format: 'peso', kind: 'E', rollup: 'ratio',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'C', source: 'BIR zonal values × inferred lots + assumed build cost',
+    get: (u) => when(u.facts.has.property > 0, per(d(u).valueTotal, u.facts.population)),
+  },
+
+  // ------------------------------------------------------------------ commerce & industry
+  {
+    id: 'nonfarm-jobs', lens: 'economy', label: 'Industry and services jobs', format: 'count', kind: 'A', rollup: 'sum',
+    levels: BOTH, rankAt: ['barangay'], direction: 0, tier: 'C', source: 'LFS 2024P employed, raked (employment method)',
+    note: 'Across LGUs this mostly follows the population aged 15+; within an LGU it shows where the jobs sit.',
+    get: (u) => when(u.facts.has.employment > 0, u.facts.jobs.industry + u.facts.jobs.services),
+  },
+  {
+    id: 'nonfarm-share', lens: 'economy', label: 'Jobs in industry and services', unit: 'of jobs', format: 'pct', kind: 'A', rollup: 'share',
+    levels: BOTH, rankAt: LGU, direction: 0, tier: 'C', source: 'LFS sector shares, cropland and floor-area proxies',
+    note: 'Barangays take their LGU\'s industry:services ratio.',
+    get: (u) => {
+      const j = d(u).jobsTotal;
+      return j ? per(u.facts.jobs.industry + u.facts.jobs.services, j, 100) : null;
+    },
+  },
+  {
+    id: 'jobs-per-resident', lens: 'economy', label: 'Jobs per resident', format: 'decimal', kind: 'A', rollup: 'ratio',
+    levels: BOTH, rankAt: NONE, direction: 0, tier: 'C', source: 'LFS 2024P employed',
+    note: 'LGU totals are the LFS control split by residents aged 15+, so the ratio mostly reflects age structure. Not ranked.',
+    get: (u) => fin(d(u).jobsPerResident),
+  },
+  {
+    id: 'pois-per-1000', lens: 'economy', label: 'Places of business per 1,000 residents', format: 'decimal', kind: 'M', rollup: 'ratio',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'B', source: 'OSM, Overture, Foursquare places',
+    note: 'Follows mapping effort as much as activity.',
+    get: (u) => per(u.facts.poiCount, u.facts.population, 1000),
+  },
+  {
+    id: 'commercial-buildings', lens: 'economy', label: 'Commercial and mixed-use buildings', unit: 'of buildings', format: 'pct', kind: 'E',
+    rollup: 'share', levels: BOTH, rankAt: BOTH, direction: 0, tier: 'C', source: 'Building classes (mostly inferred)',
+    get: (u) => fin(d(u).commercialPct),
+  },
+
+  // ------------------------------------------------------------------ agriculture & fisheries
+  {
+    id: 'cropland', lens: 'agriculture', label: 'Cropland', format: 'ha', kind: 'N', rollup: 'sum',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'B', source: 'ESA WorldCover 2021',
+    get: (u) => when(u.facts.has.employment > 0, u.facts.croplandHa),
+  },
+  {
+    id: 'farm-jobs', lens: 'agriculture', label: 'Farm and fishing jobs', format: 'count', kind: 'N', rollup: 'sum',
+    levels: BOTH, rankAt: LGU, direction: 0, tier: 'C', source: 'LFS 2024P employed, sector shares',
+    note: 'Inside an LGU farm jobs follow cropland hectares exactly, so barangays are ranked on cropland instead.',
+    get: (u) => when(u.facts.has.employment > 0, u.facts.jobs.agriculture + u.facts.jobs.fishing),
+  },
+  {
+    id: 'farm-share', lens: 'agriculture', label: 'Jobs in farming and fishing', unit: 'of jobs', format: 'pct', kind: 'N', rollup: 'share',
+    levels: BOTH, rankAt: LGU, direction: 0, tier: 'C', source: 'LFS sector shares, cropland',
+    get: (u) => fin(d(u).farmJobsPct),
+  },
+  {
+    id: 'farm-jobs-per-ha', lens: 'agriculture', label: 'Farm jobs per hectare', format: 'decimal', kind: 'N', rollup: 'ratio',
+    levels: BOTH, rankAt: NONE, direction: 0, tier: 'C', source: 'LFS 2024P employed, WorldCover cropland',
+    note: 'Equal for every barangay of an LGU by construction. Reported, not ranked.',
+    get: (u) => fin(d(u).farmJobsPerHa),
+  },
+
+  // ------------------------------------------------------------------ education
+  {
+    id: 'pupils', lens: 'education', label: 'School pupils', format: 'count', kind: 'A', rollup: 'sum',
+    levels: BOTH, rankAt: LGU, direction: 0, tier: 'A', source: 'DepEd enrolment by LGU (NOSEPT 2022); age-based where missing',
+    note: 'Split over schools by building size, so barangay figures are estimates. Only LGUs are ranked.',
+    get: (u) => (u.facts.has.analytics > 0 ? u.facts.pupils : null),
+  },
+  {
+    id: 'pupils-per-1000', lens: 'education', label: 'Pupils per 1,000 residents', format: 'decimal', kind: 'A', rollup: 'ratio',
+    levels: BOTH, rankAt: LGU, direction: 0, tier: 'A', source: 'DepEd enrolment by LGU (NOSEPT 2022)',
+    note: 'Pupils who study in the LGU, wherever they live.',
+    get: (u) => (u.facts.has.analytics > 0 ? per(u.facts.pupils, u.facts.population, 1000) : null),
+  },
+
+  // ------------------------------------------------------------------ health
+  {
+    id: 'beds', lens: 'health', label: 'Hospital beds', format: 'count', kind: 'A', rollup: 'sum',
+    levels: BOTH, rankAt: LGU, direction: 0, tier: 'B', source: 'NOSEPT 2022 Table 8.10A; typical beds by level where missing',
+    note: 'A barangay either has a hospital or not; access matters more than the count.',
+    get: (u) => (u.facts.has.analytics > 0 ? u.facts.beds : null),
+  },
+  {
+    id: 'beds-per-1000', lens: 'health', label: 'Hospital beds per 1,000 residents', format: 'decimal', kind: 'A', rollup: 'ratio',
+    levels: BOTH, rankAt: LGU, direction: 1, tier: 'B', source: 'NOSEPT 2022 Table 8.10A',
+    get: (u) => (u.facts.has.analytics > 0 ? per(u.facts.beds, u.facts.population, 1000) : null),
+  },
+
+  // ------------------------------------------------------------------ transport & mobility
+  {
+    id: 'road-km', lens: 'transport', label: 'Road length', format: 'km', kind: 'N', rollup: 'sum',
+    levels: LGU, rankAt: LGU, direction: 0, tier: 'B', source: 'OSM road inventory',
+    get: (u) => fin(u.extra?.roadKm),
+  },
+  {
+    id: 'road-density', lens: 'transport', label: 'Road density', unit: 'km per km²', format: 'decimal', kind: 'N', rollup: 'ratio',
+    levels: LGU, rankAt: LGU, direction: 1, tier: 'B', source: 'OSM road inventory; boundary areas',
+    get: (u) => (u.extra ? per(u.extra.roadKm, u.facts.areaKm2) : null),
+  },
+  {
+    id: 'major-road-km', lens: 'transport', label: 'Trunk to tertiary roads', format: 'km', kind: 'N', rollup: 'sum',
+    levels: LGU, rankAt: LGU, direction: 0, tier: 'B', source: 'OSM road inventory',
+    get: (u) => fin(u.extra?.roadKmMajor),
+  },
+  {
+    id: 'bridges', lens: 'transport', label: 'Bridges', format: 'count', kind: 'N', rollup: 'sum',
+    levels: LGU, rankAt: LGU, direction: 0, tier: 'B', source: 'OSM road inventory',
+    get: (u) => fin(u.extra?.bridges),
+  },
+  {
+    id: 'car-households', lens: 'transport', label: 'Households with a car', format: 'pct', kind: 'A', rollup: 'weighted-mean',
+    levels: BOTH, rankAt: NONE, direction: 0, tier: 'C', source: 'LTO 2021 province registrations spread by income (NOSEPT 2022)',
+    note: 'LGU shares follow poverty by construction; barangay shares follow zonal value. Not ranked.',
+    get: (u) => when(u.facts.has.socio > 0, per(u.facts.carHouseholds, u.facts.households, 100)),
+  },
+  {
+    id: 'trips-out-share', lens: 'transport', label: 'Trips that leave the LGU', unit: 'of trips starting there', format: 'pct', kind: 'N',
+    rollup: 'ratio', levels: LGU, rankAt: LGU, direction: 0, tier: 'C', source: 'Province travel model (uncalibrated)',
+    get: (u) => (u.extra && u.extra.tripsOut + u.extra.tripsInternal > 0 ? per(u.extra.tripsOut, u.extra.tripsOut + u.extra.tripsInternal, 100) : null),
+  },
+  {
+    id: 'trips-in', lens: 'transport', label: 'Daily trips arriving from other LGUs', format: 'count', kind: 'N', rollup: 'sum',
+    levels: LGU, rankAt: LGU, direction: 0, tier: 'C', source: 'Province travel model (uncalibrated)',
+    get: (u) => (u.level === 'province' ? null : fin(u.extra?.tripsIn)),
+  },
+
+  // ------------------------------------------------------------------ energy
+  {
+    id: 'dark-people', lens: 'energy', label: 'People in dark buildings', format: 'count', kind: 'M', rollup: 'sum',
+    levels: BOTH, rankAt: BOTH, direction: -1, tier: 'B', source: 'HREA 2020 night lights',
+    note: 'A place to check on the ground, not a fact.',
+    get: (u) => when(u.facts.has.el > 0, d(u).darkPeople),
+  },
+  {
+    id: 'dark-share', lens: 'energy', label: 'Residents in dark buildings', format: 'pct', kind: 'M', rollup: 'share',
+    levels: BOTH, rankAt: BOTH, direction: -1, tier: 'B', source: 'HREA 2020 night lights',
+    get: (u) => when(u.facts.has.el > 0, per(sum(DARK_CLASSES.map((c) => u.facts.el.peoplePsa[c] ?? 0)), sum(u.facts.el.peoplePsa), 100)),
+  },
+  {
+    id: 'kwh-per-resident', lens: 'energy', label: 'Electricity use per resident', unit: 'kWh per year', format: 'count', kind: 'A',
+    rollup: 'ratio', levels: BOTH, rankAt: NONE, direction: 0, tier: 'C', source: 'Utility sales 2021 (NOSEPT 13.2) spread by class',
+    note: 'Mostly reflects the utility and the building mix. Not ranked.',
+    get: (u) => when(u.facts.has.power > 0, per(u.facts.mwh * 1000, u.facts.population)),
+  },
+  {
+    id: 'mwh', lens: 'energy', label: 'Estimated electricity use', unit: 'per year', format: 'mwh', kind: 'A', rollup: 'sum',
+    levels: BOTH, rankAt: NONE, direction: 0, tier: 'C', source: 'Utility sales 2021 (NOSEPT 13.2) spread by class',
+    get: (u) => when(u.facts.has.power > 0, u.facts.mwh),
+  },
+
+  // ------------------------------------------------------------------ water & sanitation
+  {
+    id: 'piped-water', lens: 'water', label: 'Households with piped water (level 3)', format: 'pct', kind: 'A', rollup: 'weighted-mean',
+    levels: BOTH, rankAt: LGU, direction: 1, tier: 'A', source: 'PHO 2021 (NOSEPT 2022 Table 13.6)', note: SPREAD_NOTE,
+    get: (u) => when(u.facts.has.socio > 0, per(u.facts.pipedHouseholds, u.facts.households, 100)),
+  },
+  {
+    id: 'sanitation', lens: 'water', label: 'Households with basic sanitation', format: 'pct', kind: 'A', rollup: 'weighted-mean',
+    levels: BOTH, rankAt: LGU, direction: 1, tier: 'A', source: 'PHO 2021 (NOSEPT 2022 Table 8.13A)', note: SPREAD_NOTE,
+    get: (u) => when(u.facts.has.socio > 0, per(u.facts.sanitationHouseholds, u.facts.households, 100)),
+  },
+
+  // ------------------------------------------------------------------ hazards & environment
+  {
+    id: 'surge-residents', lens: 'hazards', label: 'Residents reached by storm surge', format: 'count', kind: 'M', rollup: 'sum',
+    levels: BOTH, rankAt: BOTH, direction: -1, tier: 'B', source: 'Project NOAH storm surge advisories',
+    get: (u) => when(u.facts.has.population > 0, d(u).surgeResidents),
+  },
+  {
+    id: 'surge-value', lens: 'hazards', label: 'Estimated value reached by storm surge', format: 'peso', kind: 'E', rollup: 'sum',
+    levels: BOTH, rankAt: BOTH, direction: -1, tier: 'C', source: 'Project NOAH; building value estimates',
+    get: (u) => when(u.facts.has.property > 0, d(u).surgeValue),
+  },
+  {
+    id: 'low-lying', lens: 'hazards', label: 'Land below 3 m', unit: 'of area', format: 'pct', kind: 'N', rollup: 'share',
+    levels: BOTH, rankAt: BOTH, direction: -1, tier: 'B', source: 'Copernicus GLO-30 DEM',
+    get: (u) => (u.facts.has.analytics > 0 ? fin(d(u).lowLyingPct) : null),
+  },
+  {
+    id: 'tree-cover', lens: 'hazards', label: 'Tree cover', unit: 'of area', format: 'pct', kind: 'N', rollup: 'share',
+    levels: BOTH, rankAt: BOTH, direction: 1, tier: 'B', source: 'ESA WorldCover 2021',
+    get: (u) => fin(d(u).treePct),
+  },
+];
+
+export const INDICATOR_BY_ID = new Map(INDICATORS.map((i) => [i.id, i]));
+
+/** Indicators of a lens that exist at a level (province counts as LGU level). */
+export function lensIndicators(lens: LensId, level: ScopeLevel): Indicator[] {
+  const lv = level === 'barangay' ? 'barangay' : 'lgu';
+  return INDICATORS.filter((i) => i.lens === lens && i.levels.includes(lv));
+}
+
+/** Lenses with at least one indicator at a level. */
+export function lensesAt(level: ScopeLevel): Lens[] {
+  return LENSES.filter((l) => lensIndicators(l.id, level).length > 0);
+}
+
+export interface IndicatorRank {
+  rank: number;
+  of: number;
+  /** "better" / "worse" half for directional indicators, null otherwise. */
+  side: 'better' | 'worse' | null;
+}
+
+/** Rank of `unit` among `peers` for an indicator, or null where ranking is not meaningful (rankAt) or the value is
+ *  missing. Rank 1 is the best for directional indicators and the largest for neutral ones. */
+export function rankIndicator(ind: Indicator, unit: ReportUnit, peers: ReportUnit[]): IndicatorRank | null {
+  if (unit.level === 'province' || !ind.rankAt.includes(unit.level)) return null;
+  const v = ind.get(unit);
+  if (v === null) return null;
+  const vals = peers.map((p) => ind.get(p)).filter((x): x is number => x !== null);
+  const sign = ind.direction === -1 ? -1 : 1;
+  const rank = vals.filter((x) => sign * x > sign * v).length + 1;
+  const of = vals.length;
+  const side = ind.direction === 0 || of < 2 ? null : rank <= Math.ceil(of / 2) ? 'better' : 'worse';
+  return { rank, of, side };
+}
+
+/** Sort units for a ranking table: best (or largest) first, missing values last. */
+export function rankTable(ind: Indicator, units: ReportUnit[]): Array<{ unit: ReportUnit; value: number | null; rank: number | null }> {
+  const sign = ind.direction === -1 ? -1 : 1;
+  const rows = units.map((unit) => ({ unit, value: ind.get(unit) }));
+  rows.sort((a, b) => (a.value === null ? 1 : b.value === null ? -1 : sign * (b.value - a.value)));
+  let last: number | null = null;
+  let lastRank = 0;
+  return rows.map((r, i) => {
+    if (r.value === null) return { ...r, rank: null };
+    if (r.value !== last) lastRank = i + 1;
+    last = r.value;
+    return { ...r, rank: lastRank };
+  });
+}
