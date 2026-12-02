@@ -178,12 +178,13 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
     setClusters(null);
     if (!wantsClusters || !lgu) return;
     let live = true;
-    fetch(`${DATA_BASE}${placeFile('unelectrified_clusters.geojson', lgu)}`)
+    // The province file (what the map layer reads), filtered to this LGU: the per-LGU copies are not published.
+    fetch(`${DATA_BASE}data/_region/unelectrified_clusters.geojson`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((fc: { features?: Array<{ geometry: { coordinates: number[][][] }; properties: Omit<UnelectrifiedCluster, 'center'> }> } | null) => {
+      .then((fc: { features?: Array<{ geometry: { coordinates: number[][][] }; properties: Omit<UnelectrifiedCluster, 'center'> & { place?: string } }> } | null) => {
         if (!live) return;
         setClusters(
-          (fc?.features ?? []).map((f) => {
+          (fc?.features ?? []).filter((f) => f.properties.place === lgu).map((f) => {
             const ring = f.geometry.coordinates[0];
             return { ...f.properties, center: [(ring[0][0] + ring[2][0]) / 2, (ring[0][1] + ring[2][1]) / 2] as [number, number] };
           })

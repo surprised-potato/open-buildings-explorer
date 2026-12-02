@@ -49,6 +49,9 @@ def superseded_by_region() -> set[Path]:
         # Pipeline-only: nothing in the app reads these.
         out.update(p for p in place_dir.glob("campus_labels.geojson"))
         out.update(p for p in place_dir.glob("campus_members.json"))
+        # The unelectrified clusters layer and the Reports panel both read the province file (_region/unelectrified_clusters.geojson).
+        if (DATA / "_region" / "unelectrified_clusters.geojson").exists():
+            out.update(p for p in place_dir.glob("unelectrified_clusters.geojson"))
         # The overlay layers (new building sites, surge hazards, transit, campuses) read the province-wide
         # overlays.pmtiles when it exists (src/utils/regionTiles.ts overlaySource); the per-LGU GeoJSON is only
         # their fallback without region tiles.

@@ -1,0 +1,10 @@
+utility,year,sales_class,customers,source
+CENECO,2021,residential,193510,NOSEPT 2022 Table 13.3
+CENECO,2021,commercial,11469,NOSEPT 2022 Table 13.3
+CENECO,2021,industrial,706,NOSEPT 2022 Table 13.3
+NOCECO,2021,residential,173193,NOSEPT 2022 Table 13.3
+NOCECO,2021,commercial,5125,NOSEPT 2022 Table 13.3
+NOCECO,2021,industrial,46,NOSEPT 2022 Table 13.3
+NONECO,2021,residential,154158,NOSEPT 2022 Table 13.3
+NONECO,2021,commercial,3946,NOSEPT 2022 Table 13.3
+NONECO,2021,industrial,118,NOSEPT 2022 Table 13.3

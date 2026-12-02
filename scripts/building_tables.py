@@ -24,6 +24,7 @@ MAGIC_BSOC = 0x434F5342  # 'BSOC' building_socio.bin
 MAGIC_BELE = 0x454C4542  # 'BELE' building_electrification.bin
 MAGIC_BFSN = 0x4E534642  # 'BFSN' building_first_seen.bin
 MAGIC_BFLR = 0x524C4642  # 'BFLR' building_floors.bin (u8 floors, u8 rule id)
+MAGIC_BPWR = 0x52575042  # 'BPWR' building_power.bin (f32 weight, u8 sales class, u8 flags)
 # Mobility network files (not sorted-id tables, listed so every magic is in one place)
 MAGIC_BMOB = 0x424D4F42  # 'BMOB' mobility network
 MAGIC_BBLD = 0x444C4242  # 'BBLD' mobility buildings

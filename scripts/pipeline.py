@@ -207,6 +207,12 @@ STAGES: list[Stage] = [
           _o("building_electrification.bin", "building_electrification.json", "unelectrified_clusters.geojson"),
           raw_inputs=_hrea, isolated=False, helpers=("fetch_hrea.py", "enrich_osm_buildings.py"),
           description="Likely electricity access per building from HREA night lights; unelectrified clusters"),
+    Stage("power-use", "estimate_building_power.py", ("floors", "electrification", "population", "campuses"),
+          _o("building_power.bin", "building_power.json"),
+          raw_inputs=lambda p: sorted((REPO_ROOT / "overrides" / "_region" / "power_use").glob("intensity.csv")),
+          isolated=False, helpers=("power_use.py", "floor_rules.py", "building_tables.py", "enrich_osm_buildings.py"),
+          description="Relative electricity demand per building (people, floor area x intensity, access gate); "
+                      "scripts/calibrate_power_use.py applies the utilities' sales"),
 ]
 STAGE_BY_NAME = {s.name: s for s in STAGES}
 

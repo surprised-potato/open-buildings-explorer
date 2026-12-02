@@ -48,6 +48,19 @@ describe('energy report', () => {
     expect(r.subtitle).toContain('1 more without a capacity figure');
   });
 
+  it('adds estimated electricity demand by LGU when the calibration is loaded', () => {
+    const use = {
+      referenceYear: 2021, classes: ['residential', 'commercial', 'industrial', 'public'], utilities: {},
+      lgus: { kabankalan: { utility: 'NOCECO', mwh: [100, 40, 10, 0] }, cadiz: { utility: 'NONECO', mwh: [60, 20, 20, 0] } },
+    };
+    const r = energyReport({ ...powerPointsFrom(fc as never), use } as never, data);
+    const total = r.sections.find((x) => x.heading === 'Electricity demand (estimated)')!;
+    expect(total.tiles![0].value).toBe('250 MWh');
+    const byLgu = r.sections.find((x) => x.heading === 'Electricity demand by LGU (estimated)')!.table!;
+    expect(byLgu.rows[0].slice(0, 3)).toEqual(['Kabankalan', 'NOCECO', '150']);
+    expect(r.caveats.join(' ')).toMatch(/modelled, not metered/);
+  });
+
   it('says it is loading, and when the data is missing', () => {
     expect(energyReport(undefined, data).subtitle).toMatch(/Loading/);
     expect(energyReport(null, data).sections[0].heading).toBe('Not built');

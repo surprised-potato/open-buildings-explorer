@@ -124,6 +124,15 @@ GitHub Actions, free for public repos:
 - **Limits to design around:** jobs run on a 4 vCPU, 16 GB runner with a 6-hour job cap and about 14 GB of disk. A per-LGU job should take minutes. The province extract is the heavy one.
 - **Record of every run:** the manifest stores the source versions (Overture release, OSM timestamp, BIR order) and the QA summary.
 
+### 3.8 Electricity use per building
+
+Stage `power-use` (per LGU) writes relative demand weights (`building_power.bin`): people for homes, floor area x intensity ratio
+for everything else, zero where HREA night lights say the building is probably unelectrified. It depends on `floors`,
+`electrification`, `population` and `campuses`. `scripts/calibrate_power_use.py` then runs once for the province: it sums the weights
+over the LGUs of each utility (NOSEPT 2022 Table 13.1A) and scales each class to the utility's reported 2021 sales, writing
+`_region/power_use.json`. Weights and calibration are separate so new sales figures (NEPC, a later year) change one small file,
+not 950,000 rows. Night lights are only a gate: HREA is a probability of electrification, not radiance.
+
 ## 3.9 End state: one command per province
 
 `npm run pipeline -- --province "<name>"` should do everything:

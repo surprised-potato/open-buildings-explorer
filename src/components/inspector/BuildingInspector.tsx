@@ -68,6 +68,10 @@ import { MODE_COLORS, NEUTRAL } from '../../theme/palette';
 import { useRecordsState } from '../../records/store';
 import { DATA_BASE } from '../../utils/appBase';
 import { loadPowerPoints, nearestPower, type NearestPower } from '../../reports/energy';
+import {
+  FLAG_DARK, FLAG_MILL, FLAG_NO_PEOPLE, FLAG_UNCERTAIN, buildingKwh, loadBuildingPower, loadPowerUse, lookupBuildingPower, roundKwh,
+  type BuildingKwh,
+} from '../../utils/buildingPower';
 import { POWER_FUEL_LABELS } from '../../theme/palette';
 
 const gersIndexCache = new WeakMap<MobilityBuildings, Map<string, number>>();
@@ -285,6 +289,7 @@ export function BuildingInspector({
   const [copiedId, setCopiedId] = useState(false);
   const [power, setPower] = useState<NearestPower | null>(null);
   const [floorEst, setFloorEst] = useState<BuildingFloors | null>(null);
+  const [kwh, setKwh] = useState<BuildingKwh | null>(null);
 
   // Nearest power plant and substation (straight line) from the province power layer.
   useEffect(() => {
@@ -302,6 +307,7 @@ export function BuildingInspector({
   useEffect(() => {
     setZonal(null);
     setFloorEst(null);
+    setKwh(null);
     setHazard(null);
     setPopulation(null);
     setPopulationWp(null);
@@ -326,6 +332,10 @@ export function BuildingInspector({
     void loadFacilityCapacity(DATA_BASE, place).then((t) => live && t && setFacility(lookupFacility(t, gersId)));
     void loadBuildingHazard(DATA_BASE, place).then((t) => live && t && setHazard(lookupBuildingHazard(t, gersId)));
     void loadBuildingFloors(DATA_BASE, place).then((t) => live && t && setFloorEst(lookupBuildingFloors(t, gersId)));
+    void Promise.all([loadBuildingPower(DATA_BASE, place), loadPowerUse(DATA_BASE)]).then(([t, use]) => {
+      const row = t ? lookupBuildingPower(t, gersId) : null;
+      if (live && row && use) setKwh(buildingKwh(row, use, place));
+    });
     return () => {
       live = false;
     };
@@ -925,6 +935,25 @@ export function BuildingInspector({
           <p className="insp-chart-note">
             Modelled, not surveyed: LGU totals from the province&apos;s 2022 socio-economic profile (LTO 2021 registrations, PSA 2018
             poverty, PHO 2021 water and sanitation) spread over homes by residents, BIR zonal value and barangay density.
+          </p>
+        </DetailSection>
+      )}
+
+      {kwh && (
+        <DetailSection title="Electricity (estimated)">
+          <KvTable
+            rows={[
+              ['Use per year', kwh.flags & FLAG_DARK ? 'none: night lights say it is probably not connected' : `≈ ${roundKwh(kwh.kwhPerYear).toLocaleString('en-PH')} kWh`],
+              ['Customer class', `${kwh.salesClass}${kwh.flags & FLAG_MILL ? ' · sugar mill, part of its load is self-generated' : ''}`],
+              ['Basis', `${kwh.utility} sales ${kwh.year ?? ''}${kwh.assumedShares ? ' (class shares assumed)' : ''}`],
+              ...(kwh.flags & FLAG_UNCERTAIN ? [['Night lights', 'access uncertain: counted at half']] : []),
+              ...(kwh.flags & FLAG_NO_PEOPLE ? [['Residents', 'not available: floor area used']] : []),
+            ]}
+          />
+          <p className="insp-chart-note">
+            Modelled, not metered: the utility&apos;s reported sales for this class spread over its buildings by residents (homes) or floor
+            area and building type (everything else). Expect it to be off by a factor of two for any single building; barangay totals are
+            sounder.
           </p>
         </DetailSection>
       )}

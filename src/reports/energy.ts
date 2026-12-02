@@ -7,6 +7,7 @@ import { POWER_FUEL_COLORS, POWER_FUEL_LABELS } from '../theme/palette';
 import type { ReportChart } from './charts';
 import type { ReportOutput, ReportSection } from './types';
 import type { ScopeData } from './units';
+import { loadPowerUse, type PowerUse } from '../utils/buildingPower';
 
 export interface PowerPlantRow {
   id: string;
@@ -27,6 +28,8 @@ export interface PowerPlantRow {
 export interface PowerPoints {
   plants: PowerPlantRow[];
   substations: Array<{ name: string; lon: number; lat: number }>;
+  /** Estimated electricity use by LGU, class and barangay (_region/power_use.json); absent until it loads or is built. */
+  use?: PowerUse | null;
 }
 
 type Geometry = { type: string; coordinates: unknown };
@@ -74,10 +77,10 @@ const cache = new Map<string, Promise<PowerPoints | null>>();
 export function loadPowerPoints(base: string): Promise<PowerPoints | null> {
   let p = cache.get(base);
   if (!p) {
-    p = fetch(`${base}data/_region/power_grid.geojson`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((fc) => (fc ? powerPointsFrom(fc) : null))
-      .catch(() => null);
+    p = Promise.all([
+      fetch(`${base}data/_region/power_grid.geojson`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      loadPowerUse(base),
+    ]).then(([fc, use]) => (fc ? { ...powerPointsFrom(fc), use } : null));
     cache.set(base, p);
   }
   return p;
@@ -182,6 +185,55 @@ export function energyReport(power: PowerPoints | null | undefined, data: ScopeD
       },
     });
   }
+  const use = power.use;
+  if (use) {
+    const classNames = ['Residential', 'Commercial', 'Industrial', 'Public'];
+    const sumMwh = (v: number[] | undefined) => (v ?? []).reduce((a, b) => a + b, 0);
+    const brgyMwh = s.level === 'barangay' && slug ? use.lgus[slug]?.perBarangayMwh?.[s.name] : undefined;
+    const lguUse = slug ? use.lgus[slug] : undefined;
+    const mwhByClass = brgyMwh ?? (slug ? lguUse?.mwh : [0, 1, 2, 3].map((c) => Object.values(use.lgus).reduce((a, l) => a + (l.mwh[c] ?? 0), 0)));
+    const total = sumMwh(mwhByClass);
+    if (total > 0) {
+      sections.push({
+        heading: 'Electricity demand (estimated)',
+        tiles: [
+          { label: 'Use per year', value: `${fmt(total)} MWh`, sub: `${use.referenceYear ?? ''} sales spread over buildings` },
+          { label: 'Per resident', value: people > 0 ? `${fmt((total * 1000) / people)} kWh` : '–', sub: 'All classes, including industry' },
+          ...[0, 1, 2, 3].filter((c) => (mwhByClass?.[c] ?? 0) > 0).map((c) => ({ label: classNames[c], value: `${fmt(mwhByClass![c])} MWh`, sub: `${fmt((100 * mwhByClass![c]) / total)}%` })),
+        ],
+        charts: [{ kind: 'bar', title: 'MWh per year by customer class', items: [0, 1, 2, 3].map((c) => ({ label: classNames[c], value: Math.round(mwhByClass?.[c] ?? 0) })).filter((i) => i.value > 0) } as ReportChart],
+        note: lguUse?.utility ? `Served by ${lguUse.utility}.` : undefined,
+      });
+      if (!slug) {
+        sections.push({
+          heading: 'Electricity demand by LGU (estimated)',
+          table: {
+            columns: ['LGU', 'Utility', 'MWh per year', 'kWh per resident', 'Residential %', 'Commercial %', 'Industrial %'],
+            rows: data.children.map((k) => {
+              const l = use.lgus[k.id];
+              const t = sumMwh(l?.mwh);
+              const share = (c: number) => (t > 0 ? fmt((100 * (l?.mwh[c] ?? 0)) / t) : '–');
+              return [k.name, l?.utility ?? '–', fmt(t), k.facts.population > 0 && t > 0 ? fmt((t * 1000) / k.facts.population) : '–', share(0), share(1) , share(2)];
+            }),
+            rowIds: data.children.map((k) => k.id),
+          },
+        });
+      } else if (s.level === 'lgu' && lguUse?.perBarangayMwh) {
+        const per = lguUse.perBarangayMwh;
+        sections.push({
+          heading: 'Electricity demand by barangay (estimated)',
+          table: {
+            columns: ['Barangay', 'MWh per year', 'kWh per resident'],
+            rows: data.children.map((k) => {
+              const t = sumMwh(per[k.name]);
+              return [k.name, fmt(t), k.facts.population > 0 && t > 0 ? fmt((t * 1000) / k.facts.population) : '–'];
+            }),
+            rowIds: data.children.map((k) => k.id),
+          },
+        });
+      }
+    }
+  }
   sections.push({
     heading: slug ? `Plants in ${s.lguName ?? s.name}` : 'Largest plants',
     table: {
@@ -200,6 +252,7 @@ export function energyReport(power: PowerPoints | null | undefined, data: ScopeD
       'Capacity is the DOE grid-connected list of 31 May 2024 (installed and dependable MW) joined to OpenStreetMap plants; WRI Global Power Plant Database v1.3 (CC BY 4.0) gives a second figure where sources disagree (see each plant in the inspector).',
       'Plants are counted in the LGU their site falls in. Plants outside the 32 LGUs (Negros Oriental, Panay, Cebu) are left out. Output is capacity, not generation; the Visayas grid is shared, so residents per MW is only a rough sense of local capacity.',
       'Planned and under-construction projects are on their own map layer (Power Projects), not in these totals.',
+      ...(use ? ['Electricity demand is modelled, not metered: each utility\'s reported 2021 sales by customer class (NOSEPT 2022 for CENECO/NEPC and NOCECO; NONECO\'s 2021 total with its 2024 class shares, assumed) are spread over its buildings by residents, floor area and building type. Street lights, water systems and other non-building lines are left out, and sugar mills are partly self-supplied.'] : []),
     ],
   };
 }
