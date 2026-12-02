@@ -83,6 +83,7 @@ export type LatestSnapshot = Pick<
   | 'powerGridFilters'
   | 'roadInventoryColorBy'
   | 'socioHeatmapMetric'
+  | 'lensMapIndicator'
   | 'barangayChoropleth'
   | 'barangayAnalytics'
   | 'selectedBarangayName'

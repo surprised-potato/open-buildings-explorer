@@ -37,6 +37,7 @@ import { TrackRecordForm } from './inspector/TrackRecordForm';
 import { BarangayInspector } from './inspector/BarangayInspector';
 import { LguInspector } from './inspector/LguInspector';
 import { LensPanel } from './inspector/LensPanel';
+import { useShowLensMap } from './LensMapPicker';
 import { RoadInspector } from './inspector/RoadInspector';
 import { CampusInspector } from './inspector/CampusInspector';
 import { CroplandInspector } from './inspector/CroplandInspector';
@@ -71,8 +72,11 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
     buildingPois,
     layerState,
     selectedBarangayName,
+    lensMapIndicator,
   } = useTwinStore();
   const { byId: recordsById } = useRecordsState();
+  const showLensMap = useShowLensMap();
+  const lensMapOn = Boolean(layerState['lens-map']?.visible);
   const [copiedId, setCopiedId] = useState(false);
   const [poisExpanded, setPoisExpanded] = useState(false);
   const [curationBusy, setCurationBusy] = useState(false);
@@ -674,12 +678,14 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
           />
         )}
         {isBarangay && barangayName && inspectorMode === 'lenses' && (
-          <LensPanel scope={{ level: 'barangay', lgu: barangayPlace, barangay: barangayName }} />
+          <LensPanel scope={{ level: 'barangay', lgu: barangayPlace, barangay: barangayName }} onShowOnMap={showLensMap} mapped={lensMapOn ? lensMapIndicator : null} />
         )}
         {isBarangay && barangayName && inspectorMode !== 'lenses' && (
           <BarangayInspector mode={inspectorMode} name={barangayName} place={barangayPlace} onFitBounds={onFitBounds} />
         )}
-        {isLgu && lguLayerOn && inspectorMode === 'lenses' && <LensPanel scope={{ level: 'lgu', lgu: lguPlace }} />}
+        {isLgu && lguLayerOn && inspectorMode === 'lenses' && (
+          <LensPanel scope={{ level: 'lgu', lgu: lguPlace }} onShowOnMap={showLensMap} mapped={lensMapOn ? lensMapIndicator : null} />
+        )}
         {isLgu && lguLayerOn && inspectorMode !== 'lenses' && (
           <LguInspector
             mode={inspectorMode}

@@ -3,6 +3,7 @@
  * its value, how it compares with the level above, its rank among peers (only where the registry says a rank means
  * something), a strip of where the peers sit, and its source and reliability tier.
  */
+import { MapIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   LENSES,
@@ -32,9 +33,13 @@ export interface LensPanelProps {
   scope: ReportScope & { level: 'lgu' | 'barangay' };
   /** Injected in tests; defaults to loading every LGU's files. */
   load?: () => Promise<ProvinceData>;
+  /** Colour the main map by an indicator (lens map layer). */
+  onShowOnMap?: (indicatorId: string) => void;
+  /** Indicator the lens map is showing, if it is on. */
+  mapped?: string | null;
 }
 
-export function LensPanel({ scope, load }: LensPanelProps) {
+export function LensPanel({ scope, load, onShowOnMap, mapped }: LensPanelProps) {
   const [province, setProvince] = useState<ProvinceData | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -100,7 +105,7 @@ export function LensPanel({ scope, load }: LensPanelProps) {
       <p className="insp-chart-note lens-desc">{active.description}</p>
       <ul className="lens-list" aria-label={`${active.label} indicators`}>
         {indicators.map((ind) => (
-          <LensRow key={ind.id} ind={ind} subject={subject} parent={parent} peers={peers} />
+          <LensRow key={ind.id} ind={ind} subject={subject} parent={parent} peers={peers} onShowOnMap={onShowOnMap} mapped={mapped === ind.id} />
         ))}
       </ul>
       <p className="insp-chart-note">
@@ -113,7 +118,16 @@ export function LensPanel({ scope, load }: LensPanelProps) {
   );
 }
 
-function LensRow({ ind, subject, parent, peers }: { ind: Indicator; subject: ReportUnit; parent: ReportUnit | null; peers: ReportUnit[] }) {
+interface LensRowProps {
+  ind: Indicator;
+  subject: ReportUnit;
+  parent: ReportUnit | null;
+  peers: ReportUnit[];
+  onShowOnMap?: (indicatorId: string) => void;
+  mapped?: boolean;
+}
+
+function LensRow({ ind, subject, parent, peers, onShowOnMap, mapped }: LensRowProps) {
   const v = ind.get(subject);
   const rank = rankIndicator(ind, subject, peers);
   const pv = parent ? ind.get(parent) : null;
@@ -144,6 +158,18 @@ function LensRow({ ind, subject, parent, peers }: { ind: Indicator; subject: Rep
           <span className="lens-norank">not ranked</span>
         )}
         {compare && <span className="lens-compare">{compare}</span>}
+        {onShowOnMap && (
+          <button
+            type="button"
+            className={`lens-map-btn ${mapped ? 'active' : ''}`}
+            aria-label={`Show ${ind.label} on the map`}
+            aria-pressed={mapped}
+            title={mapped ? 'On the map now' : 'Colour the map by this indicator'}
+            onClick={() => onShowOnMap(ind.id)}
+          >
+            <MapIcon size={12} aria-hidden="true" />
+          </button>
+        )}
         <span className={`lens-tier tier-${ind.tier}`} aria-label={TIER_LABELS[ind.tier]}>
           {ind.tier}
         </span>

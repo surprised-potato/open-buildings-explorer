@@ -12,7 +12,7 @@ import { DATA_BASE } from '../../utils/appBase';
 import { POP_LABEL } from '../../utils/censusSource';
 
 /** Every LGU's outlines and barangays when region files exist (tagged with `lgu`), else this LGU's. */
-function getBoundariesUrl(): string {
+export function getBoundariesUrl(): string {
   const base = DATA_BASE;
   return `${base}${regionFile('boundaries') ?? placeFile('boundaries.geojson')}`;
 }

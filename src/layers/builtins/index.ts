@@ -7,6 +7,7 @@ import { demReliefLayer } from './demReliefLayer';
 import { demSlopeLayer } from './demSlopeLayer';
 import { hazardSurgeLayer } from './hazardSurgeLayer';
 import { landmarksLayer, placeLandmarks } from './landmarksLayer';
+import { lensMapLayer } from './lensMapLayer';
 import { mobilityLayer } from './mobilityLayer';
 import { newBuildingsLayer } from './newBuildingsLayer';
 import { campusesLayer } from './campusesLayer';
@@ -42,6 +43,7 @@ export const BUILTIN_LAYERS: TwinLayerDefinition[] = [
   unelectrifiedLayer,
   boundariesLayer,
   lguBoundaryLayer,
+  lensMapLayer,
   poiHeatmapLayer,
   socioHeatmapLayer,
   buildingsLayer,

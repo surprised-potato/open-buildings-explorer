@@ -396,6 +396,8 @@ export interface MapLibreLayerContext {
   socioHeatmapMetric?: SocioHeatmapMetric;
   /** The heatmap layer is on: buildings take the colour of its metric instead of the building colour mode. */
   socioHeatmapActive?: boolean;
+  /** Registry indicator id drawn by the lens map layer. */
+  lensMapIndicator?: string;
   terrainEnabled: boolean;
   terrainExaggeration: number;
   demSource?: DemSource;

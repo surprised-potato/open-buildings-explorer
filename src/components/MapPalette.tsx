@@ -3,6 +3,7 @@
  * description lives in a hover tooltip; detailed layer and scene settings open in a flyout.
  */
 import {
+  ChartColumn,
   BedDouble,
   Bike,
   Building2,
@@ -48,6 +49,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
+import { LensMapPicker } from './LensMapPicker';
+import { INDICATOR_BY_ID } from '../indicators/registry';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTwinStore } from '../layers/registry';
 import type { BasemapTheme, LayerCategory, TwinLayerDefinition } from '../layers/types';
@@ -133,6 +136,7 @@ const GROUPED_LAYERS = new Set([
   'records-overlay',
   'mobility',
   'socio-heatmap',
+  'lens-map',
 ]);
 
 interface PaletteButtonProps {
@@ -263,6 +267,7 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
     setRoadInventoryColorBy,
     socioHeatmapMetric,
     setSocioHeatmapMetric,
+    lensMapIndicator,
   } = useTwinStore();
   const [hasInventory, setHasInventory] = useState(false);
   useEffect(() => {
@@ -522,6 +527,21 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
                       </Tooltip>
                     );
                   })}
+                </PalettePopup>
+              )}
+              {layerById.has('lens-map') && (
+                <PalettePopup
+                  icon={ChartColumn}
+                  label="Lens map"
+                  tip={tipText(
+                    'Lens map',
+                    layerState['lens-map']?.visible
+                      ? `Showing ${INDICATOR_BY_ID.get(lensMapIndicator)?.label.toLowerCase() ?? 'an indicator'} by barangay or LGU.`
+                      : 'Colour barangays or LGUs by any lens indicator: poverty, growth, roads, beds, electricity and more.'
+                  )}
+                  active={Boolean(layerState['lens-map']?.visible)}
+                >
+                  <LensMapPicker />
                 </PalettePopup>
               )}
             </div>

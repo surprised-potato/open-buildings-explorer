@@ -1,0 +1,70 @@
+/**
+ * Picker for the lens map layer (palette popup): a lens, then one of its indicators. Indicators ranked at barangay
+ * level colour barangays; the rest colour LGUs (see src/indicators/lensMap.ts).
+ */
+import { X } from 'lucide-react';
+import { useState } from 'react';
+import { useTwinStore } from '../layers/registry';
+import { INDICATOR_BY_ID, LENSES, type LensId } from '../indicators/registry';
+import { DEFAULT_LENS_MAP_INDICATOR, MAP_INDICATORS, lensMapLevel } from '../indicators/lensMap';
+
+/** Turn the lens map on with an indicator; the older barangay choropleth would paint under it, so it goes off. */
+export function useShowLensMap() {
+  const { setLensMapIndicator, toggleLayer, barangayChoropleth, setBarangayChoropleth } = useTwinStore();
+  return (id: string) => {
+    setLensMapIndicator(id);
+    if (barangayChoropleth !== 'off') setBarangayChoropleth('off');
+    toggleLayer('lens-map', true);
+  };
+}
+
+export function LensMapPicker() {
+  const { lensMapIndicator, layerState, toggleLayer } = useTwinStore();
+  const show = useShowLensMap();
+  const on = Boolean(layerState['lens-map']?.visible);
+  const current = INDICATOR_BY_ID.get(lensMapIndicator) ?? INDICATOR_BY_ID.get(DEFAULT_LENS_MAP_INDICATOR)!;
+  const [lens, setLens] = useState<LensId>(current.lens);
+  const items = MAP_INDICATORS.filter((i) => i.lens === lens);
+
+  return (
+    <div className="lens-map-picker">
+      <div className="lens-map-picker-head">
+        <select className="text-input" aria-label="Lens" value={lens} onChange={(e) => setLens(e.target.value as LensId)}>
+          {LENSES.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className={`btn btn-icon ${!on ? 'active' : ''}`}
+          aria-label="Lens map off"
+          aria-pressed={!on}
+          title="Hide the lens map"
+          onClick={() => toggleLayer('lens-map', false)}
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="lens-map-picker-list" role="group" aria-label="Indicators">
+        {items.map((i) => {
+          const active = on && i.id === current.id;
+          return (
+            <button
+              key={i.id}
+              type="button"
+              className={`lens-map-item ${active ? 'active' : ''}`}
+              aria-pressed={active}
+              onClick={() => show(i.id)}
+              title={[i.source, i.note].filter(Boolean).join('\n')}
+            >
+              <span>{i.label}</span>
+              <span className="lens-map-item-level">{lensMapLevel(i) === 'barangay' ? 'barangays' : 'LGUs'}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

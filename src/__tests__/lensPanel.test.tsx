@@ -32,7 +32,8 @@ const load = () => Promise.resolve(province);
 describe('lens panel', () => {
   it('shows an LGU ranked among all LGUs, and switches lens', async () => {
     window.localStorage.removeItem('twin.inspectorLens');
-    render(createElement(LensPanel, { scope: { level: 'lgu', lgu: 'bacolod' }, load }));
+    const mapped: string[] = [];
+    render(createElement(LensPanel, { scope: { level: 'lgu', lgu: 'bacolod' }, load, onShowOnMap: (id: string) => mapped.push(id), mapped: 'growth' }));
     await waitFor(() => expect(screen.getByRole('tab', { name: 'People & welfare' })).toBeTruthy());
     const list = screen.getByRole('list', { name: 'People & welfare indicators' });
     expect(within(list).getAllByText(`#1 of ${province.lgus.length}`).length).toBeGreaterThan(0); // largest population
@@ -44,6 +45,8 @@ describe('lens panel', () => {
     const transport = screen.getByRole('list', { name: 'Transport & mobility indicators' });
     expect(within(transport).getByText('Road length')).toBeTruthy();
     expect(window.localStorage.getItem('twin.inspectorLens')).toBe('transport');
+    fireEvent.click(screen.getByRole('button', { name: 'Show Road length on the map' }));
+    expect(mapped).toEqual(['road-km']);
   });
 
   it('ranks a barangay among its LGU\'s barangays, and leaves spread LGU figures unranked', async () => {

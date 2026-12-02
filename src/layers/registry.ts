@@ -78,6 +78,7 @@ interface PersistedPrefs {
   powerGridFilters?: Partial<PowerGridFilters>;
   roadInventoryColorBy?: RoadInventoryColorBy;
   socioHeatmapMetric?: SocioHeatmapMetric;
+  lensMapIndicator?: string;
   terrainEnabled?: boolean;
   terrainExaggeration?: number;
   sunHour?: number;
@@ -112,6 +113,9 @@ export interface TwinStoreContextValue {
   setRoadInventoryColorBy: (by: RoadInventoryColorBy) => void;
   socioHeatmapMetric: SocioHeatmapMetric;
   setSocioHeatmapMetric: (metric: SocioHeatmapMetric) => void;
+  /** Registry indicator drawn by the lens map layer. */
+  lensMapIndicator: string;
+  setLensMapIndicator: (id: string) => void;
   terrainEnabled: boolean;
   setTerrainEnabled: (enabled: boolean) => void;
   terrainExaggeration: number;
@@ -388,6 +392,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
   const [socioHeatmapMetric, setSocioHeatmapMetric] = useState<SocioHeatmapMetric>(
     () => persisted.socioHeatmapMetric ?? 'poor'
   );
+  const [lensMapIndicator, setLensMapIndicator] = useState<string>(() => persisted.lensMapIndicator ?? 'poverty');
   const [terrainEnabled, setTerrainEnabledState] = useState<boolean>(
     () => initialUrlState.terrainEnabled ?? persisted.terrainEnabled ?? true
   );
@@ -768,6 +773,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       powerGridFilters,
       roadInventoryColorBy,
       socioHeatmapMetric,
+      lensMapIndicator,
       terrainEnabled,
       terrainExaggeration,
       sunHour,
@@ -785,6 +791,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     powerGridFilters,
     roadInventoryColorBy,
     socioHeatmapMetric,
+    lensMapIndicator,
     terrainEnabled,
     terrainExaggeration,
     sunHour,
@@ -1033,6 +1040,8 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       setRoadInventoryColorBy,
       socioHeatmapMetric,
       setSocioHeatmapMetric,
+      lensMapIndicator,
+      setLensMapIndicator,
       terrainEnabled,
       setTerrainEnabled,
       terrainExaggeration,
@@ -1125,6 +1134,8 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
       setRoadInventoryColorBy,
       socioHeatmapMetric,
       setSocioHeatmapMetric,
+      lensMapIndicator,
+      setLensMapIndicator,
       terrainEnabled,
       setTerrainEnabled,
       terrainExaggeration,
