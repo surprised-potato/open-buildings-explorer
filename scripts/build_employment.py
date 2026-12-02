@@ -174,11 +174,51 @@ def split_sectors(totals: dict[str, dict[str, float]], order: list[str], shares:
     return {k: dict(zip(SECTORS, row)) for k, row in zip(order, fitted)}
 
 
+def cell_jobs(total: float, weights: list[float]) -> list[float]:
+    """Spread an LGU total over cells in proportion to their weights (hectares or shore weight)."""
+    w = sum(weights)
+    return [total * x / w for x in weights] if w > 0 else [0.0 for _ in weights]
+
+
+def write_place_slice(slug: str, rec: dict[str, Any], payload: dict[str, Any]) -> None:
+    """public/data/<slug>/employment.json: the LGU's figures plus jobs per cropland / fishing cell and per barangay,
+    in the same order as cropland_cells.json, for the network and mobility stages and the web layer."""
+    d = json.loads((ROOT / "public" / "data" / slug / "cropland_cells.json").read_text())
+    names = d["barangays"]
+    sj = rec["sector_jobs"]
+    crop = cell_jobs(sj["agriculture_forestry"], [c[2] for c in d["cells"]])
+    fish = cell_jobs(sj["fishing"], [c[2] for c in d.get("fishing_cells", [])])
+    by_brgy: dict[str, dict[str, float]] = {}
+    for c, j in zip(d["cells"], crop):
+        by_brgy.setdefault(names[c[3]], {"agriculture_forestry": 0.0, "fishing": 0.0})["agriculture_forestry"] += j
+    for c, j in zip(d.get("fishing_cells", []), fish):
+        by_brgy.setdefault(names[c[3]], {"agriculture_forestry": 0.0, "fishing": 0.0})["fishing"] += j
+    ratio = {b: {s: (rec["range"][b][s] / sj[s] if sj[s] > 0 else 1.0) for s in SECTORS} for b in ("low", "high")} \
+        if "range" in rec else None
+    out = {
+        "source": "scripts/build_employment.py (docs/employment-methodology.md); modelled, tier B",
+        "path": payload["path"],
+        "lgu": rec,
+        "range_ratio": ratio,
+        "cropland_cell_jobs": [round(j, 2) for j in crop],
+        "fishing_cell_jobs": [round(j, 2) for j in fish],
+        "barangay_jobs": {k: {kk: round(vv, 1) for kk, vv in v.items()} for k, v in sorted(by_brgy.items())},
+    }
+    (ROOT / "public" / "data" / slug / "employment.json").write_text(
+        json.dumps(out, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--shares", help="scenario employment shares agriculture,industry,services (e.g. 0.30,0.18,0.52)")
     ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--place", help="ignored: the estimate is province-wide and writes every place's slice")
+    ap.add_argument("--skip-audit", action="store_true", help="do not run verify_employment_sources.py first")
     args = ap.parse_args()
+    if not args.skip_audit:
+        import verify_employment_sources as audit
+        if audit.main() != 0:
+            raise SystemExit("source audit failed; fix the sources before estimating (scripts/verify_employment_sources.py)")
     scenario = [float(x) for x in args.shares.split(",")] if args.shares else None
 
     ctrl = json.loads(CONTROLS.read_text())
@@ -264,6 +304,9 @@ def main() -> int:
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(payload, indent=1, ensure_ascii=False), encoding="utf-8")
+    if central["sectors"] is not None and not scenario:
+        for p in region["places"]:
+            write_place_slice(p["slug"], lgus_out[p["slug"]], payload)
     tot = sum(v["jobs"] for v in central["totals"].values())
     print(f"{len(order)} LGUs; jobs total {tot:,.0f} (controls {e_rest + e_bac:,.0f}); path {path}; wrote {args.out}")
     for n in notes:

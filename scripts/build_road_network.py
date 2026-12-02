@@ -43,6 +43,7 @@ from server import economy, store  # noqa: E402
 from server.project import Project  # noqa: E402
 
 import campus_zones  # noqa: E402
+from names import match_key  # noqa: E402
 import lanes as lane_model  # noqa: E402
 import service_roads  # noqa: E402
 
@@ -191,6 +192,23 @@ def splice_calibrated(place: Place, boundaries: dict, osm_dir: Path, out: Path) 
             "seconds": round(time.time() - t0, 1)}
 
 
+def apply_fixed_jobs(zones: list[dict], barangay_jobs: dict[str, dict[str, float]]) -> dict[str, Any]:
+    """Put each barangay's agriculture and fishing jobs on its zone as z['jobs_fixed'] (kept by economy.allocate)."""
+    by_name = {match_key(str(z.get("name"))): z for z in zones}
+    placed = unplaced = 0.0
+    n = 0
+    for name, rec in barangay_jobs.items():
+        jobs = float(rec.get("agriculture_forestry", 0.0)) + float(rec.get("fishing", 0.0))
+        z = by_name.get(match_key(name))
+        if z is None:
+            unplaced += jobs
+            continue
+        z["jobs_fixed"] = float(z.get("jobs_fixed") or 0.0) + jobs
+        placed += jobs
+        n += 1
+    return {"placed": placed, "unplaced": unplaced, "zones": n}
+
+
 def build(place: Place, boundaries: dict, demographics: dict, osm_dir: Path, ref_dir: Path,
           calibrate: bool = True) -> tuple[Project, dict[str, Any]]:
     t0 = time.time()
@@ -238,7 +256,21 @@ def build(place: Place, boundaries: dict, demographics: dict, osm_dir: Path, ref
     econ = copy.deepcopy(ref["econ"])
     ref_pop = float(sum(float(z.get("pop") or 0) for z in ref["zones"]))
     pop = float(sum(float(z.get("pop") or 0) for z in P.zones))
+    emp_path = place.out_dir / "employment.json"
+    emp = json.loads(emp_path.read_text(encoding="utf-8")) if emp_path.exists() else None
     for key in ("jobs_total", "students_total"):
+        if key == "jobs_total" and emp is not None:
+            sj = emp["lgu"]["sector_jobs"]
+            econ[key] = round(sj["industry"] + sj["services"])
+            fixed = apply_fixed_jobs(P.zones, emp["barangay_jobs"])
+            report["employment"] = {
+                "path": emp["path"], "source": emp["source"], "building_jobs": econ[key],
+                "fields_and_fishing_jobs": round(fixed["placed"]), "unplaced_fields_jobs": round(fixed["unplaced"]),
+                "zones_with_fixed_jobs": fixed["zones"]}
+            report["assumptions"].append(
+                f"jobs_total = industry + services jobs from employment.json ({emp['path']}, LFS-controlled); "
+                "agriculture and fishing jobs sit on their barangay zones as jobs_fixed")
+            continue
         per_person = float(ref["econ"][key]) / ref_pop
         econ[key] = round(pop * per_person)
         report["assumptions"].append(

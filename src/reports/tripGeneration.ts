@@ -9,6 +9,7 @@ export type LandUseGroup =
   | 'Health'
   | 'Civic & religious'
   | 'Industrial'
+  | 'Fields & fishing'
   | 'Other';
 
 const GROUPS: Record<string, LandUseGroup> = {
@@ -23,6 +24,8 @@ const GROUPS: Record<string, LandUseGroup> = {
   chapel: 'Civic & religious', cathedral: 'Civic & religious', mosque: 'Civic & religious',
   temple: 'Civic & religious', religious: 'Civic & religious', grandstand: 'Civic & religious',
   industrial: 'Industrial', warehouse: 'Industrial',
+  // Work destinations on cropland and water-edge cells (not buildings; see docs/employment-methodology.md).
+  cropland: 'Fields & fishing', fishing: 'Fields & fishing',
 };
 
 /** Classes whose same-named buildings form one campus (chains such as 7-Eleven are not campuses). */

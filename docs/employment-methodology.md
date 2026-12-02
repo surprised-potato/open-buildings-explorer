@@ -80,15 +80,29 @@ so the 1,077k employed control is uncertain by about that much at one standard e
 `control_uncertainty_cv_percent`. Employed (Quickstat 2024P) is below the labor force in both areas, and the implied
 unemployed (49.8k) agrees with the 52k the Quickstat prints.
 
-## 8. Plausibility flag: agriculture per cropland hectare
-With the real regional shares the builder gives 381,188 agricultural jobs on 155,803 ha of WorldCover cropland, 2.45 workers
-per hectare, and between 1.5 and 4.0 per hectare by LGU. That is high for sugarcane and rice. Likely reasons: the regional
-share is applied to the province; LFS counts part-time and seasonal work (a person with one hour of paid work counts);
-fishing and forestry are inside the 28.2%; and WorldCover cropland omits tree crops, fishponds and some sugarcane.
-An area source (Sugar Regulatory Administration or Bureau of Agricultural Statistics hectares) is needed before agricultural
-job counts are published. Until then agricultural jobs go on cropland as relative weights, not counts per hectare.
+## 8. Agriculture per hectare: reported, not judged
+Fishing (2.7% of employment) is placed on shore cells, not on cropland. Agriculture and forestry (25.5%) gives 344,846
+persons on 155,803 ha of WorldCover cropland, 2.21 persons per hectare (central). The "about 1 per hectare" figure
+discussed earlier came from Table 7's skilled-agricultural occupation share (11.9%). That share is a floor, because
+farm labourers are classed as elementary occupations, so it is not a labour coefficient. LFS counts persons with any
+paid work in the reference week, including part-time and seasonal work, not full-time equivalents.
 
-## 9. Build status
-Built and committed: `build_cropland.py` (all 32 places), `build_employment.py` (totals and sector split, 32 LGUs),
-three LFS parsers and the 36-check audit. Not built: agricultural jobs as cropland pseudo-buildings in the simulation,
-industry-aware building work weights, and the web layer.
+No source behind a "too high" or "too low" judgement exists yet. The PSA Census of Agriculture and Fisheries for Negros
+Occidental (farms, farm area, persons working on farms) and the Sugar Regulatory Administration's sugarcane area would
+give a sourced band and a check on WorldCover's cropland area. Until then the density is reported, not judged.
+
+## 9. Uncertainty
+Low and high runs move the agriculture and fishing shares by ±1.96 published standard errors (Table 8: 1.86 and 0.56
+points) and the employment totals by ±1.96 × CV (Table 1: 8.4% for Negros Occidental, 7.3% for Bacolod), giving
+1.14 M to 1.57 M jobs for the province. This is sampling error only. The regional-proxy and year-mismatch errors come on
+top and are not quantified.
+
+## 10. Where the numbers go
+- `employment` stage: `public/data/<place>/employment.json` holds the LGU's figures, jobs per cropland and fishing cell
+  (in `cropland_cells.json` order), per-barangay farm and fishing jobs, and low/high ratios.
+- `network` stage: `jobs_total` (building jobs) = industry + services. Farm and fishing jobs go on barangay zones as
+  `jobs_fixed`. The 0.463 ratio is now only a fallback when no `employment.json` exists.
+- `mobility` stage: cells become work destinations (`docs/traffic-simulation.md`, "Fields and fishing").
+- Web: the "Cropland & farm jobs" layer shows cells, anchors and modelled jobs with their range.
+- QA: `employment cells` and `employment total` checks in `build/<place>/qa.json`. The stage runs the source audit
+  first and stops on any FAIL.

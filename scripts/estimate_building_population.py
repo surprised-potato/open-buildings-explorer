@@ -281,7 +281,9 @@ def main() -> int:
     # Pack sorted by id (binary search in the app). Buildings outside every barangay of this place (the
     # tiles cover a box that reaches into neighbouring LGUs) are left out: they have residents in the
     # neighbour's own table, so here the app shows them as "outside this LGU" rather than as empty.
-    order = sorted((i for i in range(mb["n"]) if brgy_of[i] >= 0), key=lambda i: mb["ids"][i].tobytes())
+    # Rows without a building id (cropland and fishing work destinations from the mobility stage) are not buildings.
+    order = sorted((i for i in range(mb["n"]) if brgy_of[i] >= 0 and mb["ids"][i].any()),
+                   key=lambda i: mb["ids"][i].tobytes())
     bidx = np.where(brgy_of >= 0, brgy_of, NO_BARANGAY).astype("<u2")
     write_bpop(OUT_DIR / "building_population.bin", mb, order, residents, bidx)
     wp_res, wp_unplaced = worldpop_estimate(mb, geoms)

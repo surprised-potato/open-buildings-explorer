@@ -271,7 +271,9 @@ def allocate(zones: List[dict], pops: Dict[str, float], params: dict) -> dict:
     commerce = com_share * 100.0                                  # index points (sum 100)
     over = 0
     for i, z in enumerate(zones):
-        z["jobs"], z["students"], z["commerce"] = float(jobs[i]), float(students[i]), float(commerce[i])
+        # jobs_fixed: jobs placed from data outside the building mix (cropland and fishing; Open Buildings Explorer)
+        z["jobs"] = float(jobs[i]) + float(z.get("jobs_fixed") or 0.0)
+        z["students"], z["commerce"] = float(students[i]), float(commerce[i])
         o = z.get("override") or {}
         for k in ("jobs", "students", "commerce"):
             if o.get(k) is not None:

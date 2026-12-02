@@ -372,6 +372,9 @@ def home_allowed(rec: dict[str, Any]) -> bool:
 def building_role_weights(rec: dict[str, Any], respect_use: bool = True) -> tuple[float, float, float, float]:
     """Return (home, work, school, other) activity weights for a building record. With respect_use=False
     the POI/footprint rules of home_allowed are skipped (a fallback for barangays left with no homes)."""
+    if rec.get("field"):
+        # Cropland and fishing destinations: work only, weight already in (scaled) jobs.
+        return 0.0, float(rec["weight"]), 0.0, 0.0
     bclass = rec["bclass"]
     w = float(rec["weight"])
     cats: set[str] = rec["poi_cats"]
@@ -414,7 +417,81 @@ def building_role_weights(rec: dict[str, Any], respect_use: bool = True) -> tupl
     # Population-grid adjustment (apply_population_grid): where WorldPop puts more residents per unit of
     # building weight than the barangay average, homes there attract more trips. 1.0 when unset.
     home *= float(rec.get("home_factor", 1.0))
+    work *= float(rec.get("work_mult", 1.0))
     return home, work, school, other
+
+
+FIELD_CLASSES = ("cropland", "fishing")
+MAX_FIELD_ZONE_WEIGHT = 1000.0  # u16 x64 fixed point tops out near 1024
+
+
+def field_records(out_dir: Path) -> list[dict[str, Any]]:
+    """Work destinations on cropland and water-edge cells (build_cropland.py + build_employment.py), one per cell."""
+    crop_p, emp_p = out_dir / "cropland_cells.json", out_dir / "employment.json"
+    if not (crop_p.exists() and emp_p.exists()):
+        return []
+    cells = json.loads(crop_p.read_text(encoding="utf-8"))
+    emp = json.loads(emp_p.read_text(encoding="utf-8"))
+    out: list[dict[str, Any]] = []
+    for bclass, rows, jobs, area in (
+        ("cropland", cells["cells"], emp["cropland_cell_jobs"], lambda c: c[2] * 10_000.0),
+        ("fishing", cells.get("fishing_cells", []), emp["fishing_cell_jobs"], lambda c: 0.0),
+    ):
+        if len(rows) != len(jobs):
+            raise SystemExit(f"{bclass}: {len(rows)} cells but {len(jobs)} job values; rerun build_employment.py")
+        for c, j in zip(rows, jobs):
+            if j > 0:
+                out.append({"id": "", "lon": float(c[0]), "lat": float(c[1]), "bclass": bclass, "weight": float(j),
+                            "jobs": float(j), "area_m2": area(c), "name": "", "poi_cats": set(),
+                            "non_residential_poi": False, "field": True})
+    return out
+
+
+def scale_zone_work(buildings: list[dict[str, Any]], zones_raw: list[dict[str, Any]]) -> dict[str, Any]:
+    """In zones that hold field destinations, set building work weights and field weights so that each zone's work
+    trips split between buildings and fields as its jobs do (z['jobs'] - fields : fields). Mirrors the zone
+    assignment in build_zones_and_trees (campus members first, then polygons)."""
+    pts = [Point(b["lon"], b["lat"]) for b in buildings]
+    tree = STRtree(pts)
+    taken: set[int] = set()
+    order = sorted(range(len(zones_raw)), key=lambda i: zones_raw[i].get("kind") != "campus")
+    zone_members: dict[int, list[int]] = {}
+    for zi in order:
+        z = zones_raw[zi]
+        poly = Polygon([(float(p[1]), float(p[0])) for p in z["polygon"]])
+        if not poly.is_valid:
+            poly = make_valid(poly)
+        mem = []
+        for bi in tree.query(poly, predicate="intersects"):
+            bi = int(bi)
+            if bi in taken:
+                continue
+            if z.get("_members") is not None and buildings[bi].get("id") not in z["_members"]:
+                continue
+            taken.add(bi)
+            mem.append(bi)
+        zone_members[zi] = mem
+    scaled = 0
+    field_jobs = 0.0
+    for zi, mem in zone_members.items():
+        fields = [bi for bi in mem if buildings[bi].get("field")]
+        if not fields:
+            continue
+        blds = [bi for bi in mem if not buildings[bi].get("field")]
+        fixed = sum(buildings[bi]["jobs"] for bi in fields)
+        field_jobs += fixed
+        non_field = max(float(zones_raw[zi].get("jobs") or 0.0) - fixed, 0.0)
+        base = {bi: building_role_weights(buildings[bi])[1] for bi in blds}
+        w_b = sum(base.values())
+        m = non_field / w_b if w_b > 0 else 0.0
+        top = max([buildings[bi]["jobs"] for bi in fields] + [base[bi] * m for bi in blds])
+        s = min(1.0, MAX_FIELD_ZONE_WEIGHT / top) if top > 0 else 1.0
+        for bi in blds:
+            buildings[bi]["work_mult"] = m * s
+        for bi in fields:
+            buildings[bi]["weight"] = buildings[bi]["jobs"] * s
+        scaled += 1
+    return {"zones_scaled": scaled, "field_jobs_in_zones": round(field_jobs, 1)}
 
 
 def normalize_access_list(
@@ -1233,6 +1310,17 @@ def export_trafficsim_network(
     for zr in zones_raw:
         if zr.get("kind") == "campus":
             zr["_members"] = set(campus_members.get(zr.get("campus_id"), []))
+    # Fields and fishing anchors as work destinations, only when the network stage put their jobs on the zones.
+    field_stats: dict[str, Any] = {"placed": 0}
+    if any(zr.get("jobs_fixed") for zr in zones_raw):
+        fields = field_records(out_dir)
+        if fields:
+            buildings.extend(fields)
+            field_stats = {"placed": len(fields), "jobs": round(sum(f["jobs"] for f in fields), 1),
+                           **scale_zone_work(buildings, zones_raw)}
+    else:
+        field_stats["note"] = "network state has no jobs_fixed (calibrated or pre-employment state); fields not added"
+    print(f"Field and fishing destinations: {field_stats}")
     zones_out, from_hub_prev_edge, bldg_assign, to_hub_next_edge = build_zones_and_trees(
         zones_raw=zones_raw,
         node_lon=node_lon,

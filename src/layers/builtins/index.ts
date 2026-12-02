@@ -10,6 +10,7 @@ import { landmarksLayer, placeLandmarks } from './landmarksLayer';
 import { mobilityLayer } from './mobilityLayer';
 import { newBuildingsLayer } from './newBuildingsLayer';
 import { campusesLayer } from './campusesLayer';
+import { croplandLayer } from './croplandLayer';
 import { powerProjectsLayer } from './powerProjectsLayer';
 import { poiHeatmapLayer } from './poiHeatmapLayer';
 import { powerGridLayer } from './powerGridLayer';
@@ -31,6 +32,7 @@ export const BUILTIN_LAYERS: TwinLayerDefinition[] = [
   demSlopeLayer,
   watershedLayer,
   hazardSurgeLayer,
+  croplandLayer,
   contoursLayer,
   roadsLayer,
   roadInventoryLayer,
@@ -67,6 +69,7 @@ export {
   mobilityLayer,
   newBuildingsLayer,
   campusesLayer,
+  croplandLayer,
   powerProjectsLayer,
   poiHeatmapLayer,
   powerGridLayer,

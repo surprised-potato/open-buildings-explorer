@@ -122,6 +122,15 @@ def _obt(p: Place) -> list[Path]:
     return [obt / str(y) / "presence.vrt" for y in range(2016, 2024)] + [obt / "2023" / "height.vrt"]
 
 
+def _employment_raw(p: Place) -> list[Path]:
+    """Controls, parsed source tables, the PSA workbook and every place's cropland cells (the estimate is province-wide)."""
+    cfg = REPO_ROOT / "config"
+    files = [cfg / "employment_controls.json", cfg / "employment_nosept_2021.json", cfg / "employment_lfs_2026_01.json",
+             cfg / "employment_lfs_table1.json", cfg / "employment_sources.json", *_psa(p)]
+    files += [q.out_dir / "cropland_cells.json" for q in all_places()]
+    return files
+
+
 def _landcover(p: Place) -> list[Path]:
     return [REPO_ROOT / p.setting("landcover_tif", "data/landcover/worldcover_2021_negros-occidental.tif")]
 
@@ -173,9 +182,18 @@ STAGES: list[Stage] = [
           helpers=("parse_bir_zonal_values.py",), description="PSA 2020 age bands per barangay"),
     Stage("demand", "build_barangay_demand.py", ("demographics",), _o("barangay_demand.json"),
           description="Trip purpose production per barangay"),
-    Stage("network", "build_road_network.py", ("overrides", "demographics", "analytics", "transport", "poi-votes", "campuses"),
+    Stage("cropland", "build_cropland.py", ("overrides",), _o("cropland_cells.json"), raw_inputs=_landcover,
+          helpers=("compute_landcover_stats.py",), isolated=False,
+          description="WorldCover cropland cells (250 m) and water-edge fishing anchors per barangay"),
+    Stage("employment", "build_employment.py", ("cropland", "demographics"), _o("employment.json"),
+          raw_inputs=_employment_raw, isolated=False,
+          helpers=("employment_method.py", "parse_psa_age_sex.py", "verify_employment_sources.py",
+                   "parse_lfs_industry.py", "parse_lfs_labor_force.py", "parse_nosept_employment.py"),
+          description="Jobs per LGU by sector from LFS controls (region-wide run; needs every place's cropland), "
+                      "jobs per cropland / fishing cell"),
+    Stage("network", "build_road_network.py", ("overrides", "demographics", "analytics", "transport", "poi-votes", "campuses", "employment"),
           lambda p: [_state_dir(p) / "state.json", _state_dir(p) / "state.npz"],
-          raw_inputs=_network_raw, helpers=("service_roads.py", "lanes.py", "campus_zones.py", "enrich_osm_buildings.py"), isolated=False,
+          raw_inputs=_network_raw, helpers=("service_roads.py", "lanes.py", "campus_zones.py", "enrich_osm_buildings.py", "names.py"), isolated=False,
           description="Road graph (with urban service roads), zones, demand and mode calibration from the Geofabrik "
                       "extract (trafficsim code); for Bacolod its calibrated state with service roads spliced in"),
     Stage("typology", "classify_barangays.py", ("analytics", "demographics", "network"), _o("barangay_typology.json"),
@@ -486,6 +504,16 @@ def run_qa(place: Place) -> dict[str, Any]:
     total_mb = sum(sizes.values()) / 1e6
     budget = float(place.setting("size_budget_mb", 150))
     check("size", total_mb <= budget, f"{total_mb:.1f} MB of {budget:.0f} MB budget")
+    emp_path = out / "employment.json"
+    if emp_path.exists():
+        emp = json.loads(emp_path.read_text(encoding="utf-8"))
+        sj = emp["lgu"]["sector_jobs"]
+        cell_sum = sum(emp["cropland_cell_jobs"]) + sum(emp["fishing_cell_jobs"])
+        want = sj["agriculture_forestry"] + sj["fishing"]
+        check("employment cells", abs(cell_sum - want) <= max(1.0, 0.01 * want),
+              f"cells hold {cell_sum:,.0f} of {want:,.0f} agriculture + fishing jobs ({emp['path']})")
+        check("employment total", abs(sum(sj.values()) - emp["lgu"]["jobs"]) <= max(1.0, 0.01 * emp["lgu"]["jobs"]),
+              f"sectors sum to {sum(sj.values()):,.0f} of {emp['lgu']['jobs']:,.0f} LGU jobs")
     return {"place": place.slug, "checked_at": now(), "pass": all(c["ok"] for c in checks), "checks": checks, "total_mb": round(total_mb, 1)}
 
 

@@ -180,7 +180,8 @@ def add_to_project(P: Any, place: Any, buildings: dict[str, dict[str, Any]] | No
     moved = {"jobs": 0.0, "commerce": 0.0, "students": 0.0}
     for z, c in zip(P.zones[n0:], infos):
         par = by_id[c["parent_id"]]
-        jobs = float(par.get("jobs") or 0.0) * c["gfa_share"]
+        # Fields and fishing jobs (jobs_fixed) stay with the barangay; a campus takes a share of building jobs only.
+        jobs = max(float(par.get("jobs") or 0.0) - float(par.get("jobs_fixed") or 0.0), 0.0) * c["gfa_share"]
         com = float(par.get("commerce") or 0.0) * c["com_share"]
         stu = float(c["students"])  # DepEd enrolment (the model's own scale); the parent's state value loses the same
         z.update(pop=0, jobs=round(jobs, 2), commerce=round(com, 2), students=round(stu, 2), poi={}, floor={},

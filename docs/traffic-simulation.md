@@ -186,6 +186,22 @@ school or church inside (or an OSM POI within 3 m), mixed-use footprints of 1,00
 non-apartment footprints of 3,000 m² or more. The rule is relaxed only if a barangay would otherwise have no homes
 at all. The home weight is then multiplied by the WorldPop `home_factor` (chapter 2b).
 
+### Fields and fishing: work destinations that are not buildings
+
+Farm and fishing work happens away from buildings. Where the network stage loaded `employment.json`
+([`build_employment.py`](../scripts/build_employment.py), method in
+[employment-methodology.md](employment-methodology.md)), each barangay zone carries its agriculture and fishing jobs
+as `jobs_fixed`. `economy.allocate` adds `jobs_fixed` to the zone's building-based jobs, and campus zones take
+their share from building jobs only.
+
+The export then adds one work destination per 250 m cropland cell and per shore cell
+([`build_cropland.py`](../scripts/build_cropland.py)), with class `cropland` or `fishing`, work weight only, and no
+building id. In zones that hold such cells, `scale_zone_work` rescales the building work weights so that a zone's
+work trips split between buildings and fields as its jobs do (zone jobs − field jobs : field jobs), capped at the
+u16 weight limit. Zones without fields keep their weights unchanged. Places whose network state has no `jobs_fixed`
+(Bacolod's calibrated state) get no field destinations. The population stage skips these rows because they have no
+building id.
+
 ### Joining buildings to roads
 
 `build_zones_and_trees` gives each building to the zone whose outline contains it; campus zones claim their own

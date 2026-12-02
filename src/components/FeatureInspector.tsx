@@ -38,6 +38,7 @@ import { BarangayInspector } from './inspector/BarangayInspector';
 import { LguInspector } from './inspector/LguInspector';
 import { RoadInspector } from './inspector/RoadInspector';
 import { CampusInspector } from './inspector/CampusInspector';
+import { CroplandInspector } from './inspector/CroplandInspector';
 import { PowerPlantInspector, PowerProjectInspector } from './inspector/PowerPlantInspector';
 import { useRecordsState } from '../records/store';
 import type { EntityType, RecordTrack } from '../records/types';
@@ -1136,11 +1137,14 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
 
         {selectedFeature.layerId === 'campuses' && <CampusInspector props={props} />}
 
+        {selectedFeature.layerId === 'cropland' && <CroplandInspector props={props} />}
+
         {isPowerGrid && powerKind === 'plant' && <PowerPlantInspector props={props} />}
 
         {selectedFeature.layerId === 'power-projects' && <PowerProjectInspector props={props} />}
 
         {!isMobility && !isBuildingFeature && !isBarangay && !isLgu && !isRoadInventory && selectedFeature.layerId !== 'campuses' &&
+          selectedFeature.layerId !== 'cropland' &&
           (effectiveHeight !== null ||
           numFloors !== null ||
           areaM2 !== null ||

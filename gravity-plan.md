@@ -163,7 +163,7 @@ Phases 1–3 are pure pipeline work and can start once the pilot LGUs have local
 ## 5. Risks
 
 - **Calibration data is thin.** Tier-3 shares rest on assumed self-containment bands unless DPWH counts (or a PSA place-of-work table) can be found. Report T3 results with their bands, not as point values.
-- **Jobs outside Bacolod are estimated.** Building work-weights from sparse rural OSM may undercount sugar mills and haciendas, which are big rural employers. A land-cover "cropland jobs" term may be needed.
+- **Jobs outside Bacolod are estimated.** Building work-weights from sparse rural OSM may undercount sugar mills and haciendas, which are big rural employers. A land-cover "cropland jobs" term may be needed. (Done December 2026: the `employment` stage puts agriculture and fishing jobs on WorldCover cropland and shore cells; see docs/employment-methodology.md.)
 - **Gateway simplification:** routes are forced through fixed gateways, so a minor road between two towns that the trunk skips will be under-used. Mitigation: include tertiary connectors, and check that no barangay's nearest exit is through another LGU's interior.
 - **Browser cost:** loading two or three big LGUs at once (Bacolod + Talisay + Silay) roughly triples the building tables. Measure against the phone budget before promising multi-LGU on mobile.
 

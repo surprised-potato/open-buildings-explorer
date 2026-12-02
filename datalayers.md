@@ -79,6 +79,8 @@ What each one actually changed (and where the data fell short):
 | Property value by barangay, low-lying exposure | `barangay_property.json` | Same script | derived | same |
 | Barangay analytics (61) | `barangay_analytics.json` | Computed from buildings, POIs, DEM | derived | `npm run data:analytics` |
 | Age structure by barangay | `barangay_demographics.json` | PSA 2020 Census of Population and Housing, single-year age by barangay, via HDX (input in `data/psa/`) | CC BY | `uv run python -I scripts/parse_psa_age_sex.py` |
+| Cropland cells and fishing anchors | `cropland_cells.json` (250 m cells: hectares, barangay; water-edge anchors) | ESA WorldCover 10 m 2021 v200 class 40 (cropland), 80 and 95 (water, mangrove) | CC BY 4.0 | pipeline stage `cropland` (`scripts/build_cropland.py`) |
+| Jobs by sector per LGU, per cell and per barangay (modelled) | `employment.json` per place; `_region/employment.json` | PSA LFS 2024P employed (NIR Quickstat Oct 2026), LFS Table 1 (labor force, CV), LFS Jan 2026 Table 8 (industry, regional) and Table 7 (occupation floor), NOSEPT 2022 Tables 5.3a/b (registered jobs), PSA 2020 age bands; register with hashes in `config/employment_sources.json`; method in `docs/employment-methodology.md` | PSA / PPDO public tables | pipeline stage `employment`; audit `uv run python -I scripts/verify_employment_sources.py` |
 | Trip purpose production per barangay | `barangay_demand.json` | Age bands x JICA Metro Cebu 2014 trip rates x an **assumed** age-to-purpose table; calibrated to the model's 48/35/17 | derived | `scripts/build_barangay_demand.py` |
 | Barangay area types | `barangay_typology.json` | k-means (k = 4) on urban form, POIs, jobs, age structure | derived | `scripts/classify_barangays.py` |
 | Site-selection catchment grid | `catchment_grid.json` | Computed from buildings and POIs | derived | with `data:analytics` |
@@ -199,7 +201,7 @@ Effort: S = a day or less, M = a few days, L = a week or more. Impact is what ch
 | C3 | **LPTRP jeepney routes** (24 routes, 1,099 units, City Ordinance 966 of 2021) | Route geometry for a public transport layer and mode-split validation | No open file found ([search](https://newsinfo.inquirer.net/2059014/comprehensive-profiling-of-puj-operators-underway-in-bacolod-city)); ask LTFRB Region 6 or CPDO, or digitise from consultation documents. The UP NCTS SimEx team (TSSP 2023) used route data and could be contacted |
 | C4 | **Traffic counts (DPWH, City Traffic office, UP NCTS)** | The one thing that would let us calibrate the simulation | Request; even a handful of screenline counts would help |
 | C5 | **NAMRIA barangay boundaries** | Official boundaries to replace OSM relations | Geoportal download or FOI; licence not confirmed (from notes) |
-| C6 | **PSA barangay-level tables** (education, labour) | Real student and worker counts per barangay | PSA special tabulation request; LFS is only published for the city |
+| C6 | **PSA barangay-level tables** (education, labour) | Real student and worker counts per barangay | PSA special tabulation request. Partly covered: LFS province totals and regional industry shares now drive the `employment` stage; a province-level industry table (CPH 2020 gainful workers) and the Census of Agriculture and Fisheries would replace the regional proxy and give a sourced farm-labour density |
 
 ### D. Considered and not recommended
 
