@@ -14,6 +14,7 @@ import { loadBuildingSocio, type LguSocio } from '../../utils/buildingSocio';
 import { PLACE_SLUG } from '../../utils/place';
 import { ChartCard, DetailSection, KvTable, StatTile, compact } from './charts';
 import { formatPhp } from './format';
+import { LguJobsDetails, LguJobsTiles } from './EmploymentPanels';
 import { DATA_BASE } from '../../utils/appBase';
 
 const n0 = (v: number | null | undefined) => (v === null || v === undefined ? '–' : Math.round(v).toLocaleString('en-PH'));
@@ -135,6 +136,7 @@ export function LguInspector({ mode, place, onFitBounds, onSelectBarangay }: Lgu
             title="Residents of buildings classed as likely unelectrified (HREA 2020). A place to check, not a fact."
           />
         </div>
+        <LguJobsTiles bundle={bundle} />
         {socio && (
           <div className="insp-tiles">
             <StatTile
@@ -216,6 +218,7 @@ export function LguInspector({ mode, place, onFitBounds, onSelectBarangay }: Lgu
           />
         </DetailSection>
       )}
+      <LguJobsDetails bundle={bundle} />
       {profile?.caveats.length ? <p className="insp-chart-note">{profile.caveats.join(' ')}</p> : null}
     </>
   );

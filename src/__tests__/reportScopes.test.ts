@@ -19,6 +19,7 @@ function bundle(slug: string): BarangayBundle {
     demand: read(slug, 'barangay_demand.json'),
     typology: read(slug, 'barangay_typology.json'),
     landcover: read(slug, 'barangay_landcover.json'),
+    employment: read(slug, 'barangay_employment.json'),
     property: read(slug, 'barangay_property.json'),
     electrification: read(slug, 'building_electrification.json'),
     firstSeen: read(slug, 'building_first_seen.json'),

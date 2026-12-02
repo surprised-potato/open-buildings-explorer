@@ -1,5 +1,6 @@
 import {
   Activity,
+  Briefcase,
   Building2,
   ClipboardCopy,
   Download,
@@ -57,6 +58,7 @@ const TOPIC_ICONS: Record<string, LucideIcon> = {
   overview: LayoutDashboard,
   people: Users,
   buildings: Building2,
+  jobs: Briefcase,
   property: Landmark,
   electricity: Zap,
   hazards: Waves,

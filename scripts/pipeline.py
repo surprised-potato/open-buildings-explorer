@@ -202,6 +202,9 @@ STAGES: list[Stage] = [
           _o("mobility_network.bin", "mobility_zones.json", "mobility_buildings.bin", "mobility_buildings.json"),
           raw_inputs=_mobility_raw, helpers=("compute_barangay_analytics.py", "enrich_osm_buildings.py"), isolated=False,
           description="Simulation network, zones and building weights"),
+    Stage("barangay-employment", "build_barangay_employment.py", ("employment", "mobility", "demographics"),
+          _o("barangay_employment.json"), raw_inputs=lambda p: [_state_dir(p) / "state.json"], helpers=("names.py",),
+          description="Jobs by sector and cropland per barangay for the inspectors and reports (modelled)"),
     Stage("edge-streets", "export_edge_streets.py", ("mobility",), _o("mobility_edge_streets.json"),
           description="Street names per simulation edge"),
     Stage("road-inventory", "build_road_inventory.py", ("overrides", "transport", "mobility"),
@@ -514,6 +517,13 @@ def run_qa(place: Place) -> dict[str, Any]:
               f"cells hold {cell_sum:,.0f} of {want:,.0f} agriculture + fishing jobs ({emp['path']})")
         check("employment total", abs(sum(sj.values()) - emp["lgu"]["jobs"]) <= max(1.0, 0.01 * emp["lgu"]["jobs"]),
               f"sectors sum to {sum(sj.values()):,.0f} of {emp['lgu']['jobs']:,.0f} LGU jobs")
+    be_path = out / "barangay_employment.json"
+    if be_path.exists():
+        be = json.loads(be_path.read_text(encoding="utf-8"))
+        tot = sum(b["jobs"]["total"] for b in be["barangays"].values())
+        want = float(be["lgu"]["jobs"])
+        check("barangay employment", abs(tot - want) <= max(1.0, 0.01 * want),
+              f"barangays hold {tot:,.0f} of {want:,.0f} LGU jobs")
     return {"place": place.slug, "checked_at": now(), "pass": all(c["ok"] for c in checks), "checks": checks, "total_mb": round(total_mb, 1)}
 
 

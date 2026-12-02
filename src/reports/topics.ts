@@ -460,6 +460,80 @@ const buildings: Topic = {
   },
 };
 
+const JOB_SECTOR_LABELS = ['Agriculture & forestry', 'Fishing', 'Industry', 'Services'];
+const jobSectors = (u: ReportUnit) => [u.facts.jobs.agriculture, u.facts.jobs.fishing, u.facts.jobs.industry, u.facts.jobs.services];
+
+const jobs: Topic = {
+  id: 'jobs',
+  title: 'Jobs & cropland',
+  description: 'Modelled jobs by sector, farm and fishing jobs on cropland, and the range around them.',
+  build: ({ data }) => {
+    const s = data.subject;
+    const x = d(s);
+    if (!s.facts.has.employment) {
+      return {
+        ...header(data, 'Jobs & cropland'),
+        sections: [{ heading: 'Not available', note: 'The employment files (barangay_employment.json) are missing for this place. Run the pipeline stages employment and barangay-employment.' }],
+        caveats: [],
+      };
+    }
+    const range = x.jobsLow !== null && x.jobsHigh !== null ? `${n0(x.jobsLow)} – ${n0(x.jobsHigh)}` : '–';
+    return {
+      ...header(data, 'Jobs & cropland'),
+      sections: [
+        tilesSection([
+          tile(data, 'Jobs (modelled)', n0(x.jobsTotal), (u) => d(u).jobsTotal),
+          { label: 'Range (95%, sampling error)', value: range },
+          tile(data, 'Farm and fishing jobs', p1(x.farmJobsPct), (u) => d(u).farmJobsPct, true),
+          tile(data, 'Cropland', `${n0(x.croplandHa)} ha`, (u) => d(u).croplandHa),
+          tile(data, 'Farm jobs per cropland ha', n1(x.farmJobsPerHa), (u) => d(u).farmJobsPerHa),
+          tile(data, 'Jobs per resident', n1(x.jobsPerResident), (u) => d(u).jobsPerResident),
+        ]),
+        {
+          heading: 'Jobs by sector',
+          charts: [
+            { kind: 'donut', title: 'Jobs by sector', items: JOB_SECTOR_LABELS.map((label, i) => ({ label, value: jobSectors(s)[i] })) },
+            ...(chain(data).length > 1
+              ? ([{ kind: 'stack', title: 'Sector mix compared', series: JOB_SECTOR_LABELS, normalize: true, rows: chain(data).map((u) => ({ label: shortName(u), values: jobSectors(u) })) }] as ReportChart[])
+              : []),
+          ],
+          table: {
+            columns: ['Sector', 'Jobs', 'Share'],
+            rows: JOB_SECTOR_LABELS.map((label, i) => [label, n0(jobSectors(s)[i]), p1(x.jobsTotal ? (100 * jobSectors(s)[i]) / x.jobsTotal : null)]),
+          },
+          note: 'Farm and fishing jobs are placed on cropland and shore cells by area. Industry and services follow the buildings, split at the LGU ratio.',
+        },
+        ...childrenSection(
+          data,
+          `Jobs and cropland by ${childWord(data)}`,
+          [
+            ['Jobs', (u) => Math.round(d(u).jobsTotal ?? 0)],
+            ['Low', (u) => Math.round(d(u).jobsLow ?? 0)],
+            ['High', (u) => Math.round(d(u).jobsHigh ?? 0)],
+            ['Agriculture', (u) => Math.round(u.facts.jobs.agriculture)],
+            ['Fishing', (u) => Math.round(u.facts.jobs.fishing)],
+            ['Industry', (u) => Math.round(u.facts.jobs.industry)],
+            ['Services', (u) => Math.round(u.facts.jobs.services)],
+            ['Farm + fishing %', (u) => n1(d(u).farmJobsPct)],
+            ['Cropland ha', (u) => Math.round(u.facts.croplandHa)],
+            ['Farm jobs per ha', (u) => n1(d(u).farmJobsPerHa)],
+            ['Jobs per resident', (u) => n1(d(u).jobsPerResident)],
+          ],
+          (u) => d(u).jobsTotal ?? 0,
+          [{ kind: 'bar', title: 'Jobs by LGU, top 15', items: top(data.children, (u) => d(u).jobsTotal ?? 0).map((u) => ({ label: shortName(u), value: Math.round(d(u).jobsTotal ?? 0) })) }],
+          'Farm jobs per hectare are equal across barangays of one LGU because jobs are spread by cropland area.'
+        ),
+      ],
+      caveats: [
+        'Modelled, not counted: PSA Labor Force Survey 2024 totals for the province, split with the Negros Island Region industry shares (January 2026) and spread by cropland (ESA WorldCover 2021), shore cells and buildings.',
+        'The range is sampling error only (LFS standard errors). The regional-proxy and year-mismatch errors come on top and are not quantified.',
+        'Jobs are persons employed, including part-time and seasonal work, at the place of work. Jobs per resident differ from residence-based rates because people commute.',
+        'Bacolod keeps its calibrated network, so its farm jobs appear here but not in the trip simulation.',
+      ],
+    };
+  },
+};
+
 function zonalSources(data: ScopeData, units: ReportUnit[]): string[] {
   const byDo = new Map<string, string[]>();
   for (const u of units) {
@@ -1524,7 +1598,7 @@ const water: Topic = {
   },
 };
 
-export const TOPICS: Topic[] = [overview, people, buildings, property, electricity, energy, hazards, water, business, mobility, roads, quality];
+export const TOPICS: Topic[] = [overview, people, buildings, jobs, property, electricity, energy, hazards, water, business, mobility, roads, quality];
 
 export function findTopic(id: string | null | undefined): Topic {
   return TOPICS.find((t) => t.id === id) ?? TOPICS[0];

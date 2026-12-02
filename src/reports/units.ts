@@ -40,6 +40,9 @@ export interface UnitFacts {
   landcoverKm2: Record<string, number>;
   greenKm2: number;
   lowLyingKm2: number;
+  /** Modelled jobs by sector (central, low, high) and WorldCover cropland hectares. */
+  jobs: { agriculture: number; fishing: number; industry: number; services: number; low: number; high: number };
+  croplandHa: number;
   /** Sum of mean elevation x area over the area that has elevation, and that area. */
   elevArea: number;
   elevAreaKm2: number;
@@ -74,7 +77,7 @@ export interface UnitFacts {
   /** Expected daily trip productions per purpose [work, school, other]. */
   trips: number[];
   /** Number of barangays that had each data file. */
-  has: { analytics: number; population: number; property: number; surge: number; el: number; firstSeen: number; demand: number; landcover: number };
+  has: { analytics: number; population: number; property: number; surge: number; el: number; firstSeen: number; demand: number; landcover: number; employment: number };
 }
 
 export interface ReportUnit {
@@ -119,6 +122,8 @@ export function emptyFacts(years = 8): UnitFacts {
     withResidents: 0,
     ages: zeros(AGE_BANDS.length),
     landcoverKm2: {},
+    jobs: { agriculture: 0, fishing: 0, industry: 0, services: 0, low: 0, high: 0 },
+    croplandHa: 0,
     greenKm2: 0,
     lowLyingKm2: 0,
     elevArea: 0,
@@ -133,7 +138,7 @@ export function emptyFacts(years = 8): UnitFacts {
     firstSeen: zeros(9),
     newSites: 0,
     trips: zeros(3),
-    has: { analytics: 0, population: 0, property: 0, surge: 0, el: 0, firstSeen: 0, demand: 0, landcover: 0 },
+    has: { analytics: 0, population: 0, property: 0, surge: 0, el: 0, firstSeen: 0, demand: 0, landcover: 0, employment: 0 },
   };
 }
 
@@ -190,6 +195,15 @@ export function barangayFacts(b: BarangayBundle, name: string): { facts: UnitFac
   if (lc && item) {
     f.has.landcover = 1;
     for (const [k, v] of Object.entries(lc)) f.landcoverKm2[k] = (v / 100) * item.area_km2;
+  }
+  const emp = b.employment?.barangays[name];
+  if (emp) {
+    f.has.employment = 1;
+    f.jobs = {
+      agriculture: emp.jobs.agriculture_forestry, fishing: emp.jobs.fishing, industry: emp.jobs.industry,
+      services: emp.jobs.services, low: emp.jobs_low?.total ?? emp.jobs.total, high: emp.jobs_high?.total ?? emp.jobs.total,
+    };
+    f.croplandHa = emp.cropland_ha;
   }
   const prop = b.property?.barangays[name];
   if (prop) {
@@ -253,6 +267,8 @@ export function sumFacts(list: UnitFacts[]): UnitFacts {
     out.withResidents += f.withResidents;
     addInto(out.ages, f.ages);
     addRec(out.landcoverKm2, f.landcoverKm2);
+    for (const k of Object.keys(out.jobs) as Array<keyof UnitFacts['jobs']>) out.jobs[k] += f.jobs[k];
+    out.croplandHa += f.croplandHa;
     out.greenKm2 += f.greenKm2;
     out.lowLyingKm2 += f.lowLyingKm2;
     out.elevArea += f.elevArea;
@@ -308,6 +324,14 @@ export interface Derived {
   treePct: number | null;
   builtPct: number | null;
   cropPct: number | null;
+  /** Modelled jobs (null where the employment files are missing). */
+  jobsTotal: number | null;
+  jobsLow: number | null;
+  jobsHigh: number | null;
+  farmJobsPct: number | null;
+  jobsPerResident: number | null;
+  croplandHa: number | null;
+  farmJobsPerHa: number | null;
   greenPct: number | null;
   lowLyingPct: number | null;
   meanElev: number | null;
@@ -344,6 +368,8 @@ export function derive(f: UnitFacts): Derived {
   const lcPct: Record<string, number> = {};
   for (const [k, v] of Object.entries(f.landcoverKm2)) lcPct[k] = area > 0 ? (100 * v) / area : 0;
   const hasLc = f.has.landcover > 0;
+  const hasEmp = f.has.employment > 0;
+  const jobsTotal = f.jobs.agriculture + f.jobs.fishing + f.jobs.industry + f.jobs.services;
   const topPoi = Object.entries(f.pois).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   const surgeBuildings = sum(f.value.surge.slice(1));
   return {
@@ -361,6 +387,13 @@ export function derive(f: UnitFacts): Derived {
     treePct: hasLc ? (lcPct.tree_cover ?? 0) : null,
     builtPct: hasLc ? (lcPct.built_up ?? 0) : null,
     cropPct: hasLc ? (lcPct.cropland ?? 0) : null,
+    jobsTotal: hasEmp ? jobsTotal : null,
+    jobsLow: hasEmp ? f.jobs.low : null,
+    jobsHigh: hasEmp ? f.jobs.high : null,
+    farmJobsPct: hasEmp ? share(f.jobs.agriculture + f.jobs.fishing, jobsTotal) : null,
+    jobsPerResident: hasEmp ? ratio(jobsTotal, f.population) : null,
+    croplandHa: hasEmp ? f.croplandHa : null,
+    farmJobsPerHa: hasEmp && f.croplandHa > 0 ? f.jobs.agriculture / f.croplandHa : null,
     greenPct: share(f.greenKm2, area),
     lowLyingPct: share(f.lowLyingKm2, area),
     meanElev: ratio(f.elevArea, f.elevAreaKm2),

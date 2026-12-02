@@ -15,6 +15,42 @@ export interface LandcoverData {
   barangays: Record<string, Record<string, number>>;
 }
 
+/** Modelled jobs by sector (scripts/build_barangay_employment.py; docs/employment-methodology.md). */
+export interface EmploymentSectors {
+  agriculture_forestry: number;
+  fishing: number;
+  industry: number;
+  services: number;
+  total: number;
+}
+
+export interface BarangayEmploymentRecord {
+  cropland_ha: number;
+  fishing_cells: number;
+  population: number;
+  jobs: EmploymentSectors;
+  jobs_low?: EmploymentSectors;
+  jobs_high?: EmploymentSectors;
+  jobs_per_resident: number | null;
+  farm_jobs_per_ha: number | null;
+}
+
+export interface BarangayEmploymentData {
+  path: string;
+  source?: string;
+  industry_services_split?: string;
+  lgu: {
+    jobs: number;
+    employed_residents?: number;
+    registered_jobs?: number;
+    cropland_ha?: number;
+    sector_jobs: Omit<EmploymentSectors, 'total'>;
+    agriculture_forestry_per_cropland_ha?: number | null;
+    range?: { low: { jobs: number }; high: { jobs: number } };
+  };
+  barangays: Record<string, BarangayEmploymentRecord>;
+}
+
 export interface BarangayBundle {
   slug: string;
   analytics: BarangayAnalyticsDataset | null;
@@ -22,6 +58,8 @@ export interface BarangayBundle {
   demand: PurposeMixData['demand'] | null;
   typology: PurposeMixData['typology'];
   landcover: LandcoverData | null;
+  /** barangay_employment.json; absent for bundles built before the employment stage. */
+  employment?: BarangayEmploymentData | null;
   property: PropertyData | null;
   electrification: BuildingElectrificationMeta | null;
   firstSeen: BuildingFirstSeenMeta | null;
@@ -60,7 +98,7 @@ function fetchBundle(base: string, slug: string): Promise<BarangayBundle> {
       fetch(`${base}${placeFile(name, slug)}`)
         .then((r) => (r.ok ? (r.json() as Promise<T>) : null))
         .catch(() => null);
-    const [analytics, demographics, demand, typology, landcover, property, electrification, firstSeen, population, place, manifest, zonal] =
+    const [analytics, demographics, demand, typology, landcover, property, electrification, firstSeen, population, place, manifest, zonal, employment] =
       await Promise.all([
         get<BarangayAnalyticsDataset>('barangay_analytics.json'),
         get<PurposeMixData['demographics']>('barangay_demographics.json'),
@@ -74,8 +112,9 @@ function fetchBundle(base: string, slug: string): Promise<BarangayBundle> {
         get<PlaceMeta>('place.json'),
         get<LguManifest>('manifest.json'),
         get<BarangayBundle['zonal']>('building_zonal.json'),
+        get<BarangayEmploymentData>('barangay_employment.json'),
       ]);
-    return { slug, analytics, demographics, demand, typology, landcover, property, electrification, firstSeen, population, place, manifest, zonal };
+    return { slug, analytics, demographics, demand, typology, landcover, employment, property, electrification, firstSeen, population, place, manifest, zonal };
   })();
 }
 
@@ -114,6 +153,30 @@ export const LANDCOVER_LABELS: Record<string, string> = {
   moss_lichen: 'Moss',
 };
 
+export const EMPLOYMENT_SECTORS: Array<{ key: keyof Omit<EmploymentSectors, 'total'>; label: string }> = [
+  { key: 'agriculture_forestry', label: 'Agriculture & forestry' },
+  { key: 'fishing', label: 'Fishing' },
+  { key: 'industry', label: 'Industry' },
+  { key: 'services', label: 'Services' },
+];
+
+function employmentView(b: BarangayBundle, name: string): BarangayView['employment'] {
+  const e = b.employment;
+  const rec = e?.barangays[name];
+  if (!e || !rec) return null;
+  const all = Object.values(e.barangays);
+  const lguFarm = e.lgu.sector_jobs.agriculture_forestry + e.lgu.sector_jobs.fishing;
+  const better = all.filter((x) => x.jobs.total > rec.jobs.total).length;
+  return {
+    record: rec,
+    sectors: EMPLOYMENT_SECTORS.map((s) => ({ label: s.label, value: rec.jobs[s.key] })),
+    rank: { rank: 1 + better, of: all.length },
+    lgu: { jobs: e.lgu.jobs, farmShare: e.lgu.jobs > 0 ? lguFarm / e.lgu.jobs : null, farmJobsPerHa: e.lgu.agriculture_forestry_per_cropland_ha ?? null },
+    path: e.path,
+    splitNote: e.industry_services_split ?? null,
+  };
+}
+
 export interface BarangayView {
   name: string;
   lgu: string;
@@ -136,6 +199,15 @@ export interface BarangayView {
   years: Slice[] | null;
   newSites: number | null;
   landcover: Slice[] | null;
+  /** Modelled jobs by sector and cropland for this barangay, with the LGU's figures for comparison. */
+  employment: {
+    record: BarangayEmploymentRecord;
+    sectors: Slice[];
+    rank: Rank | undefined;
+    lgu: { jobs: number; farmShare: number | null; farmJobsPerHa: number | null };
+    path: string;
+    splitNote: string | null;
+  } | null;
   value: { land: number; structure: number; total: number; byGroup: Array<{ label: string; buildings: number; total: number }> } | null;
   electricity: {
     classes: Array<{ label: string; cls: number; buildings: number; people: number }>;
@@ -214,6 +286,8 @@ export function barangayView(b: BarangayBundle, name: string, source: Population
         .map(([k, v]) => ({ label: LANDCOVER_LABELS[k] ?? k, value: v }))
     : null;
 
+  const emp = employmentView(b, name);
+
   const prop = b.property?.barangays[name];
   const value = prop
     ? {
@@ -289,6 +363,7 @@ export function barangayView(b: BarangayBundle, name: string, source: Population
     years,
     newSites: fs?.newSites ?? null,
     landcover,
+    employment: emp,
     value,
     electricity,
     surge,

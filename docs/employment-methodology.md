@@ -106,3 +106,12 @@ top and are not quantified.
 - Web: the "Cropland & farm jobs" layer shows cells, anchors and modelled jobs with their range.
 - QA: `employment cells` and `employment total` checks in `build/<place>/qa.json`. The stage runs the source audit
   first and stops on any FAIL.
+- `barangay-employment` stage: `public/data/<place>/barangay_employment.json` has jobs by sector, cropland hectares, shore
+  cells, jobs per resident, farm jobs per hectare and the low/high jobs for every barangay. Farm and fishing jobs come
+  from the cells inside the barangay. Industry and services come from the barangay's building-based zone jobs (campus
+  zones count for their parent), rescaled to the LGU's industry + services total and split at the LGU's own
+  industry:services ratio, because no barangay-level industry table exists. Farm jobs per hectare are equal for every
+  barangay of an LGU by construction.
+- Web: the barangay inspector (Overview card, Details section), the LGU inspector (tiles, Details section) and the
+  Reports topic "Jobs & cropland" (province, LGU and barangay scope, with CSV and print export) read it.
+  The inspector and the report can differ by one job where rounding is applied to different sums.

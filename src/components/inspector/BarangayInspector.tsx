@@ -17,6 +17,7 @@ import { MODE_COLORS, NEUTRAL } from '../../theme/palette';
 import { BarList, ChartCard, Columns, DetailSection, KvTable, ShareLines, StackBar, StatTile, compact } from './charts';
 import { SURGE_COLORS, electricityColors } from '../../theme/palette';
 import { formatPhp } from './format';
+import { BarangayJobsCard, BarangayJobsDetails } from './EmploymentPanels';
 import { DATA_BASE } from '../../utils/appBase';
 
 
@@ -308,6 +309,8 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
           </ChartCard>
         )}
 
+        {view.employment && <BarangayJobsCard name={name} emp={view.employment} />}
+
         {view.purpose && (
           <ChartCard title="Why residents travel">
             <StackBar
@@ -425,6 +428,8 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
           <KvTable columns={['Class', 'Share of area']} rows={view.landcover.map((l) => [l.label, `${l.value.toFixed(1)}%`])} />
         </DetailSection>
       )}
+
+      {view.employment && <BarangayJobsDetails emp={view.employment} />}
 
       {profile?.caveats.length ? <p className="insp-chart-note">{profile.caveats.join(' ')}</p> : null}
     </>
