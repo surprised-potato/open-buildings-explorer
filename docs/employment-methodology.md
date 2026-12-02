@@ -62,3 +62,16 @@ total and flagged in the register and tests.
 - **Fishing** sits inside "agriculture, forestry and fishing" and is placed on cropland in the first version.
 - **Years differ:** CPH 2020, WorldCover and NOSEPT 2021, LFS 2024P (preliminary), GRDP 2021 and 2023-25.
 - **Commuting** (residence versus workplace) comes from the existing origin-destination model, not a measurement.
+
+## 6. Plausibility flag: agriculture per cropland hectare
+WorldCover finds 155,803 ha of cropland in the 32 LGUs. A scenario run with 30% of employment in agriculture
+(`build_employment.py --shares 0.30,0.18,0.52`, not a source) gives 2.6 agricultural workers per cropland hectare,
+which is high for sugarcane and rice. Either the true agriculture share is lower, cropland is undercounted (tree crops,
+fishponds and coconut are other classes), or LFS counts part-time and seasonal workers. The real LFS or CPH industry
+share, plus an area source such as the Sugar Regulatory Administration or the Bureau of Agricultural Statistics, is needed
+before any agricultural job count is published.
+
+## 7. Build status
+`build_cropland.py` (all 32 places), `build_employment.py` (totals for all 32 LGUs; sector split waits for real shares),
+and the audit run. Not built: writing agricultural jobs into the simulation as cropland pseudo-buildings, the
+industry-aware building work weights, and the web layer.
