@@ -15,6 +15,9 @@ Hospitals: the NOSEPT hospital list (Table 8.14, with beds from Table 8.10A for 
 to hospital POIs by name within the LGU. Beds for matched hospitals without a figure, and for hospital POIs not on
 the list, come from typical beds per level (assumed, flagged).
 
+Only buildings inside the LGU count (barangay from the building table, else the barangay polygon containing the
+building's centre): the POI file overlaps neighbouring LGUs, and those schools and hospitals belong to their own LGU.
+
 Output: public/data/<lgu>/facility_capacity.json  {schools: {building_id: ...}, hospitals: {...}, barangays: {...}}
         public/data/_region/facility_capacity_summary.json
 Run: uv run python -I scripts/estimate_facility_capacity.py
@@ -101,6 +104,36 @@ def match_score(a: str, b: str) -> float:
     return len(ta & tb) / len(ta | tb)
 
 
+def barangay_locator(slug: str, names: list[str], brgy_of: dict[str, int], pois: dict) -> "callable":
+    """Return bid -> barangay name, or None for a building outside this LGU.
+
+    building_pois.json covers the LGU's bounding box plus a margin, so it also lists buildings in neighbouring LGUs.
+    A building is in the LGU when the building table assigns it a barangay; otherwise its centre is tested against
+    this LGU's barangay polygons (buildings left out of the table, such as some school blocks)."""
+    from shapely.geometry import Point, shape
+    from shapely.strtree import STRtree
+
+    wanted = set(names)
+    feats = json.loads((DATA / slug / "boundaries.geojson").read_text())["features"]
+    polys = [(f["properties"].get("name"), shape(f["geometry"])) for f in feats if f["properties"].get("name") in wanted]
+    tree = STRtree([g for _, g in polys])
+
+    def locate(bid: str) -> str | None:
+        bi = brgy_of.get(bid)
+        if bi is not None and bi < len(names):
+            return names[bi]
+        c = (pois.get(bid) or {}).get("center")
+        if not c:
+            return None
+        pt = Point(c[0], c[1])
+        for i in tree.query(pt):
+            if polys[int(i)][1].covers(pt):
+                return polys[int(i)][0]
+        return None
+
+    return locate
+
+
 def school_age(slug: str) -> dict[str, float]:
     p = DATA / slug / "barangay_demographics.json"
     d = json.loads(p.read_text())["barangays"]
@@ -137,10 +170,14 @@ def main() -> int:
         pois = json.loads(pois_path.read_text())
         brgy_of = read_bpop(bpop_path)
         names = json.loads((DATA / slug / "building_population.json").read_text())["barangays"]
+        locate = barangay_locator(slug, names, brgy_of, pois)
+        where = {bid: locate(bid) for bid in pois}  # None = outside this LGU (POI file overlaps neighbours)
 
         # ---- schools: group POI buildings by school name
         schools: dict[str, dict] = {}
         for bid, b in pois.items():
+            if where[bid] is None:
+                continue
             for p in b.get("pois", []):
                 if p.get("category") != "education":
                     continue
@@ -186,10 +223,17 @@ def main() -> int:
             # put the school on its largest building
             main = max(s["buildings"], key=lambda b: float(pois[b].get("area_m2") or 0))
             tot = sum(s["enrolment"].values())
-            bi = brgy_of.get(main)
-            brgy = names[bi] if bi is not None and bi < len(names) else None
-            if brgy:
-                brgy_students[brgy] += tot
+            brgy = where[main]
+            brgy_students[brgy] += tot
+            prev = out_schools.get(main)
+            if prev:  # two schools on one main building (e.g. elementary and high school sharing a campus): merge
+                for lv, e in s["enrolment"].items():
+                    prev["enrolment"][lv] = prev["enrolment"].get(lv, 0) + e
+                    prev["source"].setdefault(lv, enrol_src[lv][0] + (f" {enrol_src[lv][2]}" if enrol_src[lv][2] else ""))
+                prev["total"] += tot
+                prev["name"] = f"{prev['name']} / {s['name']}"
+                prev["buildings"] = sorted(set(prev["buildings"]) | s["buildings"])
+                continue
             out_schools[main] = {
                 "name": s["name"],
                 "enrolment": s["enrolment"],
@@ -202,6 +246,8 @@ def main() -> int:
         # ---- hospitals
         hosp_pois = []
         for bid, b in pois.items():
+            if where[bid] is None:
+                continue
             for p in b.get("pois", []):
                 v = (p.get("poi_value") or "").lower()
                 nm = p.get("name") or b.get("name") or ""
@@ -232,10 +278,8 @@ def main() -> int:
                              "beds_source": "not in the NOSEPT list; typical beds (assumed)"}
         brgy_beds: dict[str, float] = defaultdict(float)
         for bid, h in out_hosp.items():
-            bi = brgy_of.get(bid)
-            if bi is not None and bi < len(names):
-                h["barangay"] = names[bi]
-                brgy_beds[names[bi]] += h["beds"]
+            h["barangay"] = where[bid]
+            brgy_beds[where[bid]] += h["beds"]
 
         doc = {
             "source": "NOSEPT 2022 Tables 9.3A/B/B.1/E (DepEd enrolment by LGU), 8.14 and 8.10A (hospitals); OSM / Overture POIs",

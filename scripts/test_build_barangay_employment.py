@@ -20,6 +20,18 @@ def fixture():
 
 
 class BarangayEmploymentTests(unittest.TestCase):
+
+    def test_non_barangay_zone_goes_to_nearest_barangay(self):
+        sq = lambda x0: {"type": "Polygon", "coordinates": [[[x0, 0], [x0 + 1, 0], [x0 + 1, 1], [x0, 1], [x0, 0]]]}
+        feats = [{"properties": {"name": "Alpha"}, "geometry": sq(0)}, {"properties": {"name": "Beta"}, "geometry": sq(3)}]
+        # [lat, lon] ring centred at lon 2.4, between Alpha (ends at 1) and Beta (starts at 3): nearer Beta
+        gap = {"name": "Unassigned 2", "jobs": 50.0, "polygon": [[0.2, 2.2], [0.2, 2.6], [0.8, 2.6], [0.8, 2.2]]}
+        parents = bb.zone_parents(fixture()[3] + [gap], feats)
+        self.assertEqual(parents, {"Unassigned 2": "Beta"})
+        emp, cells, demo, zones = fixture()
+        out = bb.build(emp, cells, demo, zones + [gap], parents)
+        self.assertNotIn("Unassigned 2", out["barangays"])
+        self.assertAlmostEqual(sum(b["jobs"]["total"] for b in out["barangays"].values()), 1000.0, delta=0.5)
     def test_totals_match_lgu_and_campus_counts_for_parent(self):
         out = bb.build(*fixture())
         tot = sum(b["jobs"]["total"] for b in out["barangays"].values())

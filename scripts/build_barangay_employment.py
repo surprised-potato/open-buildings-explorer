@@ -8,7 +8,8 @@ Output : public/data/<place>/barangay_employment.json
    industry, services, total}, jobs_low, jobs_high, jobs_per_resident, farm_jobs_per_ha}}}
 
 Agriculture and fishing jobs per barangay come from the cells inside it (employment.json). Industry and services come from
-the barangay's building-based zone jobs (campus zones count for their parent), rescaled so the LGU's industry + services
+the barangay's building-based zone jobs (campus zones count for their parent; zones that are not barangays, such as
+land between barangay outlines, count for the nearest barangay), rescaled so the LGU's industry + services
 total holds, and split between industry and services at the LGU's own ratio (an assumption: no barangay-level industry
 table exists). Run with `uv run python -I scripts/build_barangay_employment.py`.
 """
@@ -30,21 +31,46 @@ ROOT = Path(__file__).resolve().parents[1]
 SECTORS = ("agriculture_forestry", "fishing", "industry", "services")
 
 
-def building_jobs_by_barangay(zones: list[dict[str, Any]]) -> dict[str, float]:
-    """Building-based jobs per barangay zone name (jobs minus jobs_fixed); campus zones add to their parent."""
-    out: dict[str, float] = {}
+def zone_parents(zones: list[dict[str, Any]], features: list[dict[str, Any]]) -> dict[str, str]:
+    """Map zones that are not barangays (such as Bacolod's calibrated "Unassigned 2", land between barangay outlines)
+    to the barangay whose outline is nearest the zone's centre, so their jobs stay inside a barangay."""
+    from shapely.geometry import Point, shape
+
+    polys = [(str(f["properties"]["name"]), shape(f["geometry"])) for f in features if f["properties"].get("name")]
+    names = {n for n, _ in polys}
+    out: dict[str, str] = {}
     for z in zones:
         name = str(z.get("parent") if z.get("kind") == "campus" else z.get("name"))
+        ring = z.get("polygon") or []
+        if name in names or not ring:
+            continue
+        ca = sum(float(p[0]) for p in ring) / len(ring)
+        cb = sum(float(p[1]) for p in ring) / len(ring)
+        # trafficsim stores [lat, lon]; take whichever axis order lands nearer the barangays
+        best = min(((t[1].distance(c), t[0]) for c in (Point(cb, ca), Point(ca, cb)) for t in polys))
+        out[name] = best[1]
+    return out
+
+
+def building_jobs_by_barangay(zones: list[dict[str, Any]], parents: dict[str, str] | None = None) -> dict[str, float]:
+    """Building-based jobs per barangay zone name (jobs minus jobs_fixed); campus zones add to their parent and
+    non-barangay zones to the barangay given in `parents`."""
+    out: dict[str, float] = {}
+    parents = parents or {}
+    for z in zones:
+        name = str(z.get("parent") if z.get("kind") == "campus" else z.get("name"))
+        name = parents.get(name, name)
         out[name] = out.get(name, 0.0) + max(float(z.get("jobs") or 0.0) - float(z.get("jobs_fixed") or 0.0), 0.0)
     return out
 
 
-def build(emp: dict[str, Any], cells: dict[str, Any], demo: dict[str, Any], zones: list[dict[str, Any]]) -> dict[str, Any]:
+def build(emp: dict[str, Any], cells: dict[str, Any], demo: dict[str, Any], zones: list[dict[str, Any]],
+          parents: dict[str, str] | None = None) -> dict[str, Any]:
     lgu = emp["lgu"]
     sj = lgu["sector_jobs"]
     bld_total = sj["industry"] + sj["services"]
     ind_frac = sj["industry"] / bld_total if bld_total > 0 else 0.0
-    zone_jobs = building_jobs_by_barangay(zones)
+    zone_jobs = building_jobs_by_barangay(zones, parents)
     by_key = {match_key(n): v for n, v in zone_jobs.items()}
     zsum = sum(by_key.values())
     ratio = emp.get("range_ratio") or {}
@@ -81,6 +107,7 @@ def build(emp: dict[str, Any], cells: dict[str, Any], demo: dict[str, Any], zone
         "source": "scripts/build_barangay_employment.py; docs/employment-methodology.md (modelled, tier B)",
         "path": emp["path"],
         "industry_services_split": "barangay building jobs split at the LGU's industry:services ratio (assumption)",
+        "zones_reassigned": dict(sorted((parents or {}).items())),
         "lgu": lgu,
         "barangays": out,
     }
@@ -95,7 +122,12 @@ def main() -> int:
     cells = json.loads((d / "cropland_cells.json").read_text(encoding="utf-8"))
     demo = json.loads((d / "barangay_demographics.json").read_text(encoding="utf-8"))
     state = json.loads((ROOT / "build" / PLACE.slug / "trafficsim_state" / "state.json").read_text(encoding="utf-8"))
-    payload = build(emp, cells, demo, state["zones"])
+    feats = json.loads((d / "boundaries.geojson").read_text(encoding="utf-8"))["features"]
+    feats = [f for f in feats if f["properties"].get("name") in demo["barangays"]]
+    parents = zone_parents(state["zones"], feats)
+    for z, b in parents.items():
+        print(f"zone {z!r} is not a barangay: its jobs go to the nearest barangay, {b}")
+    payload = build(emp, cells, demo, state["zones"], parents)
     (d / "barangay_employment.json").write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     tot = sum(b["jobs"]["total"] for b in payload["barangays"].values())
     print(f"{len(payload['barangays'])} barangays; jobs {tot:,.0f} of LGU {emp['lgu']['jobs']:,.0f}")
