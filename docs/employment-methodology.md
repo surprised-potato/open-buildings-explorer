@@ -14,7 +14,7 @@ replace the old 0.463 jobs-per-resident constant, which is Bacolod's own ratio (
 is 0.411 (1,077k / 2,623,172 residents), so 0.463 overstated it by 13%.
 
 An LGU's employed residents are `E_L = E_control × (LGU population aged 15+ / control-area population aged 15+)`,
-using PSA 2020 age bands.
+using PSA 2020 age bands carried to 2024 (see section 11).
 
 ## 2. Sector split (RLP bridge)
 `RLP_s = output share_s / employment share_s` (1.0 = the average worker). Worked example: output 10 / 35 / 55 and
@@ -115,3 +115,12 @@ top and are not quantified.
 - Web: the barangay inspector (Overview card, Details section), the LGU inspector (tiles, Details section) and the
   Reports topic "Jobs & cropland" (province, LGU and barangay scope, with CSV and print export) read it.
   The inspector and the report can differ by one job where rounding is applied to different sums.
+
+## 11. Population: 2024 totals and age structure
+Barangay populations are the PSA 2024 Census of Population (as of 1 July 2024, `data/psa/2024_popcen_NIR_admin4.xlsx`).
+Age bands keep each barangay's 2020 CPH shape, then are shifted by a per-band factor (2024 share / 2020 share) taken
+from PSA's 2024 household population by age group for Negros Occidental (Bacolod separately,
+`data/psa/2024_household_pop_age_NIR.csv`) and scaled to the 2024 total, so the bands add up exactly.
+`barangay_demographics.json` keeps `population_2020` and records the shift factors. The employment stage spreads the LFS
+controls over LGUs by 2024 population aged 15+ (2020 count scaled by each LGU's growth). The age shift is province-wide,
+so differences between barangays inside an LGU are still the 2020 ones.

@@ -32,6 +32,7 @@ CONTROLS = ROOT / "config" / "employment_controls.json"
 NOSEPT = ROOT / "config" / "employment_nosept_2021.json"
 TABLE1 = ROOT / "config" / "employment_lfs_table1.json"
 XLSX = ROOT / "data" / "psa" / "2020_popn_single_age_admin4.xlsx"
+POPCEN_2024 = ROOT / "data" / "psa" / "2024_popcen_NIR_admin4.xlsx"
 REGION = ROOT / "regions" / "negros-occidental.json"
 OUT = ROOT / "public" / "data" / "_region" / "employment.json"
 
@@ -63,6 +64,14 @@ def read_population_15plus() -> dict[str, dict[str, int]]:
         rec = out.setdefault(norm_name(str(row[2])), {"total": 0, "age15plus": 0})
         rec["total"] += int(row[6])
         rec["age15plus"] += sum(int(row[c]) for c, age in cols if age >= 15 and isinstance(row[c], (int, float)))
+    if POPCEN_2024.exists():  # the LFS controls are 2024: scale each LGU's 15+ count by its 2020 -> 2024 growth
+        p24 = {k: sum(v.values()) for k, v in psa.read_popcen_2024(POPCEN_2024).items()}
+        for k, rec in out.items():
+            new = next((t for n, t in p24.items() if norm_name(n) == k), None)
+            if new is None:
+                raise SystemExit(f"{k} missing from {POPCEN_2024.name}")
+            rec["age15plus"] = round(rec["age15plus"] * new / rec["total"])
+            rec["total"] = new
     return out
 
 

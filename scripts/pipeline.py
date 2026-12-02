@@ -80,7 +80,7 @@ def _bir(p: Place) -> list[Path]:
 
 
 def _psa(p: Place) -> list[Path]:
-    return [REPO_ROOT / "data" / "psa" / "2020_popn_single_age_admin4.xlsx"]
+    return [REPO_ROOT / "data" / "psa" / "2020_popn_single_age_admin4.xlsx", REPO_ROOT / "data" / "psa" / "2024_popcen_NIR_admin4.xlsx"]
 
 
 REGION_OSM = REPO_ROOT / "data" / "osm" / "negros-occidental"
@@ -179,7 +179,7 @@ STAGES: list[Stage] = [
           raw_inputs=lambda p: [REGION_OSM / "meta.json"], helpers=("osm_snapshot.py",),
           description="OSM signals, stops and bus / jeepney routes"),
     Stage("demographics", "parse_psa_age_sex.py", ("overrides",), _o("barangay_demographics.json"), raw_inputs=_psa,
-          helpers=("parse_bir_zonal_values.py",), description="PSA 2020 age bands per barangay"),
+          helpers=("parse_bir_zonal_values.py",), description="PSA 2024 POPCEN barangay totals with 2020 age bands per barangay"),
     Stage("demand", "build_barangay_demand.py", ("demographics",), _o("barangay_demand.json"),
           description="Trip purpose production per barangay"),
     Stage("cropland", "build_cropland.py", ("overrides",), _o("cropland_cells.json"), raw_inputs=_landcover,

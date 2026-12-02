@@ -33,6 +33,26 @@ class ParsePsa(unittest.TestCase):
         self.assertEqual(out["unmatched_psa"], ["Ghost"])
         self.assertEqual(out["barangays"]["Barangay 1"]["banded_total"], 10)
 
+    def test_popcen_2024_parse_and_scale(self) -> None:
+        rows = [(None, "NEGROS OCCIDENTAL 1*", None, 100, None), (None, "CITY OF BAGO", None, 30, None),
+                (None, "Abuanan", None, 10, None), (None, "Poblacion", None, 20, None)]
+        got = p.parse_popcen_2024([rows])
+        self.assertEqual(got, {"bago": {"abuanan": 10, "poblacion": 20}})
+        rec = {"age_0_4": 1, "age_5_14": 2, "age_15_24": 3, "age_25_59": 3, "age_60_plus": 1}
+        self.assertEqual(sum(p.scale_bands(rec, 17).values()), 17)
+        parsed = {"barangay 1": {"psa_name": "Barangay 1", "total": 10, **rec}}
+        out = p.build_payload(parsed, ["Barangay 1"], None, {"barangay 1": 17})
+        b = out["barangays"]["Barangay 1"]
+        self.assertEqual((b["population"], b["population_2020"], b["banded_total"]), (17, 10, 17))
+
+    def test_age_shift_moves_shares_and_keeps_total(self) -> None:
+        old = {"age_0_4": 10, "age_5_14": 20, "age_15_24": 20, "age_25_59": 40, "age_60_plus": 10}
+        new = {"age_0_4": 5, "age_5_14": 20, "age_15_24": 20, "age_25_59": 40, "age_60_plus": 15}
+        sh = p.age_shift(old, new)
+        out = p.scale_bands(old, 200, sh)
+        self.assertEqual(sum(out.values()), 200)
+        self.assertEqual((out["age_0_4"], out["age_60_plus"]), (10, 30))
+
 
 if __name__ == "__main__":
     unittest.main()
