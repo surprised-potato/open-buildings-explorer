@@ -1,6 +1,7 @@
 # Data taxonomy: what lives on a building, what adds up
 
-Status: survey of the data as built on 2026-12-02 (after the PSA 2024 population update). It answers two
+Status: survey of the data as built on 2026-12-02 (after the PSA 2024 population update). Where each dataset comes
+from (top down or bottom up) is in `data-audit.md`. It answers two
 questions for the inspector and ranking overhaul:
 
 1. Which data can be applied **per building**, and which cannot?
