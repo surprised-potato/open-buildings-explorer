@@ -344,3 +344,7 @@
 .lens-map-btn:hover { color: var(--text-primary); border-color: var(--accent); }
 .lens-map-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .lens-map-btn + .lens-tier { margin-left: 0; }
+.lens-flow { font-size: 11px; color: var(--text-muted); min-width: 10px; text-align: center; }
+.lens-flow.flow-down { color: var(--accent, #38bdf8); }
+.lens-groups { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-size: 10.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.lens-context-title { margin: 12px 0 4px; font-size: 11px; font-weight: 600; color: var(--text-secondary, var(--text-muted)); text-transform: uppercase; letter-spacing: 0.04em; }

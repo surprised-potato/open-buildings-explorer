@@ -6,8 +6,11 @@
 import type { BarangayAnalyticsItem } from '../layers/types';
 import { AGE_BANDS, LANDCOVER_LABELS, DARK_CLASSES, loadBarangayBundle, type BarangayBundle } from '../utils/barangayData';
 import { loadPlaceIndex } from '../utils/place';
+import { DISTRICTS, utilityGroups, type Group, type GroupLevel } from '../indicators/groupings';
 
 export type ScopeLevel = 'province' | 'lgu' | 'barangay';
+/** Report scopes plus the LGU groupings (congressional districts, utility areas), which exist only as roll-ups. */
+export type UnitLevel = ScopeLevel | GroupLevel;
 
 export interface ReportScope {
   level: ScopeLevel;
@@ -110,12 +113,23 @@ export interface RegionalInputs {
   /** MWh per barangay per LGU (sum of the classes), from _region/power_use.json. */
   mwhByBarangay?: Record<string, Record<string, number>>;
   extras?: Record<string, LguExtra>;
+  /** Utility franchise areas and each utility's own sales (MWh, all classes): the native unit of electricity use. */
+  utilities?: Group[];
+  utilityMwh?: Record<string, number>;
+  /** Province LTO registrations (NOSEPT 2022 Tables 12.1-12.3): the native unit of vehicle figures. */
+  vehicles?: ProvinceVehicles | null;
+}
+
+export interface ProvinceVehicles {
+  cars: number;
+  motorcycles: number;
+  year: number;
 }
 
 export interface ReportUnit {
   /** "province", the LGU slug, or "slug/barangay name". */
   id: string;
-  level: ScopeLevel;
+  level: UnitLevel;
   name: string;
   lgu: string | null;
   lguName: string | null;
@@ -128,6 +142,10 @@ export interface ReportUnit {
   item?: BarangayAnalyticsItem | null;
   /** LGU-only figures (LGU and province units). */
   extra?: LguExtra | null;
+  /** Province LTO registrations, on the province unit only. */
+  vehicles?: ProvinceVehicles | null;
+  /** For an LGU: the district and utility area it belongs to (group ids). */
+  groups?: Partial<Record<GroupLevel, string>>;
 }
 
 const zeros = (n: number) => new Array<number>(n).fill(0);
@@ -558,9 +576,13 @@ export function sumExtras(list: Array<LguExtra | null | undefined>): LguExtra | 
 
 /** Turn the province-wide files into RegionalInputs. */
 export function regionalInputs(
-  powerUse: { lgus: Record<string, { perBarangayMwh?: Record<string, number[]> }> } | null,
+  powerUse: {
+    lgus: Record<string, { perBarangayMwh?: Record<string, number[]> }>;
+    utilities?: Record<string, { lgus: string[]; mwh: number[] }>;
+  } | null,
   roads: { places: Array<{ slug: string; km: number; km_major: number; bridges: number }> } | null,
   flows: { lgus: string[]; daily_person_trips: number[][] } | null,
+  socioSummary?: { private_cars_2021?: number; private_motorcycles_2021?: number } | null,
 ): RegionalInputs {
   const mwhByBarangay: Record<string, Record<string, number>> = {};
   for (const [slug, l] of Object.entries(powerUse?.lgus ?? {})) {
@@ -580,13 +602,23 @@ export function regionalInputs(
       e.tripsIn = m.reduce((a, row, j) => (j === i ? a : a + (row[i] ?? 0)), 0);
     });
   }
-  return { mwhByBarangay, extras };
+  const utilityMwh = Object.fromEntries(Object.entries(powerUse?.utilities ?? {}).map(([k, u]) => [k, u.mwh.reduce((a, x) => a + x, 0)]));
+  const vehicles =
+    socioSummary?.private_cars_2021 !== undefined
+      ? { cars: socioSummary.private_cars_2021, motorcycles: socioSummary.private_motorcycles_2021 ?? 0, year: 2021 }
+      : null;
+  return { mwhByBarangay, extras, utilities: utilityGroups(powerUse?.utilities), utilityMwh, vehicles };
 }
 
 export interface ProvinceData {
   name: string;
   province: ReportUnit;
   lgus: ReportUnit[];
+  /** Congressional districts and utility franchise areas: sums of their LGUs. */
+  districts: ReportUnit[];
+  utilities: ReportUnit[];
+  /** Province-only figures (never spread to LGUs). */
+  vehicles: ProvinceVehicles | null;
   bundles: Map<string, BarangayBundle>;
   /** All barangays of the province, for province-wide barangay ranks. */
   barangays: ReportUnit[];
@@ -612,9 +644,36 @@ export function buildProvince(bundles: BarangayBundle[], name = 'Negros Occident
     }
     return fallback;
   };
+  const byLgu = new Map(lgus.map((u) => [u.lgu!, u]));
+  const groupUnit = (g: Group): ReportUnit | null => {
+    const members = g.lgus.map((s) => byLgu.get(s)).filter((u): u is ReportUnit => !!u);
+    if (!members.length) return null;
+    for (const m of members) (m.groups ??= {})[g.level] = g.id;
+    const facts = sumFacts(members.map((u) => u.facts));
+    const own = g.level === 'utility' ? regional?.utilityMwh?.[g.id] : undefined;
+    if (own !== undefined) facts.mwh = own; // the utility's own sales, not the sum of its spread
+    const box = members.reduce<[number, number, number, number] | null>((acc, u) => {
+      if (!u.bbox) return acc;
+      if (!acc) return [...u.bbox];
+      return [Math.min(acc[0], u.bbox[0]), Math.min(acc[1], u.bbox[1]), Math.max(acc[2], u.bbox[2]), Math.max(acc[3], u.bbox[3])];
+    }, null);
+    return {
+      id: `${g.level}:${g.id}`, level: g.level, name: g.name, lgu: null, lguName: null, kind: g.level, bbox: box,
+      facts, children: members, extra: sumExtras(members.map((u) => u.extra)),
+    };
+  };
+  const districts = DISTRICTS.map(groupUnit).filter((u): u is ReportUnit => !!u);
+  const utilities = (regional?.utilities ?? []).map(groupUnit).filter((u): u is ReportUnit => !!u);
+  const provinceFacts = sumFacts(lgus.map((u) => u.facts));
+  if (regional?.utilityMwh && Object.keys(regional.utilityMwh).length) {
+    provinceFacts.mwh = Object.values(regional.utilityMwh).reduce((a, v) => a + v, 0);
+  }
   return {
     name,
-    province: { id: 'province', level: 'province', name, lgu: null, lguName: null, kind: 'province', bbox, facts: sumFacts(lgus.map((u) => u.facts)), children: lgus, extra: sumExtras(lgus.map((u) => u.extra)) },
+    districts,
+    utilities,
+    vehicles: regional?.vehicles ?? null,
+    province: { id: 'province', level: 'province', name, lgu: null, lguName: null, kind: 'province', bbox, facts: provinceFacts, vehicles: regional?.vehicles ?? null, children: lgus, extra: sumExtras(lgus.map((u) => u.extra)) },
     lgus,
     bundles: new Map(bundles.map((b) => [b.slug, b])),
     barangays: lgus.flatMap((u) => u.children),
@@ -642,6 +701,7 @@ export function loadProvince(base: string, onProgress?: (done: number, total: nu
       getJson<Parameters<typeof regionalInputs>[0]>('power_use.json'),
       getJson<Parameters<typeof regionalInputs>[1]>('road_inventory_index.json'),
       getJson<Parameters<typeof regionalInputs>[2]>('travel_model_lgu_flows.json'),
+      getJson<Parameters<typeof regionalInputs>[3]>('building_socio_summary.json'),
     ]);
     let done = 0;
     onProgress?.(0, slugs.length);
@@ -655,8 +715,8 @@ export function loadProvince(base: string, onProgress?: (done: number, total: nu
     };
     await Promise.all(Array.from({ length: Math.min(6, slugs.length) }, worker));
     const province = out.find((b) => b.place?.province)?.place?.province ?? 'Negros Occidental';
-    const [pu, roads, flows] = await regionalP;
-    return buildProvince(out, province.replace(/,.*$/, ''), regionalInputs(pu, roads, flows));
+    const [pu, roads, flows, socio] = await regionalP;
+    return buildProvince(out, province.replace(/,.*$/, ''), regionalInputs(pu, roads, flows, socio));
   })();
   provincePromise.catch(() => {
     provincePromise = null;

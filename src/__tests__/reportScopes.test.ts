@@ -105,7 +105,7 @@ describe('topic reports', () => {
       const data = resolveScope(province, scope);
       const ctx = data.bundle ? lguContext(data.bundle, scope.level === 'barangay' ? data.subject.name : null) : null;
       for (const t of TOPICS) {
-        const views = t.views?.(data.subject.level) ?? [{ id: 'main' }];
+        const views = t.views?.(data.scope.level) ?? [{ id: 'main' }];
         for (const v of views) {
           const roads = t.needs?.roads && data.scope.lgu ? read<RoadInventoryFile>(data.scope.lgu, 'road_inventory.json') : undefined;
           const roadIndex = t.needs?.roads && scope.level === 'province' ? read<RoadInventoryIndex>('_region', 'road_inventory_index.json') : undefined;

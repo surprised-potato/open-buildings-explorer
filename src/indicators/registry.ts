@@ -9,10 +9,13 @@
  *   not ranked: the rank would only reflect the rule.
  * - `direction`: 1 = higher is better, -1 = lower is better, 0 = neither (ranked by size, largest first).
  * - `tier`: A published count, B derived from published tables, C modelled or assumed.
+ * - `native` and `flow` (docs/data-audit.md): the smallest unit the source publishes, and which way the data moves.
+ *   A top-down figure is never shown or ranked below its native unit: smaller units show the containing unit's
+ *   figure instead (contextFor). Everything rolls up to the districts, utility areas and the province.
  */
 import { DARK_CLASSES } from '../utils/barangayData';
 import { POP_LABEL } from '../utils/censusSource';
-import { d, type ReportUnit, type ScopeLevel } from '../reports/units';
+import { d, type ProvinceData, type ReportUnit, type UnitLevel } from '../reports/units';
 
 export type LensId =
   | 'people'
@@ -50,6 +53,13 @@ export type Rollup = 'sum' | 'ratio' | 'weighted-mean' | 'share';
 export type Tier = 'A' | 'B' | 'C';
 export type Direction = 1 | -1 | 0;
 export type Format = 'count' | 'pct' | 'decimal' | 'peso' | 'ha' | 'km' | 'mwh';
+/** Levels below the province where an indicator can exist. Districts and utility areas are groups of LGUs. */
+export type Level = 'barangay' | 'lgu' | 'district' | 'utility';
+/** Smallest unit the source publishes. 'building' covers anything observed on footprints, pixels, cells, points or roads. */
+export type Native = 'building' | 'barangay' | 'lgu' | 'utility' | 'province';
+/** up: observed and summed upward. down: published for a larger unit. hybrid: a published total placed by
+ *  observed data. rule: computed per building from assumptions. */
+export type Flow = 'up' | 'down' | 'hybrid' | 'rule';
 
 export interface Indicator {
   id: string;
@@ -60,9 +70,14 @@ export interface Indicator {
   format: Format;
   kind: Kind;
   rollup: Rollup;
-  /** Levels where the indicator exists. Province is implied wherever LGU is. */
-  levels: Array<'barangay' | 'lgu'>;
-  rankAt: Array<'barangay' | 'lgu'>;
+  /** Levels where the indicator exists. The province always has it. An LGU level also gives the district and
+   *  utility levels unless `lguOnly`. */
+  levels: Level[];
+  rankAt: Level[];
+  native: Native;
+  flow: Flow;
+  /** Exists at LGU level but does not roll up to groups (the travel model's inter-LGU trips). */
+  lguOnly?: boolean;
   direction: Direction;
   tier: Tier;
   source: string;
@@ -71,9 +86,10 @@ export interface Indicator {
   get: (u: ReportUnit) => number | null;
 }
 
-const BOTH: Array<'barangay' | 'lgu'> = ['barangay', 'lgu'];
-const LGU: Array<'barangay' | 'lgu'> = ['lgu'];
-const NONE: Array<'barangay' | 'lgu'> = [];
+const BOTH: Level[] = ['barangay', 'lgu'];
+const LGU: Level[] = ['lgu'];
+const NONE: Level[] = [];
+const UTILITY: Level[] = ['utility'];
 
 const fin = (v: number | null | undefined): number | null => (v === null || v === undefined || !Number.isFinite(v) ? null : v);
 const per = (a: number, b: number, k = 1) => (b > 0 ? (k * a) / b : null);
@@ -81,9 +97,32 @@ const sum = (xs: number[]) => xs.reduce((s, v) => s + v, 0);
 /** Value only when the unit had the file behind it (avoid reading a missing file as zero). */
 const when = (ok: boolean, v: number | null) => (ok ? fin(v) : null);
 
-const SPREAD_NOTE = 'An LGU figure spread over barangays by an assumed rule, so barangays are not ranked on it.';
+const SPREAD_NOTE = 'Published per LGU. A barangay shows its LGU\'s figure.';
 
-export const INDICATORS: Indicator[] = [
+/** Native unit and flow of every indicator (docs/data-audit.md section 1). */
+const PROVENANCE: Record<string, [Native, Flow]> = {
+  population: ['barangay', 'down'], growth: ['barangay', 'down'], 'pop-density': ['barangay', 'down'],
+  children: ['barangay', 'down'], seniors: ['barangay', 'down'], dependency: ['barangay', 'down'],
+  households: ['barangay', 'hybrid'], poverty: ['lgu', 'down'],
+  buildings: ['building', 'up'], 'new-buildings': ['building', 'up'], 'new-buildings-share': ['building', 'up'],
+  'floor-per-resident': ['building', 'rule'], value: ['building', 'rule'], 'value-per-resident': ['building', 'rule'],
+  'nonfarm-jobs': ['building', 'hybrid'], 'nonfarm-share': ['building', 'hybrid'], 'jobs-per-resident': ['building', 'hybrid'],
+  'pois-per-1000': ['building', 'up'], 'commercial-buildings': ['building', 'rule'],
+  cropland: ['building', 'up'], 'farm-jobs': ['building', 'hybrid'], 'farm-share': ['building', 'hybrid'], 'farm-jobs-per-ha': ['building', 'hybrid'],
+  pupils: ['lgu', 'down'], 'pupils-per-1000': ['lgu', 'down'],
+  beds: ['building', 'up'], 'beds-per-1000': ['building', 'up'],
+  'road-km': ['building', 'up'], 'road-density': ['building', 'up'], 'major-road-km': ['building', 'up'], bridges: ['building', 'up'],
+  'cars-per-1000': ['province', 'down'], 'motorcycles-per-1000': ['province', 'down'],
+  'trips-out-share': ['lgu', 'hybrid'], 'trips-in': ['lgu', 'hybrid'],
+  'dark-people': ['building', 'up'], 'dark-share': ['building', 'up'],
+  'kwh-per-resident': ['utility', 'down'], mwh: ['utility', 'down'],
+  'piped-water': ['lgu', 'down'], sanitation: ['lgu', 'down'],
+  'surge-residents': ['building', 'up'], 'surge-value': ['building', 'rule'], 'low-lying': ['building', 'up'], 'tree-cover': ['building', 'up'],
+};
+
+type Def = Omit<Indicator, 'native' | 'flow'>;
+
+const DEFS: Def[] = [
   // ------------------------------------------------------------------ people & welfare
   {
     id: 'population', lens: 'people', label: `Residents (${POP_LABEL})`, format: 'count', kind: 'A', rollup: 'sum',
@@ -126,7 +165,7 @@ export const INDICATORS: Indicator[] = [
   },
   {
     id: 'poverty', lens: 'people', label: 'Households in poverty', format: 'pct', kind: 'A', rollup: 'weighted-mean',
-    levels: BOTH, rankAt: LGU, direction: -1, tier: 'A', source: 'PSA 2018 small-area poverty estimates (NOSEPT 2022)',
+    levels: LGU, rankAt: LGU, direction: -1, tier: 'A', source: 'PSA 2018 small-area poverty estimates (NOSEPT 2022)',
     note: SPREAD_NOTE,
     get: (u) => when(u.facts.has.socio > 0, per(u.facts.poorHouseholds, u.facts.households, 100)),
   },
@@ -226,13 +265,13 @@ export const INDICATORS: Indicator[] = [
   // ------------------------------------------------------------------ education
   {
     id: 'pupils', lens: 'education', label: 'School pupils', format: 'count', kind: 'A', rollup: 'sum',
-    levels: BOTH, rankAt: LGU, direction: 0, tier: 'A', source: 'DepEd enrolment by LGU (NOSEPT 2022); age-based where missing',
-    note: 'Split over schools by building size, so barangay figures are estimates. Only LGUs are ranked.',
+    levels: LGU, rankAt: LGU, direction: 0, tier: 'A', source: 'DepEd enrolment by LGU (NOSEPT 2022); age-based where missing',
+    note: 'DepEd publishes enrolment per LGU. A barangay shows its LGU\'s figure.',
     get: (u) => (u.facts.has.analytics > 0 ? u.facts.pupils : null),
   },
   {
     id: 'pupils-per-1000', lens: 'education', label: 'Pupils per 1,000 residents', format: 'decimal', kind: 'A', rollup: 'ratio',
-    levels: BOTH, rankAt: LGU, direction: 0, tier: 'A', source: 'DepEd enrolment by LGU (NOSEPT 2022)',
+    levels: LGU, rankAt: LGU, direction: 0, tier: 'A', source: 'DepEd enrolment by LGU (NOSEPT 2022)',
     note: 'Pupils who study in the LGU, wherever they live.',
     get: (u) => (u.facts.has.analytics > 0 ? per(u.facts.pupils, u.facts.population, 1000) : null),
   },
@@ -272,20 +311,26 @@ export const INDICATORS: Indicator[] = [
     get: (u) => fin(u.extra?.bridges),
   },
   {
-    id: 'car-households', lens: 'transport', label: 'Households with a car', format: 'pct', kind: 'A', rollup: 'weighted-mean',
-    levels: BOTH, rankAt: NONE, direction: 0, tier: 'C', source: 'LTO 2021 province registrations spread by income (NOSEPT 2022)',
-    note: 'LGU shares follow poverty by construction; barangay shares follow zonal value. Not ranked.',
-    get: (u) => when(u.facts.has.socio > 0, per(u.facts.carHouseholds, u.facts.households, 100)),
+    id: 'cars-per-1000', lens: 'transport', label: 'Private cars per 1,000 residents', format: 'decimal', kind: 'N', rollup: 'ratio',
+    levels: NONE, rankAt: NONE, direction: 0, tier: 'B', source: 'LTO 2021 registrations (NOSEPT 2022 Table 12.1); PSA 2024 residents',
+    note: 'Published for the whole province only.',
+    get: (u) => (u.level === 'province' && u.vehicles ? per(u.vehicles.cars, u.facts.population, 1000) : null),
+  },
+  {
+    id: 'motorcycles-per-1000', lens: 'transport', label: 'Private motorcycles per 1,000 residents', format: 'decimal', kind: 'N',
+    rollup: 'ratio', levels: NONE, rankAt: NONE, direction: 0, tier: 'B',
+    source: 'LTO 2021 registrations (NOSEPT 2022 Table 12.1); PSA 2024 residents', note: 'Published for the whole province only.',
+    get: (u) => (u.level === 'province' && u.vehicles ? per(u.vehicles.motorcycles, u.facts.population, 1000) : null),
   },
   {
     id: 'trips-out-share', lens: 'transport', label: 'Trips that leave the LGU', unit: 'of trips starting there', format: 'pct', kind: 'N',
-    rollup: 'ratio', levels: LGU, rankAt: LGU, direction: 0, tier: 'C', source: 'Province travel model (uncalibrated)',
+    rollup: 'ratio', levels: LGU, rankAt: LGU, lguOnly: true, direction: 0, tier: 'C', source: 'Province travel model (uncalibrated)',
     get: (u) => (u.extra && u.extra.tripsOut + u.extra.tripsInternal > 0 ? per(u.extra.tripsOut, u.extra.tripsOut + u.extra.tripsInternal, 100) : null),
   },
   {
     id: 'trips-in', lens: 'transport', label: 'Daily trips arriving from other LGUs', format: 'count', kind: 'N', rollup: 'sum',
-    levels: LGU, rankAt: LGU, direction: 0, tier: 'C', source: 'Province travel model (uncalibrated)',
-    get: (u) => (u.level === 'province' ? null : fin(u.extra?.tripsIn)),
+    levels: LGU, rankAt: LGU, lguOnly: true, direction: 0, tier: 'C', source: 'Province travel model (uncalibrated)',
+    get: (u) => (u.level !== 'lgu' ? null : fin(u.extra?.tripsIn)),
   },
 
   // ------------------------------------------------------------------ energy
@@ -302,25 +347,26 @@ export const INDICATORS: Indicator[] = [
   },
   {
     id: 'kwh-per-resident', lens: 'energy', label: 'Electricity use per resident', unit: 'kWh per year', format: 'count', kind: 'A',
-    rollup: 'ratio', levels: BOTH, rankAt: NONE, direction: 0, tier: 'C', source: 'Utility sales 2021 (NOSEPT 13.2) spread by class',
-    note: 'Mostly reflects the utility and the building mix. Not ranked.',
+    rollup: 'ratio', levels: UTILITY, rankAt: UTILITY, direction: 0, tier: 'B', source: 'Utility sales 2021 by class (NOSEPT 13.2, NONECO PSPP)',
+    note: 'Published per utility. LGUs and barangays show their utility\'s figure.',
     get: (u) => when(u.facts.has.power > 0, per(u.facts.mwh * 1000, u.facts.population)),
   },
   {
     id: 'mwh', lens: 'energy', label: 'Estimated electricity use', unit: 'per year', format: 'mwh', kind: 'A', rollup: 'sum',
-    levels: BOTH, rankAt: NONE, direction: 0, tier: 'C', source: 'Utility sales 2021 (NOSEPT 13.2) spread by class',
+    levels: UTILITY, rankAt: UTILITY, direction: 0, tier: 'A', source: 'Utility sales 2021 by class (NOSEPT 13.2, NONECO PSPP)',
+    note: 'Published per utility. LGUs and barangays show their utility\'s figure.',
     get: (u) => when(u.facts.has.power > 0, u.facts.mwh),
   },
 
   // ------------------------------------------------------------------ water & sanitation
   {
     id: 'piped-water', lens: 'water', label: 'Households with piped water (level 3)', format: 'pct', kind: 'A', rollup: 'weighted-mean',
-    levels: BOTH, rankAt: LGU, direction: 1, tier: 'A', source: 'PHO 2021 (NOSEPT 2022 Table 13.6)', note: SPREAD_NOTE,
+    levels: LGU, rankAt: LGU, direction: 1, tier: 'A', source: 'PHO 2021 (NOSEPT 2022 Table 13.6)', note: SPREAD_NOTE,
     get: (u) => when(u.facts.has.socio > 0, per(u.facts.pipedHouseholds, u.facts.households, 100)),
   },
   {
     id: 'sanitation', lens: 'water', label: 'Households with basic sanitation', format: 'pct', kind: 'A', rollup: 'weighted-mean',
-    levels: BOTH, rankAt: LGU, direction: 1, tier: 'A', source: 'PHO 2021 (NOSEPT 2022 Table 8.13A)', note: SPREAD_NOTE,
+    levels: LGU, rankAt: LGU, direction: 1, tier: 'A', source: 'PHO 2021 (NOSEPT 2022 Table 8.13A)', note: SPREAD_NOTE,
     get: (u) => when(u.facts.has.socio > 0, per(u.facts.sanitationHouseholds, u.facts.households, 100)),
   },
 
@@ -347,16 +393,38 @@ export const INDICATORS: Indicator[] = [
   },
 ];
 
+/** An LGU level rolls up to the districts and utility areas (both partition the LGUs). */
+const withGroups = (lv: Level[], lguOnly?: boolean): Level[] =>
+  lv.includes('lgu') && !lguOnly ? [...new Set<Level>([...lv, 'district', 'utility'])] : lv;
+
+export const INDICATORS: Indicator[] = DEFS.map((def) => {
+  const [native, flow] = PROVENANCE[def.id] ?? ['building', 'up'];
+  return { ...def, native, flow, levels: withGroups(def.levels, def.lguOnly), rankAt: withGroups(def.rankAt, def.lguOnly) };
+});
+
 export const INDICATOR_BY_ID = new Map(INDICATORS.map((i) => [i.id, i]));
 
-/** Indicators of a lens that exist at a level (province counts as LGU level). */
-export function lensIndicators(lens: LensId, level: ScopeLevel): Indicator[] {
-  const lv = level === 'barangay' ? 'barangay' : 'lgu';
-  return INDICATORS.filter((i) => i.lens === lens && i.levels.includes(lv));
+/** Order of units from small to large; districts and utility areas are both groups of LGUs. */
+export const NATIVE_ORDER: Record<Native | Level | 'province', number> = {
+  building: 0, barangay: 1, lgu: 2, district: 3, utility: 3, province: 4,
+};
+
+/** Whether an indicator can be shown at a unit level. The province shows every indicator. */
+export const shownAt = (ind: Indicator, level: UnitLevel): boolean => level === 'province' || ind.levels.includes(level);
+
+/** Indicators of a lens that exist at a level. */
+export function lensIndicators(lens: LensId, level: UnitLevel): Indicator[] {
+  return INDICATORS.filter((i) => i.lens === lens && shownAt(i, level));
+}
+
+/** Indicators of a lens published for a unit larger than `level`: shown as the containing unit's figure. */
+export function lensContextIndicators(lens: LensId, level: UnitLevel): Indicator[] {
+  if (level === 'province') return [];
+  return INDICATORS.filter((i) => i.lens === lens && !shownAt(i, level) && NATIVE_ORDER[i.native] > NATIVE_ORDER[level]);
 }
 
 /** Lenses with at least one indicator at a level. */
-export function lensesAt(level: ScopeLevel): Lens[] {
+export function lensesAt(level: UnitLevel): Lens[] {
   return LENSES.filter((l) => lensIndicators(l.id, level).length > 0);
 }
 
@@ -379,6 +447,53 @@ export function rankIndicator(ind: Indicator, unit: ReportUnit, peers: ReportUni
   const of = vals.length;
   const side = ind.direction === 0 || of < 2 ? null : rank <= Math.ceil(of / 2) ? 'better' : 'worse';
   return { rank, of, side };
+}
+
+/** Units of a level, for ranks: the province's LGUs, districts or utility areas, or an LGU's barangays. */
+export function peersOf(p: ProvinceData, unit: ReportUnit): ReportUnit[] {
+  switch (unit.level) {
+    case 'barangay':
+      return p.lgus.find((l) => l.lgu === unit.lgu)?.children ?? [];
+    case 'lgu':
+      return p.lgus;
+    case 'district':
+      return p.districts;
+    case 'utility':
+      return p.utilities;
+    default:
+      return [];
+  }
+}
+
+/** The unit of `level` that contains `unit` (a barangay's LGU, an LGU's district or utility area, the province). */
+export function containingUnit(p: ProvinceData, unit: ReportUnit, level: UnitLevel): ReportUnit | null {
+  if (level === unit.level) return unit;
+  if (level === 'province') return p.province;
+  const lgu = unit.level === 'barangay' ? p.lgus.find((l) => l.lgu === unit.lgu) ?? null : unit.level === 'lgu' ? unit : null;
+  if (!lgu) return null;
+  if (level === 'lgu') return lgu;
+  if (level === 'district' || level === 'utility') {
+    const id = lgu.groups?.[level];
+    return (level === 'district' ? p.districts : p.utilities).find((g) => g.id === `${level}:${id}`) ?? null;
+  }
+  return null;
+}
+
+export interface ContextFigure {
+  indicator: Indicator;
+  /** The unit the figure belongs to (the indicator's native unit, or the smallest level it exists at). */
+  unit: ReportUnit;
+  value: number | null;
+  rank: IndicatorRank | null;
+}
+
+/** A top-down figure for a unit below its native level: the containing unit's value and its rank there. */
+export function contextFor(p: ProvinceData, ind: Indicator, unit: ReportUnit): ContextFigure | null {
+  if (shownAt(ind, unit.level)) return null;
+  const level: UnitLevel = ind.native === 'utility' ? 'utility' : ind.native === 'province' ? 'province' : (ind.levels[0] ?? 'province');
+  const host = containingUnit(p, unit, level);
+  if (!host) return null;
+  return { indicator: ind, unit: host, value: ind.get(host), rank: rankIndicator(ind, host, peersOf(p, host)) };
 }
 
 /** Sort units for a ranking table: best (or largest) first, missing values last. */

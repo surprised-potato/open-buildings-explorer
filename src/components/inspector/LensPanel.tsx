@@ -1,23 +1,50 @@
 /**
  * Lens tab of the LGU and barangay inspectors: one sector at a time (src/indicators/registry.ts), each indicator with
  * its value, how it compares with the level above, its rank among peers (only where the registry says a rank means
- * something), a strip of where the peers sit, and its source and reliability tier.
+ * something), a strip of where the peers sit, and its source and reliability tier. Figures published only for a larger
+ * unit (an LGU table, a utility, the province) are not spread down: they are listed as that unit's figure.
  */
 import { MapIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   LENSES,
   TIER_LABELS,
+  containingUnit,
+  contextFor,
   formatIndicator,
+  lensContextIndicators,
   lensIndicators,
+  peersOf,
   rankIndicator,
+  shownAt,
+  type ContextFigure,
+  type Flow,
   type Indicator,
+  type IndicatorRank,
   type LensId,
 } from '../../indicators/registry';
 import { loadProvince, resolveScope, type ProvinceData, type ReportScope, type ReportUnit } from '../../reports/units';
 import { DATA_BASE } from '../../utils/appBase';
 
 const LENS_KEY = 'twin.inspectorLens';
+
+export const FLOW_MARKS: Record<Flow, { mark: string; label: string }> = {
+  up: { mark: '↑', label: 'Measured on buildings, land or roads and added up' },
+  down: { mark: '↓', label: 'Published for this unit or a larger one' },
+  hybrid: { mark: '↕', label: 'Modelled: a published total placed by measured data' },
+  rule: { mark: '·', label: 'Estimated per building by rule' },
+};
+
+export function FlowMark({ flow }: { flow: Flow }) {
+  const f = FLOW_MARKS[flow];
+  return (
+    <span className={`lens-flow flow-${flow}`} title={f.label} aria-label={f.label}>
+      {f.mark}
+    </span>
+  );
+}
+
+const rankText = (r: IndicatorRank | null) => (r ? `#${r.rank} of ${r.of}` : null);
 
 function readLens(): LensId {
   try {
@@ -80,9 +107,13 @@ export function LensPanel({ scope, load, onShowOnMap, mapped }: LensPanelProps) 
 
   const { subject, parent, peers } = data;
   const level = subject.level;
-  const lenses = LENSES.filter((l) => lensIndicators(l.id, level).length > 0);
+  const lenses = LENSES.filter((l) => lensIndicators(l.id, level).length + lensContextIndicators(l.id, level).length > 0);
   const active = lenses.find((l) => l.id === lens) ?? lenses[0];
   const indicators = lensIndicators(active.id, level);
+  const context = lensContextIndicators(active.id, level)
+    .map((ind) => contextFor(province!, ind, subject))
+    .filter((c): c is ContextFigure => !!c);
+  const groups = level === 'lgu' ? (['district', 'utility'] as const).map((g) => containingUnit(province!, subject, g)).filter((u): u is ReportUnit => !!u) : [];
   const peerLabel = level === 'lgu' ? `${peers.length} LGUs` : `${peers.length} barangays of ${parent?.name ?? 'the LGU'}`;
 
   return (
@@ -105,14 +136,35 @@ export function LensPanel({ scope, load, onShowOnMap, mapped }: LensPanelProps) 
       <p className="insp-chart-note lens-desc">{active.description}</p>
       <ul className="lens-list" aria-label={`${active.label} indicators`}>
         {indicators.map((ind) => (
-          <LensRow key={ind.id} ind={ind} subject={subject} parent={parent} peers={peers} onShowOnMap={onShowOnMap} mapped={mapped === ind.id} />
+          <LensRow
+            key={ind.id}
+            ind={ind}
+            subject={subject}
+            parent={parent}
+            peers={peers}
+            groups={groups}
+            province={province!}
+            onShowOnMap={onShowOnMap}
+            mapped={mapped === ind.id}
+          />
         ))}
       </ul>
+      {context.length > 0 && (
+        <>
+          <h4 className="lens-context-title">Published for a larger area</h4>
+          <ul className="lens-list lens-context" aria-label="Published for a larger area">
+            {context.map((c) => (
+              <ContextRow key={c.indicator.id} c={c} onShowOnMap={onShowOnMap} mapped={mapped === c.indicator.id} />
+            ))}
+          </ul>
+        </>
+      )}
       <p className="insp-chart-note">
         Ranks are among the {peerLabel}; 1 is the best, or the largest where neither direction is better. Indicators
-        without a rank are shown only: their {level === 'barangay' ? 'barangay' : 'LGU'} values mostly reflect how
-        they were estimated. Letters: A published count, B derived from published data, C modelled. Hover a row for its
-        source.
+        without a rank are shown only: their values mostly reflect how they were estimated. Figures published only for
+        a larger area (an LGU table, a power utility, the province) are not split up: they are shown for that area.
+        Marks: ↑ measured and added up, ↓ published for that unit, ↕ modelled, · estimated by rule. Letters: A
+        published count, B derived from published data, C modelled. Hover a row for its source.
       </p>
     </>
   );
@@ -123,11 +175,58 @@ interface LensRowProps {
   subject: ReportUnit;
   parent: ReportUnit | null;
   peers: ReportUnit[];
+  /** For an LGU: its district and utility area, compared on the same indicator. */
+  groups: ReportUnit[];
+  province: ProvinceData;
   onShowOnMap?: (indicatorId: string) => void;
   mapped?: boolean;
 }
 
-function LensRow({ ind, subject, parent, peers, onShowOnMap, mapped }: LensRowProps) {
+function MapButton({ ind, mapped, onShowOnMap }: { ind: Indicator; mapped?: boolean; onShowOnMap?: (id: string) => void }) {
+  if (!onShowOnMap || ind.levels.length === 0) return null;
+  return (
+    <button
+      type="button"
+      className={`lens-map-btn ${mapped ? 'active' : ''}`}
+      aria-label={`Show ${ind.label} on the map`}
+      aria-pressed={mapped}
+      title={mapped ? 'On the map now' : 'Colour the map by this indicator'}
+      onClick={() => onShowOnMap(ind.id)}
+    >
+      <MapIcon size={12} aria-hidden="true" />
+    </button>
+  );
+}
+
+function ContextRow({ c, onShowOnMap, mapped }: { c: ContextFigure; onShowOnMap?: (id: string) => void; mapped?: boolean }) {
+  const { indicator: ind, unit, value, rank } = c;
+  const tone = rank?.side === 'better' ? 'tone-good' : rank?.side === 'worse' ? 'tone-serious' : '';
+  const title = [ind.source, `${ind.tier}: ${TIER_LABELS[ind.tier]}`, ind.note].filter(Boolean).join('\n');
+  return (
+    <li className="lens-row" title={title}>
+      <div className="lens-row-head">
+        <span className="lens-label">{ind.label}</span>
+        <span className="lens-value">{formatIndicator(ind, value)}</span>
+      </div>
+      <div className="lens-row-meta">
+        <span className="lens-compare">{unit.level === 'province' ? 'Province' : unit.name}</span>
+        {rank && (
+          <span className={`insp-chip ${tone}`}>
+            {tone && <span className="insp-chip-dot" />}
+            {rankText(rank)}
+          </span>
+        )}
+        <MapButton ind={ind} mapped={mapped} onShowOnMap={onShowOnMap} />
+        <FlowMark flow={ind.flow} />
+        <span className={`lens-tier tier-${ind.tier}`} aria-label={TIER_LABELS[ind.tier]}>
+          {ind.tier}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function LensRow({ ind, subject, parent, peers, groups, province, onShowOnMap, mapped }: LensRowProps) {
   const v = ind.get(subject);
   const rank = rankIndicator(ind, subject, peers);
   const pv = parent ? ind.get(parent) : null;
@@ -158,23 +257,28 @@ function LensRow({ ind, subject, parent, peers, onShowOnMap, mapped }: LensRowPr
           <span className="lens-norank">not ranked</span>
         )}
         {compare && <span className="lens-compare">{compare}</span>}
-        {onShowOnMap && (
-          <button
-            type="button"
-            className={`lens-map-btn ${mapped ? 'active' : ''}`}
-            aria-label={`Show ${ind.label} on the map`}
-            aria-pressed={mapped}
-            title={mapped ? 'On the map now' : 'Colour the map by this indicator'}
-            onClick={() => onShowOnMap(ind.id)}
-          >
-            <MapIcon size={12} aria-hidden="true" />
-          </button>
-        )}
+        <MapButton ind={ind} mapped={mapped} onShowOnMap={onShowOnMap} />
+        <FlowMark flow={ind.flow} />
         <span className={`lens-tier tier-${ind.tier}`} aria-label={TIER_LABELS[ind.tier]}>
           {ind.tier}
         </span>
       </div>
       {rank && v !== null && <PeerStrip ind={ind} value={v} peers={peers} />}
+      {groups.some((g) => shownAt(ind, g.level)) && (
+        <div className="lens-groups">
+          {groups
+            .filter((g) => shownAt(ind, g.level))
+            .map((g) => {
+              const r = rankIndicator(ind, g, peersOf(province, g));
+              return (
+                <span key={g.id}>
+                  {g.name}: {formatIndicator(ind, ind.get(g), false)}
+                  {r ? ` (${rankText(r)})` : ''}
+                </span>
+              );
+            })}
+        </div>
+      )}
     </li>
   );
 }

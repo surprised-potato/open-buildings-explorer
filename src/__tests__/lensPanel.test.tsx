@@ -49,15 +49,21 @@ describe('lens panel', () => {
     expect(mapped).toEqual(['road-km']);
   });
 
-  it('ranks a barangay among its LGU\'s barangays, and leaves spread LGU figures unranked', async () => {
+  it('ranks a barangay among its LGU\'s barangays, and shows LGU-published figures as the LGU\'s', async () => {
     window.localStorage.setItem('twin.inspectorLens', 'people');
     const lgu = province.lgus.find((u) => u.lgu === 'bacolod')!;
     const b = lgu.children[0];
     render(createElement(LensPanel, { scope: { level: 'barangay', lgu: 'bacolod', barangay: b.name }, load }));
     await waitFor(() => expect(screen.getByRole('list', { name: 'People & welfare indicators' })).toBeTruthy());
+    const own = within(screen.getByRole('list', { name: 'People & welfare indicators' })).getAllByRole('listitem');
+    expect(own.some((r) => r.textContent?.includes('Households in poverty'))).toBe(false);
+    const ctx = within(screen.getByRole('list', { name: 'Published for a larger area' })).getAllByRole('listitem');
+    const poverty = ctx.find((r) => r.textContent?.includes('Households in poverty'))!;
+    const pov = INDICATOR_BY_ID.get('poverty')!;
+    expect(poverty.textContent).toContain(lgu.name);
+    expect(poverty.textContent).toContain(formatIndicator(pov, pov.get(lgu)));
+    expect(poverty.textContent).toContain(`of ${province.lgus.length}`);
     const rows = screen.getAllByRole('listitem');
-    const poverty = rows.find((r) => r.textContent?.includes('Households in poverty'))!;
-    expect(poverty.textContent).toContain('not ranked');
     const residents = rows.find((r) => r.textContent?.startsWith('Residents'))!;
     expect(residents.textContent).toContain(`of ${lgu.children.length}`);
     expect(residents.textContent).toContain('of LGU');

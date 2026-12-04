@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { INDICATORS, INDICATOR_BY_ID, LENSES, lensIndicators, lensesAt, rankIndicator, rankTable } from '../indicators/registry';
+import { INDICATORS, INDICATOR_BY_ID, LENSES, NATIVE_ORDER, containingUnit, contextFor, lensContextIndicators, lensIndicators, lensesAt, rankIndicator, rankTable } from '../indicators/registry';
 import type { BarangayBundle } from '../utils/barangayData';
 import { buildProvince, emptyFacts, regionalInputs, type ReportUnit } from '../reports/units';
 
@@ -115,5 +115,72 @@ describe('indicator values on the built data', () => {
     expect(rankIndicator(pov, best, province.lgus)?.side).toBe('better');
     const pop = INDICATOR_BY_ID.get('population')!;
     expect(rankTable(pop, province.lgus)[0].unit.lgu).toBe('bacolod');
+  });
+});
+
+describe('native units and roll-ups', () => {
+  const p2 = buildProvince(
+    slugs.map(bundle),
+    'Negros Occidental',
+    regionalInputs(
+      powerUse as never,
+      readPath('public/data/_region/road_inventory_index.json'),
+      readPath('public/data/_region/travel_model_lgu_flows.json'),
+      readPath('public/data/_region/building_socio_summary.json'),
+    ),
+  );
+
+  it('never shows or ranks an indicator below its native unit', () => {
+    for (const i of INDICATORS) {
+      for (const lv of [...i.levels, ...i.rankAt]) expect(NATIVE_ORDER[lv], `${i.id} at ${lv}`).toBeGreaterThanOrEqual(NATIVE_ORDER[i.native]);
+      if (i.native === 'utility') expect(i.levels).toEqual(['utility']);
+      if (i.native === 'province') expect(i.levels).toEqual([]);
+    }
+  });
+
+  it('districts and utility areas partition the LGUs and add up to the province', () => {
+    for (const groups of [p2.districts, p2.utilities]) {
+      const members = groups.flatMap((g) => g.children.map((c) => c.lgu));
+      expect(new Set(members).size).toBe(p2.lgus.length);
+      expect(members.length).toBe(p2.lgus.length);
+      close(groups.reduce((a, g) => a + g.facts.population, 0), p2.province.facts.population, 0.5);
+      close(groups.reduce((a, g) => a + g.facts.households, 0), p2.province.facts.households, 1);
+    }
+    expect(p2.districts).toHaveLength(7);
+    expect(p2.utilities.map((u) => u.id)).toEqual(['utility:CENECO', 'utility:NOCECO', 'utility:NONECO']);
+  });
+
+  it('a district\'s poverty is the household-weighted mean of its LGUs', () => {
+    const pov = INDICATOR_BY_ID.get('poverty')!;
+    for (const g of p2.districts) {
+      const hh = g.children.reduce((a, c) => a + c.facts.households, 0);
+      const w = g.children.reduce((a, c) => a + c.facts.households * pov.get(c)!, 0);
+      close(pov.get(g)!, w / hh, 1e-6);
+    }
+    expect(rankIndicator(pov, p2.districts[0], p2.districts)?.of).toBe(7);
+  });
+
+  it('utility electricity is the utility\'s own sales, ranked among the 3', () => {
+    const mwh = INDICATOR_BY_ID.get('mwh')!;
+    const sales = Object.fromEntries(Object.entries((powerUse as unknown as { utilities: Record<string, { mwh: number[] }> }).utilities).map(([k, u]) => [k, u.mwh.reduce((a, x) => a + x, 0)]));
+    for (const u of p2.utilities) close(mwh.get(u)!, sales[u.id.slice('utility:'.length)], 1e-6);
+    const lgu = p2.lgus.find((u) => u.lgu === 'hinigaran')!;
+    expect(lensIndicators('energy', 'lgu').map((i) => i.id)).not.toContain('mwh');
+    const ctx = contextFor(p2, mwh, lgu)!;
+    expect(ctx.unit.id).toBe('utility:NOCECO');
+    expect(ctx.rank?.of).toBe(3);
+  });
+
+  it('a barangay gets its LGU\'s poverty and the province\'s vehicles as context', () => {
+    const lgu = p2.lgus.find((u) => u.lgu === 'hinigaran')!;
+    const b = lgu.children[0];
+    const pov = contextFor(p2, INDICATOR_BY_ID.get('poverty')!, b)!;
+    expect(pov.unit).toBe(lgu);
+    expect(pov.rank?.of).toBe(p2.lgus.length);
+    const cars = contextFor(p2, INDICATOR_BY_ID.get('cars-per-1000')!, b)!;
+    expect(cars.unit.level).toBe('province');
+    close(cars.value!, (1000 * 68433) / p2.province.facts.population, 1e-6);
+    expect(lensContextIndicators('people', 'barangay').map((i) => i.id)).toContain('poverty');
+    expect(containingUnit(p2, lgu, 'district')?.name).toBe('5th District');
   });
 });
