@@ -262,7 +262,7 @@ function TwinWorkspace() {
         onNotify={notify}
       />
 
-      {/* Left column: icon-only map palette (Spectral + Layers), plus the Questions rail in that view */}
+      {/* Left column: the icon-only map palette (Spectral + Layers) */}
       {activeView !== 'reports' && (
         <div className="hud-left-stack">
           <MapPalette
@@ -270,45 +270,6 @@ function TwinWorkspace() {
             onOpenAddModal={() => setAddModalOpen(true)}
             mobileOpen={layersOpen}
           />
-          {activeView === 'questions' && (
-            <aside
-              className={`hud-left-rail glass-panel ${leftCollapsed ? 'collapsed' : ''} ${
-                questionsOpenMobile && !layersOpen ? 'mobile-open' : ''
-              }`}
-              aria-label="Questions"
-            >
-              <div className="hud-left-rail-header">
-                {!leftCollapsed && (
-                  <div className="hud-left-title">
-                    <ClipboardCheck size={14} aria-hidden="true" />
-                    <span>Questions</span>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-icon btn-ghost mobile-only"
-                  onClick={() => setQuestionsOpenMobile(false)}
-                  aria-label="Close panel"
-                >
-                  <X size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-icon btn-ghost desktop-only"
-                  onClick={() => setLeftCollapsed((c) => !c)}
-                  aria-label={leftCollapsed ? 'Expand questions' : 'Collapse questions'}
-                  title={leftCollapsed ? 'Expand' : 'Collapse'}
-                >
-                  {leftCollapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
-                </button>
-              </div>
-              {!leftCollapsed && (
-                <div className="hud-left-rail-body">
-                  <QuestionsPanel open embedded onClose={() => setActiveView('explore')} onNotify={notify} />
-                </div>
-              )}
-            </aside>
-          )}
         </div>
       )}
 
@@ -372,6 +333,45 @@ function TwinWorkspace() {
         />
         {activeView !== 'reports' && activeView !== 'water' && (
           <FeatureInspector onFlyTo={handleFlyTo} onFitBounds={handleFitBounds} />
+        )}
+        {activeView === 'questions' && (
+          <aside
+            className={`hud-left-rail glass-panel ${leftCollapsed ? 'collapsed' : ''} ${
+              questionsOpenMobile && !layersOpen ? 'mobile-open' : ''
+            }`}
+            aria-label="Questions"
+          >
+            <div className="hud-left-rail-header">
+              {!leftCollapsed && (
+                <div className="hud-left-title">
+                  <ClipboardCheck size={14} aria-hidden="true" />
+                  <span>Questions</span>
+                </div>
+              )}
+              <button
+                type="button"
+                className="btn btn-icon btn-ghost mobile-only"
+                onClick={() => setQuestionsOpenMobile(false)}
+                aria-label="Close panel"
+              >
+                <X size={16} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-icon btn-ghost desktop-only"
+                onClick={() => setLeftCollapsed((c) => !c)}
+                aria-label={leftCollapsed ? 'Expand questions' : 'Collapse questions'}
+                title={leftCollapsed ? 'Expand' : 'Collapse'}
+              >
+                {leftCollapsed ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
+              </button>
+            </div>
+            {!leftCollapsed && (
+              <div className="hud-left-rail-body">
+                <QuestionsPanel open embedded onClose={() => setActiveView('explore')} onNotify={notify} />
+              </div>
+            )}
+          </aside>
         )}
       </div>
 
