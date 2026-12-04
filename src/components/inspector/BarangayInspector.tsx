@@ -18,6 +18,7 @@ import { BarList, ChartCard, Columns, DetailSection, KvTable, ShareLines, StackB
 import { SURGE_COLORS, electricityColors } from '../../theme/palette';
 import { formatPhp } from './format';
 import { BarangayJobsCard, BarangayJobsDetails } from './EmploymentPanels';
+import { useLatestMayor } from './ElectionPanels';
 import { DATA_BASE } from '../../utils/appBase';
 import { POP_LABEL } from '../../utils/censusSource';
 
@@ -72,6 +73,7 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
   }, [place]);
 
   const view = useMemo(() => (bundle ? barangayView(bundle, name, populationSource) : null), [bundle, name, populationSource]);
+  const mayor = useLatestMayor(place);
 
   // The Overview report at barangay scope, built from this LGU's files (so Details matches the Reports view).
   const profile = useMemo(() => {
@@ -390,6 +392,16 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
           <p className="insp-chart-note">
             Poverty, water and sanitation are published per LGU, so the barangay column is empty rather than an estimate.
             Vehicle registrations are published for the whole province only (see the Transport lens).
+          </p>
+        </DetailSection>
+      )}
+
+      {mayor && (
+        <DetailSection title="Elections">
+          <KvTable rows={[['Mayor of ' + lguName, mayor]]} />
+          <p className="insp-chart-note">
+            Votes are counted per city or municipality, so there are no barangay results: see {lguName}&apos;s inspector or
+            Reports › Elections.
           </p>
         </DetailSection>
       )}

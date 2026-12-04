@@ -69,6 +69,7 @@ import { DATA_BASE } from '../../utils/appBase';
 import { loadPowerPoints, nearestPower, type NearestPower } from '../../reports/energy';
 import { loadPowerUse } from '../../utils/buildingPower';
 import { DISTRICTS } from '../../indicators/groupings';
+import { useLatestMayor } from './ElectionPanels';
 import { POWER_FUEL_LABELS } from '../../theme/palette';
 import { POP_LABEL } from '../../utils/censusSource';
 
@@ -291,6 +292,7 @@ export function BuildingInspector({
   /** Figures published for the building's LGU, utility and district (never split onto buildings). */
   const [areaFig, setAreaFig] = useState<AreaFigures | null>(null);
   const [lguPupils, setLguPupils] = useState<number | null>(null);
+  const mayor = useLatestMayor(place);
 
   // Nearest power plant and substation (straight line) from the province power layer.
   useEffect(() => {
@@ -914,6 +916,7 @@ export function BuildingInspector({
                 ? [['Electricity sold', `${(areaFig.utility.mwh / 1000).toLocaleString('en-PH', { maximumFractionDigits: 0 })} GWh`, `${areaFig.utility.id} (${areaFig.utility.year})`]]
                 : []),
               ...(district ? [['Congressional district', district.name, '']] : []),
+              ...(mayor ? [['Mayor elected', mayor, `${lguName} (COMELEC)`]] : []),
             ]}
           />
           <p className="insp-chart-note">

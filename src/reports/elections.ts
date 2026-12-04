@@ -182,3 +182,61 @@ export function displayName(name: string): string {
 }
 
 export const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+let filePromise: Promise<ElectionsFile | null> | null = null;
+/** The results file, fetched once. */
+export function loadElections(base: string): Promise<ElectionsFile | null> {
+  filePromise ??= fetch(`${base}data/_region/elections.json`)
+    .then((r) => (r.ok ? (r.json() as Promise<ElectionsFile>) : null))
+    .catch(() => {
+      filePromise = null;
+      return null;
+    });
+  return filePromise;
+}
+
+export interface LocalResult {
+  year: string;
+  winner: Candidate;
+  runnerUp: Candidate | null;
+  total: number;
+  /** Winner's share and margin over the runner-up, in points of the race's votes. */
+  share: number;
+  margin: number;
+}
+
+/** A local race (mayor, vice mayor) in one LGU across the years, oldest first. */
+export function localHistory(f: ElectionsFile, slug: string, race: LocalRace): LocalResult[] {
+  const ys = f.lgus[slug] ?? {};
+  return Object.keys(ys)
+    .sort()
+    .flatMap((year) => {
+      const rec = ys[year][race];
+      if (!rec || !rec.c.length || rec.total <= 0) return [];
+      const [w, r] = rec.c;
+      return [{ year, winner: w, runnerUp: r ?? null, total: rec.total, share: (100 * w[3]) / rec.total, margin: (100 * (w[3] - (r?.[3] ?? 0))) / rec.total }];
+    });
+}
+
+/** A race summed over several LGUs (a district's House race from its LGUs), candidates sorted by votes. */
+export function sumRace(f: ElectionsFile, slugs: string[], year: string, race: RaceId): RaceRecord | null {
+  const votes = new Map<string, Candidate>();
+  let total = 0;
+  for (const s of slugs) {
+    const rec = f.lgus[s]?.[year]?.[race];
+    if (!rec) continue;
+    total += rec.total;
+    for (const c of rec.c) {
+      const cur = votes.get(c[0]);
+      votes.set(c[0], cur ? [cur[0], cur[1], cur[2], cur[3] + c[3]] : [...c] as Candidate);
+    }
+  }
+  if (!total) return null;
+  return { total, c: [...votes.values()].sort((a, b) => b[3] - a[3]) };
+}
+
+/** "NPC" or "LP with UNEGA" for a candidate. */
+export const partyText = (c: Candidate) => {
+  const name = c[1] === 'IND' ? 'Independent' : c[1] || 'No party recorded';
+  return c[2] ? `${name} with ${c[2]}` : name;
+};
