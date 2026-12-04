@@ -1,0 +1,184 @@
+/**
+ * Election results (scripts/build_elections.py -> _region/elections.json) as additive tallies on report units.
+ *
+ * Native unit: the city or municipality. Nothing is put below the LGU (no precinct data). Every race's votes add up
+ * across LGUs; the sum is the whole race at its jurisdiction (province for governor, district for the House) and a
+ * partial count elsewhere. Local races (mayor, vice mayor) cannot be added as races, so only derived counts roll
+ * up: votes cast, the winner's margin in votes, contested races, offices won and votes by party.
+ */
+
+export type RaceId =
+  | 'president' | 'vice-president' | 'senator' | 'party-list'
+  | 'governor' | 'vice-governor' | 'board-member' | 'house'
+  | 'mayor' | 'vice-mayor' | 'councilor';
+
+/** [name, party, local partner or null, votes], sorted by votes. */
+export type Candidate = [string, string, string | null, number];
+
+export interface RaceRecord {
+  total: number;
+  c: Candidate[];
+}
+
+export interface ElectionsFile {
+  source: string;
+  note: string;
+  years: number[];
+  races: Record<RaceId, { label: string; jurisdiction: 'nation' | 'province' | 'board-district' | 'district' | 'lgu'; seats: number | null }>;
+  parties: Record<string, string>;
+  localParties: string[];
+  lgus: Record<string, Record<string, Partial<Record<RaceId, RaceRecord>>>>;
+  districts: Record<string, Record<string, Partial<Record<RaceId, RaceRecord>>>>;
+  province: Record<string, Partial<Record<RaceId, RaceRecord>>>;
+  checks: Record<string, unknown>;
+}
+
+/** Races whose votes add up across LGUs into one race (candidates are the same everywhere in the jurisdiction). */
+export const ADDITIVE_RACES: RaceId[] = ['president', 'vice-president', 'senator', 'party-list', 'governor', 'vice-governor', 'board-member', 'house'];
+/** Single-seat races run separately in every LGU. */
+export const LOCAL_RACES = ['mayor', 'vice-mayor'] as const;
+export type LocalRace = (typeof LOCAL_RACES)[number];
+
+export interface Tally {
+  total: number;
+  /** Votes by candidate name, and each candidate's party. */
+  votes: Record<string, number>;
+  party: Record<string, string>;
+}
+
+export interface LocalTally {
+  /** Votes cast in the race, summed over LGUs. */
+  votes: number;
+  /** Winner minus runner-up, in votes (the whole race when uncontested). */
+  margin: number;
+  races: number;
+  uncontested: number;
+  /** Votes and offices won by party. */
+  partyVotes: Record<string, number>;
+  partyWins: Record<string, number>;
+}
+
+export interface ElectionFacts {
+  /** year -> race -> tally, for the additive races. */
+  races: Record<string, Partial<Record<RaceId, Tally>>>;
+  /** year -> mayor / vice mayor tallies. */
+  local: Record<string, Partial<Record<LocalRace, LocalTally>>>;
+  /** year -> councilor votes by party (multi-seat: votes, not voters). */
+  councilParty: Record<string, Record<string, number>>;
+}
+
+const emptyLocal = (): LocalTally => ({ votes: 0, margin: 0, races: 0, uncontested: 0, partyVotes: {}, partyWins: {} });
+const add = (a: Record<string, number>, k: string, v: number) => {
+  a[k] = (a[k] ?? 0) + v;
+};
+
+function tallyOf(rec: RaceRecord): Tally {
+  const t: Tally = { total: rec.total, votes: {}, party: {} };
+  for (const [name, party, , v] of rec.c) {
+    add(t.votes, name, v);
+    t.party[name] ??= party;
+  }
+  return t;
+}
+
+/** One LGU's results as tallies. */
+export function lguElectionFacts(raw: Record<string, Partial<Record<RaceId, RaceRecord>>> | undefined): ElectionFacts | null {
+  if (!raw) return null;
+  const f: ElectionFacts = { races: {}, local: {}, councilParty: {} };
+  for (const [year, races] of Object.entries(raw)) {
+    for (const race of ADDITIVE_RACES) {
+      const rec = races[race];
+      if (rec) (f.races[year] ??= {})[race] = tallyOf(rec);
+    }
+    for (const race of LOCAL_RACES) {
+      const rec = races[race];
+      if (!rec || !rec.c.length) continue;
+      const t = emptyLocal();
+      t.votes = rec.total;
+      t.margin = rec.c.length > 1 ? rec.c[0][3] - rec.c[1][3] : rec.total;
+      t.races = 1;
+      t.uncontested = rec.c.length === 1 ? 1 : 0;
+      for (const [, party, , v] of rec.c) add(t.partyVotes, party, v);
+      t.partyWins[rec.c[0][1]] = 1;
+      (f.local[year] ??= {})[race] = t;
+    }
+    const council = races.councilor;
+    if (council) {
+      const m: Record<string, number> = {};
+      for (const [, party, , v] of council.c) add(m, party, v);
+      f.councilParty[year] = m;
+    }
+  }
+  return f;
+}
+
+/** Sum of several units' tallies (a district or the province from its LGUs). */
+export function sumElections(list: Array<ElectionFacts | null | undefined>): ElectionFacts | null {
+  const have = list.filter((x): x is ElectionFacts => !!x);
+  if (!have.length) return null;
+  const out: ElectionFacts = { races: {}, local: {}, councilParty: {} };
+  for (const f of have) {
+    for (const [year, races] of Object.entries(f.races)) {
+      for (const [race, t] of Object.entries(races) as Array<[RaceId, Tally]>) {
+        const o = ((out.races[year] ??= {})[race] ??= { total: 0, votes: {}, party: {} });
+        o.total += t.total;
+        for (const [k, v] of Object.entries(t.votes)) add(o.votes, k, v);
+        for (const [k, p] of Object.entries(t.party)) o.party[k] ??= p;
+      }
+    }
+    for (const [year, races] of Object.entries(f.local)) {
+      for (const [race, t] of Object.entries(races) as Array<[LocalRace, LocalTally]>) {
+        const o = ((out.local[year] ??= {})[race] ??= emptyLocal());
+        o.votes += t.votes;
+        o.margin += t.margin;
+        o.races += t.races;
+        o.uncontested += t.uncontested;
+        for (const [k, v] of Object.entries(t.partyVotes)) add(o.partyVotes, k, v);
+        for (const [k, v] of Object.entries(t.partyWins)) add(o.partyWins, k, v);
+      }
+    }
+    for (const [year, m] of Object.entries(f.councilParty)) {
+      const o = (out.councilParty[year] ??= {});
+      for (const [k, v] of Object.entries(m)) add(o, k, v);
+    }
+  }
+  return out;
+}
+
+/** Add race records published only above the LGU (2013 House and board district totals, early governor rows) where
+ *  the LGU sum has nothing for that race and year. */
+export function withNativeTotals(f: ElectionFacts | null, extra: Record<string, Partial<Record<RaceId, RaceRecord>>> | undefined): ElectionFacts | null {
+  if (!extra) return f;
+  const out = f ?? { races: {}, local: {}, councilParty: {} };
+  for (const [year, races] of Object.entries(extra)) {
+    for (const [race, rec] of Object.entries(races) as Array<[RaceId, RaceRecord]>) {
+      const cur = out.races[year]?.[race];
+      if (!cur || cur.total === 0) (out.races[year] ??= {})[race] = tallyOf(rec);
+    }
+  }
+  return out;
+}
+
+/** Candidates of a tally, sorted by votes. */
+export function ranked(t: Tally | undefined): Array<{ name: string; party: string; votes: number; share: number }> {
+  if (!t || t.total <= 0) return [];
+  return Object.entries(t.votes)
+    .map(([name, votes]) => ({ name, party: t.party[name] ?? '', votes, share: (100 * votes) / t.total }))
+    .sort((a, b) => b.votes - a.votes);
+}
+
+/** Residents aged 18+ from the age bands [0-4, 5-14, 15-24, 25-59, 60+]: 15-24 counted at 7/10 (ages 18-24). */
+export const adults18 = (ages: number[]) => 0.7 * (ages[2] ?? 0) + (ages[3] ?? 0) + (ages[4] ?? 0);
+
+export const ELECTION_YEARS = ['2010', '2013', '2016', '2019', '2022', '2025'];
+export const LATEST_YEAR = '2025';
+export const PRESIDENTIAL_YEARS = ['2010', '2016', '2022'];
+
+/** "MARCOS, BONGBONG" -> "Bongbong Marcos". */
+export function displayName(name: string): string {
+  const title = (s: string) => s.toLowerCase().replace(/(^|[\s\-'.])([a-zñ])/g, (_, a: string, b: string) => a + b.toUpperCase());
+  const i = name.indexOf(',');
+  return i < 0 ? title(name) : `${title(name.slice(i + 1).trim())} ${title(name.slice(0, i).trim())}`;
+}
+
+export const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

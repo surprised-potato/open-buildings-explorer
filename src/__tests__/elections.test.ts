@@ -1,0 +1,72 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { BarangayBundle } from '../utils/barangayData';
+import { buildProvince, regionalInputs } from '../reports/units';
+import { lguElectionFacts, ranked, sumElections, type ElectionsFile } from '../reports/elections';
+
+const readPath = <T,>(p: string): T | null => (existsSync(p) ? (JSON.parse(readFileSync(p, 'utf8')) as T) : null);
+const files: Array<[keyof BarangayBundle, string]> = [
+  ['analytics', 'barangay_analytics.json'], ['demographics', 'barangay_demographics.json'], ['population', 'building_population.json'],
+  ['place', 'place.json'], ['employment', 'barangay_employment.json'],
+];
+const bundle = (slug: string) =>
+  Object.fromEntries([['slug', slug], ...files.map(([k, f]) => [k, readPath(`public/data/${slug}/${f}`)])]) as unknown as BarangayBundle;
+const slugs = (JSON.parse(readFileSync('public/data/places.json', 'utf8')) as { places: Array<{ slug: string }> }).places.map((p) => p.slug);
+const file = readPath<ElectionsFile>('public/data/_region/elections.json');
+const province = buildProvince(
+  slugs.map(bundle),
+  'Negros Occidental',
+  regionalInputs(readPath('public/data/_region/power_use.json'), null, null, null, file),
+);
+
+describe.skipIf(!file)('election roll-ups', () => {
+  const lgu = (s: string) => province.lgus.find((u) => u.lgu === s)!;
+
+  it('national and provincial races add up from LGUs to districts to the province', () => {
+    for (const [year, race] of [['2022', 'president'], ['2025', 'senator'], ['2025', 'governor'], ['2016', 'vice-president']] as const) {
+      const lguSum = province.lgus.reduce((a, u) => a + (u.elections?.races[year]?.[race]?.total ?? 0), 0);
+      const distSum = province.districts.reduce((a, u) => a + (u.elections?.races[year]?.[race]?.total ?? 0), 0);
+      expect(distSum).toBe(lguSum);
+      expect(province.province.elections?.races[year]?.[race]?.total).toBe(lguSum);
+    }
+  });
+
+  it('a district\'s House race is the sum of its LGUs; 2013 uses the district totals', () => {
+    for (const d of province.districts) {
+      const sum = d.children.reduce((a, u) => a + (u.elections?.races['2022']?.house?.total ?? 0), 0);
+      expect(d.elections?.races['2022']?.house?.total).toBe(sum);
+      expect(d.elections?.races['2013']?.house?.total ?? 0).toBeGreaterThan(0);
+    }
+    const fifth = province.districts.find((d) => d.name === '5th District')!;
+    expect(ranked(fifth.elections?.races['2022']?.house)[0].votes).toBeGreaterThan(0);
+  });
+
+  it('Bacolod does not vote for governor', () => {
+    expect(lgu('bacolod').elections?.races['2025']?.governor).toBeUndefined();
+    expect(lgu('hinigaran').elections?.races['2025']?.governor?.total ?? 0).toBeGreaterThan(0);
+  });
+
+  it('local races roll up as counts: margins, uncontested races and offices won', () => {
+    for (const d of province.districts) {
+      const t = d.elections!.local['2025']!.mayor!;
+      const kids = d.children.map((u) => u.elections!.local['2025']!.mayor!);
+      expect(t.votes).toBe(kids.reduce((a, k) => a + k.votes, 0));
+      expect(t.margin).toBe(kids.reduce((a, k) => a + k.margin, 0));
+      expect(t.races).toBe(d.children.length);
+      expect(Object.values(t.partyWins).reduce((a, v) => a + v, 0)).toBe(d.children.length);
+    }
+    const p = province.province.elections!.local['2025']!.mayor!;
+    expect(p.races).toBe(32);
+    expect(p.uncontested).toBe(7); // Cadiz, Ilog, Pontevedra, Sagay, San Carlos, Toboso, Victorias
+    const bac = lgu('bacolod').elections!.local['2025']!.mayor!;
+    expect(bac.partyWins).toEqual({ NPC: 1 });
+    expect(bac.margin).toBe(157150 - 143307);
+  });
+
+  it('utility areas and barangays carry no elections; sums of nothing are null', () => {
+    expect(province.utilities.every((u) => !u.elections)).toBe(true);
+    expect(lgu('hinigaran').children.every((b) => !b.elections)).toBe(true);
+    expect(sumElections([null, undefined])).toBeNull();
+    expect(lguElectionFacts(undefined)).toBeNull();
+  });
+});
