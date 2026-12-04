@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { BarangayBundle } from '../utils/barangayData';
-import { buildProvince, regionalInputs } from '../reports/units';
+import { buildProvince, regionalInputs, resolveScope } from '../reports/units';
+import { ELECTION_VIEWS, electionsReport } from '../reports/electionsReport';
+import { reportToCsv } from '../reports/export';
 import { lguElectionFacts, ranked, sumElections, type ElectionsFile } from '../reports/elections';
 import { INDICATORS, INDICATOR_BY_ID, contextFor, lensIndicators, rankIndicator } from '../indicators/registry';
 
@@ -96,5 +98,25 @@ describe.skipIf(!file)('election roll-ups', () => {
     const ctx = contextFor(province, votes, b)!;
     expect(ctx.unit.lgu).toBe('hinigaran');
     expect(ctx.value).toBe(lgu('hinigaran').elections!.local['2025']!.mayor!.votes);
+  });
+
+  it('the Elections report builds in every view at province, LGU and barangay scope', () => {
+    const b = lgu('hinigaran').children[0];
+    for (const scope of [{ level: 'province' as const }, { level: 'lgu' as const, lgu: 'hinigaran' }, { level: 'barangay' as const, lgu: 'hinigaran', barangay: b.name }]) {
+      const data = resolveScope(province, scope);
+      for (const v of ELECTION_VIEWS) {
+        const out = electionsReport(data, v.id);
+        expect(out.sections.length, `${v.id} @ ${scope.level}`).toBeGreaterThan(0);
+        expect(reportToCsv(out)).toContain(out.title);
+      }
+    }
+    const local = electionsReport(resolveScope(province, { level: 'province' }), 'local');
+    expect(local.sections[0].table!.rows).toHaveLength(32);
+    expect(local.sections[0].table!.rows.find((r) => r[0] === 'Bacolod City')![1]).toBe('Greg Gasataya');
+    const brgy = electionsReport(resolveScope(province, { level: 'barangay', lgu: 'hinigaran', barangay: b.name }), 'local');
+    expect(brgy.subtitle).toContain('not');
+    const parties = electionsReport(resolveScope(province, { level: 'province' }), 'parties');
+    const won = parties.sections[0].table!.rows.reduce((a, r) => a + Number(r[r.length - 1]), 0);
+    expect(won).toBe(32);
   });
 });

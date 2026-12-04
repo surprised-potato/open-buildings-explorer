@@ -32,6 +32,7 @@ import { getRecordsState } from '../records/store';
 import { summarizeGovernanceRecords } from '../records/rptCalculator';
 import type { WatershedCandidates } from '../watershed/types';
 import { energyReport, type PowerPoints } from './energy';
+import { ELECTION_VIEWS, electionsReport } from './electionsReport';
 import type { ReportContext, ReportOutput, ReportSection, ReportTable, ReportTile, UnelectrifiedCluster } from './types';
 import { CLASS_LABELS, PURPOSE_LABELS, d, rankAmong, type ReportUnit, type ScopeData, type ScopeLevel } from './units';
 import { POP_CITATION, POP_LABEL } from '../utils/censusSource';
@@ -1413,6 +1414,14 @@ const energy: Topic = {
   build: ({ data, power }): ReportOutput => energyReport(power, data),
 };
 
+const elections: Topic = {
+  id: 'elections',
+  title: 'Elections',
+  description: 'Mayors, governors, House, president and senators, 2010–2025: results per city or municipality, by district and by party.',
+  views: () => ELECTION_VIEWS,
+  build: ({ data, view }): ReportOutput => electionsReport(data, view),
+};
+
 const water: Topic = {
   id: 'water',
   title: 'Water resources',
@@ -1599,7 +1608,7 @@ const water: Topic = {
   },
 };
 
-export const TOPICS: Topic[] = [overview, people, buildings, jobs, property, electricity, energy, hazards, water, business, mobility, roads, quality];
+export const TOPICS: Topic[] = [overview, people, buildings, jobs, property, electricity, energy, hazards, water, business, elections, mobility, roads, quality];
 
 export function findTopic(id: string | null | undefined): Topic {
   return TOPICS.find((t) => t.id === id) ?? TOPICS[0];
