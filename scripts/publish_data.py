@@ -94,9 +94,14 @@ def main() -> int:
     big = [(str(p.relative_to(DATA)), round(p.stat().st_size / 1e6)) for p in files if p.stat().st_size / 1e6 > FILE_LIMIT_MB]
     if big:
         raise SystemExit(f"Files over {FILE_LIMIT_MB} MB (GitHub rejects them): {big}")
-    if total > PAGES_LIMIT_MB * 0.95:
-        raise SystemExit(f"{total:.0f} MB is too close to the {PAGES_LIMIT_MB} MB Pages limit (the app adds a few MB); "
+    # The site is the app build plus this data; keep 2% headroom under GitHub's limit.
+    dist = REPO / "dist"
+    app_mb = (sum(p.stat().st_size for p in dist.rglob("*") if p.is_file() and "data" not in p.relative_to(dist).parts[:1]) / 1e6
+              if dist.exists() else 10.0)
+    if total + app_mb > PAGES_LIMIT_MB * 0.98:
+        raise SystemExit(f"{total:.0f} MB of data + {app_mb:.0f} MB of app is too close to the {PAGES_LIMIT_MB} MB Pages limit; "
                          "use --remote to publish to object storage instead")
+    print(f"Site about {total + app_mb:.0f} MB of the {PAGES_LIMIT_MB} MB Pages limit")
     if args.dry_run:
         return 0
     remote = git("remote", "get-url", "origin", cwd=REPO)
