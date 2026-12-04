@@ -66,12 +66,6 @@ const CHOROPLETH_OPTIONS: Array<{
   { value: 'pop_density_per_km2', label: 'Population density (whole area)' },
   { value: 'children_pct', label: 'Children (0–14)' },
   { value: 'seniors_pct', label: 'Seniors (60+)' },
-  { value: 'car_hh_pct', label: 'Car households' },
-  { value: 'poverty_pct', label: 'Poverty' },
-  { value: 'piped_water_pct', label: 'Piped water' },
-  { value: 'sanitation_pct', label: 'Sanitation' },
-  { value: 'cars_per_1000', label: 'Cars per 1,000' },
-  { value: 'pupils', label: 'School pupils' },
   { value: 'hospital_beds', label: 'Hospital beds' },
   { value: 'zonal_res_median', label: 'Land ₱ (res)' },
   { value: 'zonal_com_median', label: 'Land ₱ (com)' },
@@ -94,8 +88,7 @@ function formatMetricValue(
   const val = getMetricValue(row, metric);
   if (metric === 'building_density_per_km2') return `${Math.round(val).toLocaleString()}/km²`;
   if (metric === 'poi_count') return `${Math.round(val).toLocaleString()}`;
-  if (metric === 'pupils' || metric === 'hospital_beds') return `${Math.round(val).toLocaleString()}`;
-  if (metric === 'cars_per_1000') return `${val.toFixed(1)}/1,000`;
+  if (metric === 'hospital_beds') return `${Math.round(val).toLocaleString()}`;
   if (metric === 'zonal_res_median' || metric === 'zonal_com_median') {
     return val > 0 ? `₱${Math.round(val).toLocaleString()}` : '—';
   }

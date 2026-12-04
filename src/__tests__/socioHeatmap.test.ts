@@ -8,8 +8,8 @@ import {
 } from '../layers/builtins/socioHeatmapLayer';
 
 describe('socio heatmap layer', () => {
-  it('covers the seven NOSEPT metrics and modelled electricity use', () => {
-    expect(SOCIO_HEATMAP_METRICS.map((m) => m.value)).toEqual(['poor', 'car', 'moto', 'nopipe', 'nosan', 'pup', 'bed', 'kwh']);
+  it('covers only figures observed on buildings: residents, people in dark buildings, hospital beds', () => {
+    expect(SOCIO_HEATMAP_METRICS.map((m) => m.value)).toEqual(['res', 'dark', 'bed']);
     expect(socioHeatmapLayer.defaultVisible).toBe(false);
     expect(socioHeatmapLayer.category).toBe('civic');
   });
@@ -32,9 +32,9 @@ describe('socio heatmap layer', () => {
     });
   }
 
-  it('falls back to poor households for an unknown metric', () => {
+  it('falls back to residents for an unknown metric', () => {
     const paint = buildSocioHeatmapPaint(undefined, 'hi', 'dark', 1);
-    expect(JSON.stringify(paint['heatmap-weight'])).toContain('"poor"');
+    expect(JSON.stringify(paint['heatmap-weight'])).toContain('"res"');
   });
 
   for (const m of SOCIO_HEATMAP_METRICS) {

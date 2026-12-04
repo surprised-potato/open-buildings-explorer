@@ -11,8 +11,6 @@ export type BuildingColorMode =
   | 'population'
   | 'yearBuilt'
   | 'electricity'
-  | 'vehicles'
-  | 'poverty'
   | 'landValue'
   | 'hazard'
   | 'services';
@@ -59,7 +57,9 @@ export type PowerGridFilters = Record<PowerGridFilterKey, boolean>;
 /** Attribute the road inventory layer is coloured by. */
 export type RoadInventoryColorBy = 'class' | 'lanes' | 'surface' | 'speed' | 'jurisdiction' | 'confidence';
 /** NOSEPT 2022 estimate drawn by the socio heatmap layer (a field of the region mass tiles' heat layers). */
-export type SocioHeatmapMetric = 'poor' | 'car' | 'moto' | 'nopipe' | 'nosan' | 'pup' | 'bed' | 'kwh';
+/** Heatmap metrics: only figures observed on buildings or points (residents are the barangay census placed by
+ *  WorldPop; dark = residents of buildings without night light; bed = hospital beds). */
+export type SocioHeatmapMetric = 'res' | 'dark' | 'bed';
 
 export type BarangayChoroplethMetric =
   | 'off'
@@ -76,12 +76,6 @@ export type BarangayChoroplethMetric =
   | 'pop_density_built_per_km2'
   | 'children_pct'
   | 'seniors_pct'
-  | 'car_hh_pct'
-  | 'poverty_pct'
-  | 'piped_water_pct'
-  | 'sanitation_pct'
-  | 'cars_per_1000'
-  | 'pupils'
   | 'hospital_beds';
 
 export interface BarangayAnalyticsHub {

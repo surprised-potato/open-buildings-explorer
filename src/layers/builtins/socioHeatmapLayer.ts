@@ -75,14 +75,14 @@ export const socioHeatmapLayer: TwinLayerDefinition = {
   id: 'socio-heatmap',
   name: 'Household & Facility Heatmap',
   description:
-    'Kernel density of NOSEPT 2022 estimates: poor households, cars, motorcycles, households without piped water ' +
-    'or basic sanitation, school pupils, hospital beds and modelled electricity use. Needs the province-wide region tiles; shows nothing ' +
-    'where they are not deployed.',
+    'Kernel density of figures observed on buildings: residents, people in buildings without night light, and hospital ' +
+    'beds. Figures published only per LGU, utility or province are in the Lens map instead. Needs the province-wide ' +
+    'region tiles; shows nothing where they are not deployed.',
   category: 'civic',
   engine: 'maplibre',
   defaultVisible: false,
   defaultOpacity: 0.85,
-  legend: getSocioHeatmapLegend('poor', 'dark'),
+  legend: getSocioHeatmapLegend('res', 'dark'),
   maplibre(ctx) {
     const { map, visible, opacity, theme, socioHeatmapMetric } = ctx;
     const massUrl = regionFile('mass');

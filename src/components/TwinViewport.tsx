@@ -28,7 +28,6 @@ import { FOLLOW_DEBOUNCE_MS, FOLLOW_MIN_ZOOM, lguAt, loadLguOutlines } from '../
 import { PLACE_SLUG, getPlaceMeta, setActivePlace } from '../utils/place';
 import { idAt, loadBuildingPopulation, residentsAt } from '../utils/buildingPopulation';
 import { electrificationIdAt, loadBuildingElectrification } from '../utils/buildingElectrification';
-import { loadBuildingSocio, socioIdAt, socioPercents } from '../utils/buildingSocio';
 import { loadBuildingZonal, zonalIdAt, zonalValueAt } from '../utils/buildingZonal';
 import { hazardCodeAt, hazardIdAt, loadBuildingHazard } from '../utils/buildingHazard';
 import {
@@ -208,17 +207,6 @@ export function TwinViewport({
     () => loadBuildingElectrification(DATA_BASE),
     (map, t, i) => setMainBuildingState(map, electrificationIdAt(t, i), { el: t.cls[i] }),
     [theme]
-  );
-  // "Vehicles" / "Poverty": whole-percent car-household share 'cs' and poverty likelihood 'pv' (building_socio.bin).
-  useBuildingTablePaint(
-    mapRef,
-    (buildingColorMode === 'vehicles' || buildingColorMode === 'poverty') && perLguTiles,
-    () => loadBuildingSocio(DATA_BASE),
-    (map, t, i) => {
-      const v = socioPercents(t, i);
-      if (v) setMainBuildingState(map, socioIdAt(t, i), v);
-    },
-    [buildingColorMode, theme]
   );
   // "Hazards & DRRM": storm surge / low-lying exposure 'hz' (building_hazard.bin), on every building source.
   useBuildingTablePaint(

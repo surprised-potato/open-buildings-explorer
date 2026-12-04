@@ -31,8 +31,6 @@ const VALID_COLOR_MODES = new Set<BuildingColorMode>([
   'population',
   'yearBuilt',
   'electricity',
-  'vehicles',
-  'poverty',
 ]);
 
 function parseFinite(value: string | null): number | undefined {

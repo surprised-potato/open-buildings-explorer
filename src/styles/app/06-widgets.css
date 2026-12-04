@@ -348,3 +348,4 @@
 .lens-flow.flow-down { color: var(--accent, #38bdf8); }
 .lens-groups { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-size: 10.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .lens-context-title { margin: 12px 0 4px; font-size: 11px; font-weight: 600; color: var(--text-secondary, var(--text-muted)); text-transform: uppercase; letter-spacing: 0.04em; }
+.lens-map-levels { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 6px; margin-top: 6px; border-top: 1px solid var(--border-subtle); }

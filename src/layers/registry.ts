@@ -362,7 +362,8 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     () => initialUrlState.theme ?? persisted.theme ?? 'dark'
   );
   const [buildingColorMode, setBuildingColorMode] = useState<BuildingColorMode>(
-    () => initialUrlState.colorMode ?? persisted.buildingColorMode ?? 'class'
+    // 'vehicles' and 'poverty' were per-building spreads of LGU and province figures; they are gone.
+    () => initialUrlState.colorMode ?? (['vehicles', 'poverty'].includes(persisted.buildingColorMode as string) ? undefined : persisted.buildingColorMode) ?? 'class'
   );
   const [populationSource, setPopulationSource] = useState<PopulationSource>(
     () => initialUrlState.populationSource ?? persisted.populationSource ?? 'worldpop'
@@ -390,7 +391,7 @@ export function TwinStoreProvider({ children }: { children: ReactNode }) {
     () => persisted.roadInventoryColorBy ?? 'class'
   );
   const [socioHeatmapMetric, setSocioHeatmapMetric] = useState<SocioHeatmapMetric>(
-    () => persisted.socioHeatmapMetric ?? 'poor'
+    () => (['res', 'dark', 'bed'].includes(persisted.socioHeatmapMetric as string) ? persisted.socioHeatmapMetric! : 'res')
   );
   const [lensMapIndicator, setLensMapIndicator] = useState<string>(() => persisted.lensMapIndicator ?? 'poverty');
   const [terrainEnabled, setTerrainEnabledState] = useState<boolean>(

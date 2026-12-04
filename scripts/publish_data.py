@@ -49,6 +49,10 @@ def superseded_by_region() -> set[Path]:
         # Pipeline-only: nothing in the app reads these.
         out.update(p for p in place_dir.glob("campus_labels.geojson"))
         out.update(p for p in place_dir.glob("campus_members.json"))
+        # Per-building electricity weights: the app shows electricity sales per utility (_region/power_use.json),
+        # not split onto buildings (docs/data-audit.md), so only the pipeline reads them.
+        out.update(p for p in place_dir.glob("building_power.bin"))
+        out.update(p for p in place_dir.glob("building_power.json"))
         # The unelectrified clusters layer and the Reports panel both read the province file (_region/unelectrified_clusters.geojson).
         if (DATA / "_region" / "unelectrified_clusters.geojson").exists():
             out.update(p for p in place_dir.glob("unelectrified_clusters.geojson"))

@@ -16,8 +16,10 @@ Outputs: public/data/_region/
                             layer buildings (z14-15, stretched by the map beyond; original attributes + lgu, brgy, res,
                             res_wp, fy, el, zv, zt, hz)
          mass.pmtiles       mass (100 m cells, z11-13), mass_lo (400 m cells, z8-10), labels (z15),
-                            heat (100 m cell centres, z12-14) and heat_lo (400 m, z8-11) with NOSEPT sums per cell:
-                            hh, poor, car, moto, nopipe, nosan (households), pup (school pupils), bed (hospital beds), kwh (estimated electricity, kWh per year)
+                            heat (100 m cell centres, z12-14) and heat_lo (400 m, z8-11) with sums per cell of figures
+                            observed on buildings: res (residents), dark (residents of buildings without night light),
+                            bed (hospital beds). Figures published only per LGU, utility or province (poverty, vehicles,
+                            water, sanitation, enrolment, electricity sales) are not put on buildings (docs/data-audit.md)
          roads.pmtiles      roads (all classes, z12-16), roads_major (trunk to tertiary, z8-11)
          base.pmtiles       base (water and land use, z10-15)
          overlays.pmtiles   new_sites, hazards, transit (z10-16)
@@ -59,9 +61,9 @@ LAYER_ZOOMS = {
 MAGICS = {"BPOP": 0x504F5042, "BFSN": 0x4E534642, "BELE": 0x454C4542, "BZVL": 0x4C565A42, "BZHD": 0x44485A42,
           "BSOC": 0x434F5342, "BPWR": 0x52575042}
 ZONAL_VALUE_UNIT = 5
-# Per-cell sums for the heat / heat_lo point layers: households, poor households, cars, motorcycles, households
-# without piped water / basic sanitation, school pupils, hospital beds, estimated electricity use (kWh per year).
-HEAT_FIELDS = ("hh", "poor", "car", "moto", "nopipe", "nosan", "pup", "bed", "kwh")
+# Per-cell sums for the heat / heat_lo point layers: residents, residents of dark buildings, hospital beds.
+HEAT_FIELDS = ("res", "dark", "bed")
+DARK_CLASSES = (4, 5, 6)  # HREA classes: likely unelectrified, unelectrified and remote, remote without a score
 # Not used by the app; dropped to keep the buildings file under GitHub's 100 MB per-file limit.
 DROP_PROPS = {"mvt_id", "roof_shape", "roof_color", "facade_color", "orig_name", "orig_bclass", "subtype",
               # POI details come from building_pois.json, not the tiles
@@ -132,23 +134,6 @@ def uuid_key(fid: str) -> bytes | None:
         return None
 
 
-_POWER_FACTORS: dict[str, list[float]] | None = None
-
-
-def power_factors() -> dict[str, list[float]]:
-    """LGU slug -> kWh-per-weight factors by sales class (residential, commercial, industrial, public), from
-    _region/power_use.json (scripts/calibrate_power_use.py); empty when that file has not been built."""
-    global _POWER_FACTORS
-    if _POWER_FACTORS is None:
-        path = PUBLIC / "_region" / "power_use.json"
-        _POWER_FACTORS = {}
-        if path.exists():
-            d = json.loads(path.read_text(encoding="utf-8"))
-            for slug, v in (d.get("lgus") or {}).items():
-                f = (d.get("utilities", {}).get(v.get("utility")) or {}).get("factors")
-                if f:
-                    _POWER_FACTORS[slug] = [float(x) for x in f]
-    return _POWER_FACTORS
 
 
 class PlaceData:
@@ -166,21 +151,13 @@ class PlaceData:
             "el": table_columns(d / "building_electrification.bin", "BELE"),
             "zv": table_columns(d / "building_zonal.bin", "BZVL"),
             "hz": table_columns(d / "building_hazard.bin", "BZHD"),
-            "soc": table_columns(d / "building_socio.bin", "BSOC"),
-            "pw": table_columns(d / "building_power.bin", "BPWR"),
         }
-        # kWh per year of a building = weight x factor[sales class] of the utility serving this LGU
-        self.kwh_factors = power_factors().get(slug)
-        # School pupils (on the school's main building) and hospital beds, from facility_capacity.json
-        self.pupils: dict[bytes, float] = {}
+        # Hospital beds (a figure per hospital), from facility_capacity.json. School enrolment is published per LGU
+        # and is not put on buildings.
         self.beds: dict[bytes, float] = {}
         cap_path = d / "facility_capacity.json"
         if cap_path.exists():
             cap = json.loads(cap_path.read_text(encoding="utf-8"))
-            for bid, s in (cap.get("schools") or {}).items():
-                k = uuid_key(bid)
-                if k and s.get("total"):
-                    self.pupils[k] = self.pupils.get(k, 0.0) + float(s["total"])
             for bid, h in (cap.get("hospitals") or {}).items():
                 k = uuid_key(bid)
                 if k and h.get("beds"):
@@ -209,37 +186,18 @@ class PlaceData:
                         out[i]["brgy"] = self.barangays[b]
                 elif name == "wp":
                     out[i]["res_wp"] = round(float(cols["res"][r]), 1)
-                elif name == "soc":
-                    if int(cols["hh"][r]) > 0:  # only where people live
-                        out[i]["cs"] = int(cols["cs"][r])
-                        out[i]["pv"] = int(cols["pv"][r])
-                        for c in ("_hh", "_car", "_moto", "_pov", "_pipe", "_san"):
-                            out[i][c] = float(cols[c][r])
-                        # Per-building counts behind the heatmap, so buildings can be coloured by the same metric
-                        hh = float(cols["_hh"][r])
-                        for k, v in (("poor", hh * float(cols["_pov"][r])), ("car", float(cols["_car"][r])),
-                                     ("moto", float(cols["_moto"][r])), ("nopipe", hh * (1.0 - float(cols["_pipe"][r]))),
-                                     ("nosan", hh * (1.0 - float(cols["_san"][r])))):
-                            if round(v, 1) > 0:
-                                out[i][k] = round(v, 1)
-                elif name == "pw":
-                    if self.kwh_factors and float(cols["w"][r]) > 0:
-                        kwh = float(cols["w"][r]) * self.kwh_factors[int(cols["cls"][r]) & 3]
-                        out[i]["_kwh"] = kwh
-                        if kwh >= 1:
-                            out[i]["kwh"] = int(float(f"{kwh:.2g}"))  # two significant figures: few distinct values
                 elif name == "zv":
                     if int(cols["zv"][r]) > 0:
                         out[i]["zv"] = int(cols["zv"][r])
                     out[i]["zt"] = int(cols["zt"][r])
                 else:
                     out[i][name] = int(cols[name][r])
-        if self.pupils or self.beds:
+        for o in out:
+            if o.get("el") in DARK_CLASSES and o.get("res", 0.0) > 0:
+                o["dark"] = o["res"]
+        if self.beds:
             for i in range(len(keys)):
                 k = keys[i].tobytes()
-                if k in self.pupils:
-                    out[i]["_pupils"] = self.pupils[k]
-                    out[i]["pup"] = int(self.pupils[k])
                 if k in self.beds:
                     out[i]["_beds"] = self.beds[k]
                     out[i]["bed"] = int(self.beds[k])
@@ -265,7 +223,7 @@ def cell_polygon(cx: int, cy: int, size: float) -> dict[str, Any]:
 
 def _empty_cell() -> dict[str, Any]:
     return {"n": 0, "area": 0.0, "hsum": 0.0, "hn": 0, "res": 0.0, "res_wp": 0.0, "lit": 0, "scored": 0,
-            "socw": 0.0, "csw": 0.0, "pvw": 0.0, **dict.fromkeys(HEAT_FIELDS, 0.0), "cls": Counter(), "lgu": Counter()}
+            **dict.fromkeys(HEAT_FIELDS, 0.0), "cls": Counter(), "lgu": Counter()}
 
 
 class MassGrid:
@@ -289,22 +247,8 @@ class MassGrid:
             c["hn"] += area_m2
         c["res"] += attrs.get("res", 0.0)
         c["res_wp"] += attrs.get("res_wp", 0.0)
-        if "cs" in attrs and attrs.get("res", 0.0) > 0:
-            w = attrs["res"]
-            c["socw"] += w
-            c["csw"] += w * attrs["cs"]
-            c["pvw"] += w * attrs["pv"]
-        hh = attrs.get("_hh", 0.0)
-        if hh > 0:
-            c["hh"] += hh
-            c["poor"] += hh * attrs["_pov"]
-            c["car"] += attrs["_car"]
-            c["moto"] += attrs["_moto"]
-            c["nopipe"] += hh * (1.0 - attrs["_pipe"])
-            c["nosan"] += hh * (1.0 - attrs["_san"])
-        c["pup"] += attrs.get("_pupils", 0.0)
+        c["dark"] += attrs.get("dark", 0.0)
         c["bed"] += attrs.get("_beds", 0.0)
-        c["kwh"] += attrs.get("_kwh", 0.0)
         el = attrs.get("el")
         if el in (2, 3, 4, 5):
             c["scored"] += 1
@@ -321,7 +265,7 @@ class MassGrid:
             t = g.cells.get(key)
             if t is None:
                 t = g.cells[key] = _empty_cell()
-            for k in ("n", "area", "hsum", "hn", "res", "res_wp", "lit", "scored", "socw", "csw", "pvw", *HEAT_FIELDS):
+            for k in dict.fromkeys(("n", "area", "hsum", "hn", "res", "res_wp", "lit", "scored", *HEAT_FIELDS)):
                 t[k] += c[k]
             t["cls"].update(c["cls"])
             t["lgu"].update(c["lgu"])
@@ -342,13 +286,10 @@ class MassGrid:
             }
             if c["scored"]:
                 props["lit"] = round(c["lit"] / c["scored"], 2)
-            if c["socw"] > 0:
-                props["cs"] = round(c["csw"] / c["socw"])
-                props["pv"] = round(c["pvw"] / c["socw"])
             yield {"type": "Feature", "geometry": cell_polygon(cx, cy, self.size), "properties": props}
 
     def heat_points(self) -> Iterable[dict[str, Any]]:
-        """Cell centres with the NOSEPT sums (HEAT_FIELDS) for the kernel-density heatmap; zero fields are omitted
+        """Cell centres with the sums (HEAT_FIELDS) for the kernel-density heatmap; zero fields are omitted
         and empty cells skipped."""
         for (cx, cy), c in self.cells.items():
             props = {k: round(c[k]) for k in HEAT_FIELDS if round(c[k]) > 0}
@@ -687,7 +628,7 @@ def main() -> int:
             "lgu": "owner LGU slug", "brgy": "barangay name", "res": "residents, census-matched",
             "res_wp": "residents, WorldPop", "fy": "first-seen code (0 none, 1 by 2016, 2..8 = 2017..2023)",
             "el": "electricity class (0 no data, 1 after 2020, 2 lit, 3 uncertain, 4 dark, 5 dark remote, 6 remote unscored)",
-            "cs": "estimated % of households with a car (building_socio.bin)", "pv": "estimated % poverty likelihood",
+            "dark": "residents if the building is dark (el 4-6)", "bed": "hospital beds",
             "zv": "BIR zonal value PHP/m2", "zt": "zonal match tier", "hz": "bits 0-2 surge advisory, bit 3 low-lying",
         },
         "stats": stats,

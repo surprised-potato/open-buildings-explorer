@@ -70,20 +70,6 @@ export function getBuildingLegend(mode: BuildingColorMode, theme: BasemapTheme =
         sw('Outside this LGU', NEUTRAL.outside),
       ];
     }
-    case 'vehicles': {
-      const r = seqSteps(5, theme);
-      return [
-        ...VEHICLE_BREAKS.map((label, i) => sw(label, r[i])),
-        sw('Nobody lives here (est.)', NEUTRAL.none(theme)),
-        sw('Outside this LGU', NEUTRAL.outside),
-      ];
-    }
-    case 'poverty':
-      return [
-        ...POVERTY_BREAKS.map((label, i) => sw(label, POVERTY_COLORS[i])),
-        sw('Nobody lives here (est.)', NEUTRAL.none(theme)),
-        sw('Outside this LGU', NEUTRAL.outside),
-      ];
     case 'landValue':
       return [
         sw('< ₱500 / m²', '#1e3a5f'),
@@ -118,13 +104,6 @@ export function getBuildingLegend(mode: BuildingColorMode, theme: BasemapTheme =
   }
 }
 
-/** Households with at least one car (estimate, NOSEPT 2022 + BIR zonal values), whole percent. */
-const VEHICLE_BREAKS = ['Under 5% of households own a car', '5–10%', '10–20%', '20–35%', '35%+'];
-const VEHICLE_STOPS = [5, 10, 20, 35];
-/** Likelihood a household is below the poverty line (estimate, PSA 2018 small-area poverty by LGU). */
-const POVERTY_BREAKS = ['Under 10% poor', '10–20%', '20–30%', '30–45%', '45%+'];
-const POVERTY_STOPS = [10, 20, 30, 45];
-const POVERTY_COLORS = [STATUS.good, STATUS.warning, STATUS.serious, STATUS.critical, STATUS.severe];
 
 /**
  * Population mode has its own ramp (indigo, violet, pink, orange, yellow: the same hues as the Population
@@ -232,20 +211,6 @@ function buildBuildingColorExpression(
     // 5 unelectrified and remote, 6 remote without a settlement score; -1 = not in the table.
     const c = electricityColors(theme);
     baseExpr = ['match', bakedOrState('el', 'el'), ...c.flatMap((col, cls) => [cls, col]), NEUTRAL.outside];
-  } else if (mode === 'vehicles' || mode === 'poverty') {
-    // Whole-percent estimates per building (building_socio.bin): 'cs' car-owning household share, 'pv' poverty
-    // likelihood; -1 = nobody lives here or not in the table.
-    const isV = mode === 'vehicles';
-    const colors = isV ? seqSteps(5, theme) : POVERTY_COLORS;
-    const stops = isV ? VEHICLE_STOPS : POVERTY_STOPS;
-    baseExpr = [
-      'step',
-      bakedOrState(isV ? 'cs' : 'pv', isV ? 'cs' : 'pv'),
-      NEUTRAL.none(theme),
-      0,
-      colors[0],
-      ...stops.flatMap((s, i) => [s, colors[i + 1]]),
-    ];
   } else if (mode === 'landValue') {
     // Per-building BIR zonal land price per m² (PHP/m²) from feature-state 'zv' (matching the Voronoi ground surface).
     baseExpr = [
@@ -332,18 +297,6 @@ export function buildMassColorExpression(
     return [
       'step', ['get', populationSource === 'worldpop' ? 'res_wp' : 'res'],
       POPULATION_NONE(theme), 2, POPULATION_RAMP[0], 10, POPULATION_RAMP[1], 35, POPULATION_RAMP[2], 100, POPULATION_RAMP[3], 280, POPULATION_RAMP[4],
-    ] as unknown as ExpressionSpecification;
-  }
-  if (mode === 'vehicles' || mode === 'poverty') {
-    // Resident-weighted mean of the cell's buildings (whole percent).
-    const isV = mode === 'vehicles';
-    const colors = isV ? r : POVERTY_COLORS;
-    const stops = isV ? VEHICLE_STOPS : POVERTY_STOPS;
-    const key = isV ? 'cs' : 'pv';
-    return [
-      'case', ['has', key],
-      ['step', ['get', key], colors[0], ...stops.flatMap((s, i) => [s, colors[i + 1]])],
-      NEUTRAL.noData(theme),
     ] as unknown as ExpressionSpecification;
   }
   if (mode === 'electricity') {

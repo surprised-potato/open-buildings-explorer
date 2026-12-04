@@ -1,18 +1,18 @@
 /**
- * Picker for the lens map layer (palette popup): a lens, then one of its indicators. Indicators ranked at barangay
- * level colour barangays; the rest colour LGUs (see src/indicators/lensMap.ts).
+ * Picker for the lens map layer (palette popup): a lens, one of its indicators, and the level to draw it at
+ * (barangays, LGUs, districts or utility areas, never below the indicator's native unit; see src/indicators/lensMap.ts).
  */
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { useTwinStore } from '../layers/registry';
-import { INDICATOR_BY_ID, LENSES, type LensId } from '../indicators/registry';
-import { DEFAULT_LENS_MAP_INDICATOR, MAP_INDICATORS, lensMapLevel } from '../indicators/lensMap';
+import { LENSES, type Level, type LensId } from '../indicators/registry';
+import { LENS_MAP_LEVEL_LABELS, MAP_INDICATORS, lensMapChoice, lensMapLevel, lensMapLevels, parseLensMapChoice } from '../indicators/lensMap';
 
 /** Turn the lens map on with an indicator; the older barangay choropleth would paint under it, so it goes off. */
 export function useShowLensMap() {
   const { setLensMapIndicator, toggleLayer, barangayChoropleth, setBarangayChoropleth } = useTwinStore();
-  return (id: string) => {
-    setLensMapIndicator(id);
+  return (id: string, level?: Level) => {
+    setLensMapIndicator(lensMapChoice(id, level));
     if (barangayChoropleth !== 'off') setBarangayChoropleth('off');
     toggleLayer('lens-map', true);
   };
@@ -22,7 +22,7 @@ export function LensMapPicker() {
   const { lensMapIndicator, layerState, toggleLayer } = useTwinStore();
   const show = useShowLensMap();
   const on = Boolean(layerState['lens-map']?.visible);
-  const current = INDICATOR_BY_ID.get(lensMapIndicator) ?? INDICATOR_BY_ID.get(DEFAULT_LENS_MAP_INDICATOR)!;
+  const { indicator: current, level: currentLevel } = parseLensMapChoice(lensMapIndicator);
   const [lens, setLens] = useState<LensId>(current.lens);
   const items = MAP_INDICATORS.filter((i) => i.lens === lens);
 
@@ -60,11 +60,27 @@ export function LensMapPicker() {
               title={[i.source, i.note].filter(Boolean).join('\n')}
             >
               <span>{i.label}</span>
-              <span className="lens-map-item-level">{lensMapLevel(i) === 'barangay' ? 'barangays' : 'LGUs'}</span>
+              <span className="lens-map-item-level">{(active ? LENS_MAP_LEVEL_LABELS[currentLevel] : LENS_MAP_LEVEL_LABELS[lensMapLevel(i)]).toLowerCase()}</span>
             </button>
           );
         })}
       </div>
+      {on && current.lens === lens && lensMapLevels(current).length > 1 && (
+        <div className="lens-map-levels" role="radiogroup" aria-label="Draw at">
+          {lensMapLevels(current).map((l) => (
+            <button
+              key={l}
+              type="button"
+              role="radio"
+              aria-checked={l === currentLevel}
+              className={`lens-chip ${l === currentLevel ? 'active' : ''}`}
+              onClick={() => show(current.id, l)}
+            >
+              {LENS_MAP_LEVEL_LABELS[l]}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { INDICATOR_BY_ID } from '../indicators/registry';
-import { MAP_INDICATORS, ensureLensMapProvince, lensMapColorExpression, lensMapData, lensMapLegendLabels, lensMapLevel } from '../indicators/lensMap';
+import { MAP_INDICATORS, parseLensMapChoice, ensureLensMapProvince, lensMapColorExpression, lensMapData, lensMapLegendLabels, lensMapLevel } from '../indicators/lensMap';
 import { getLensMapLegend } from '../layers/builtins/lensMapLayer';
 import type { BarangayBundle } from '../utils/barangayData';
 import { buildProvince, regionalInputs } from '../reports/units';
@@ -22,7 +22,8 @@ const province = buildProvince(
   regionalInputs(
     readPath('public/data/_region/power_use.json'),
     readPath('public/data/_region/road_inventory_index.json'),
-    readPath('public/data/_region/travel_model_lgu_flows.json')
+    readPath('public/data/_region/travel_model_lgu_flows.json'),
+    readPath('public/data/_region/building_socio_summary.json')
   )
 );
 const boundaryKeys = (() => {
@@ -34,7 +35,11 @@ describe('lens map', () => {
   it('maps spread LGU figures by LGU, barangay-ranked ones by barangay', () => {
     expect(lensMapLevel(INDICATOR_BY_ID.get('poverty')!)).toBe('lgu');
     expect(lensMapLevel(INDICATOR_BY_ID.get('pop-density')!)).toBe('barangay');
-    expect(MAP_INDICATORS.every((i) => i.levels.includes('lgu'))).toBe(true);
+    expect(lensMapLevel(INDICATOR_BY_ID.get('mwh')!)).toBe('utility');
+    expect(MAP_INDICATORS.every((i) => i.levels.length > 0)).toBe(true);
+    expect(MAP_INDICATORS.map((i) => i.id)).not.toContain('cars-per-1000'); // province only
+    expect(parseLensMapChoice('poverty@barangay').level).toBe('lgu'); // never below its native unit
+    expect(parseLensMapChoice('poverty@district').level).toBe('district');
   });
 
   it('is empty until the province loads, then keys every boundary feature', async () => {
@@ -60,5 +65,19 @@ describe('lens map', () => {
     expect(expr[expr.length - 1]).toBe('#none');
     const bacolod = expr.indexOf('bacolod');
     expect(ramp).toContain(expr[bacolod + 1]);
+  });
+
+  it('colours each LGU with its district\'s value, classes over the 7 districts', async () => {
+    await ensureLensMapProvince(() => Promise.resolve(province));
+    const data = lensMapData('poverty@district')!;
+    expect(data.level).toBe('district');
+    expect(data.values.size).toBe(32);
+    expect(new Set(data.values.values()).size).toBe(7);
+    const pov = INDICATOR_BY_ID.get('poverty')!;
+    const d5 = province.districts.find((g) => g.name === '5th District')!;
+    expect(data.values.get('hinigaran')).toBe(pov.get(d5));
+    const util = lensMapData('mwh')!;
+    expect(util.level).toBe('utility');
+    expect(new Set(util.values.values()).size).toBe(3);
   });
 });

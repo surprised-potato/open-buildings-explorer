@@ -25,8 +25,9 @@ export function getLensMapLegend(data: LensMapData | null, theme: BasemapTheme):
   if (!data) return [{ label: 'Loading every LGU…', color: NEUTRAL.none(theme), shape: 'swatch' }];
   const ramp = lensMapRamp(theme);
   const dir = data.indicator.direction === 1 ? ' (higher is better)' : data.indicator.direction === -1 ? ' (higher is worse)' : '';
+  const by = data.level === 'district' ? ' by district' : data.level === 'utility' ? ' by utility area' : '';
   return [
-    ...lensMapLegendLabels(data).map((label, i) => ({ label: i === 0 ? `${data.indicator.label}${dir}: ${label.toLowerCase()}` : label, color: ramp[i], shape: 'swatch' as const })),
+    ...lensMapLegendLabels(data).map((label, i) => ({ label: i === 0 ? `${data.indicator.label}${by}${dir}: ${label.toLowerCase()}` : label, color: ramp[i], shape: 'swatch' as const })),
     { label: 'No value', color: NEUTRAL.noData(theme), shape: 'swatch' },
   ];
 }
@@ -49,7 +50,7 @@ function paint({ map, visible, opacity, theme, indicator }: Paint & { map: mapli
     [LENS_MAP_LGU_FILL_ID, 'lgu'],
   ] as const) {
     if (!map.getLayer(id)) continue;
-    const on = visible && Boolean(data) && data!.level === level;
+    const on = visible && Boolean(data) && (data!.level === 'barangay') === (level === 'barangay');
     map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
     if (on) {
       map.setPaintProperty(id, 'fill-color', color);

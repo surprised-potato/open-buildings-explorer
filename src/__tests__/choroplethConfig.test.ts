@@ -4,10 +4,11 @@ import { CHOROPLETH_CONFIG } from '../layers/builtins/boundariesLayer';
 describe('CHOROPLETH_CONFIG', () => {
   const entries = Object.entries(CHOROPLETH_CONFIG);
 
-  it('includes the NOSEPT 2022 barangay metrics', () => {
-    for (const m of ['car_hh_pct', 'poverty_pct', 'piped_water_pct', 'sanitation_pct', 'cars_per_1000', 'pupils', 'hospital_beds']) {
-      expect(CHOROPLETH_CONFIG).toHaveProperty(m);
+  it('has no barangay options for figures published per LGU or province (they are in the Lens map)', () => {
+    for (const m of ['car_hh_pct', 'poverty_pct', 'piped_water_pct', 'sanitation_pct', 'cars_per_1000', 'pupils']) {
+      expect(CHOROPLETH_CONFIG).not.toHaveProperty(m);
     }
+    expect(CHOROPLETH_CONFIG).toHaveProperty('hospital_beds');
   });
 
   it.each(entries)('%s has labels, a matching key and strictly ascending breaks', (key, cfg) => {

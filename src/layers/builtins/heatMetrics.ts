@@ -24,25 +24,22 @@ export interface SocioHeatmapMetricInfo {
 const dec = (v: number) => String(v);
 const grouped = (v: number) => v.toLocaleString('en-US');
 
+// Figures published only per LGU, utility or province (poverty, vehicles, water, sanitation, enrolment, kWh) are not
+// spread onto buildings, so they have no heatmap: see the Lens map for them at their own unit.
+// The scales are the cell sums' 95th percentile on the rebuilt tiles; the stops are the building quantiles.
 export const SOCIO_HEATMAP_METRICS: SocioHeatmapMetricInfo[] = [
-  { value: 'poor', label: 'Poor households', unit: 'households below the poverty line', scale: { hi: 6, lo: 20 }, buildingStops: [0.2, 0.4, 0.8, 1.5], format: dec },
-  { value: 'car', label: 'Cars', unit: 'private cars', scale: { hi: 8, lo: 27 }, buildingStops: [0.2, 0.4, 0.8, 1.5], format: dec },
-  { value: 'moto', label: 'Motorcycles', unit: 'private motorcycles', scale: { hi: 6, lo: 22 }, buildingStops: [0.2, 0.4, 0.8, 1.5], format: dec },
-  { value: 'nopipe', label: 'No piped water', unit: 'households without a level-3 connection', scale: { hi: 13, lo: 51 }, buildingStops: [0.4, 0.8, 1.5, 3], format: dec },
-  { value: 'nosan', label: 'No basic sanitation', unit: 'households without basic sanitation', scale: { hi: 7, lo: 24 }, buildingStops: [0.2, 0.4, 0.8, 1.5], format: dec },
-  { value: 'pup', label: 'School pupils', unit: 'enrolled pupils', scale: { hi: 1300, lo: 1700 }, buildingStops: [200, 400, 800, 1500], format: grouped },
+  { value: 'res', label: 'Residents', unit: 'residents (barangay census placed by WorldPop)', scale: { hi: 120, lo: 900 }, buildingStops: [3, 6, 12, 30], format: dec },
+  { value: 'dark', label: 'People in dark buildings', unit: 'residents of buildings without night light (HREA 2020)', scale: { hi: 40, lo: 250 }, buildingStops: [3, 6, 12, 30], format: dec },
   { value: 'bed', label: 'Hospital beds', unit: 'hospital beds', scale: { hi: 100, lo: 150 }, buildingStops: [25, 50, 100, 200], format: grouped },
-  // The scales are the cell sums' 95th percentile on the rebuilt tiles; the stops are the building quantiles.
-  { value: 'kwh', label: 'Electricity use', unit: 'kWh per year (modelled from utility sales, 2021)', scale: { hi: 40000, lo: 200000 }, buildingStops: [500, 1500, 5000, 20000], format: grouped },
 ];
 
 export function socioHeatmapMetricInfo(metric: SocioHeatmapMetric | undefined): SocioHeatmapMetricInfo {
   return SOCIO_HEATMAP_METRICS.find((m) => m.value === metric) ?? SOCIO_HEATMAP_METRICS[0];
 }
 
-/** Ramp of n steps per metric: blue for people and vehicles, orange for deprivation and electricity use. */
+/** Ramp of n steps per metric: blue for people and beds, orange for people without night light. */
 export function heatRamp(metric: SocioHeatmapMetric, theme: Theme, n: number): string[] {
-  const orange = metric === 'poor' || metric === 'nopipe' || metric === 'nosan' || metric === 'kwh';
+  const orange = metric === 'dark';
   return orange ? seqSteps(n, theme, SEQ_ORANGE) : seqSteps(n, theme);
 }
 

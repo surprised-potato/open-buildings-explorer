@@ -5,22 +5,20 @@
 import {
   ChartColumn,
   BedDouble,
-  Bike,
   Building2,
-  Car,
   ClipboardList,
   Construction,
-  Droplet,
   Droplets,
   Eye,
   FileJson,
   Flag,
   Flame,
   GraduationCap,
-  HandCoins,
   Landmark,
   Layers,
   Lightbulb,
+  LightbulbOff,
+  Users,
   Map as MapIcon,
   Moon,
   Play,
@@ -33,7 +31,6 @@ import {
   RotateCcw,
   Route,
   Signpost,
-  ShowerHead,
   SlidersHorizontal,
   Thermometer,
   Spline,
@@ -50,7 +47,7 @@ import {
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { LensMapPicker } from './LensMapPicker';
-import { INDICATOR_BY_ID } from '../indicators/registry';
+import { LENS_MAP_LEVEL_LABELS, parseLensMapChoice } from '../indicators/lensMap';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTwinStore } from '../layers/registry';
 import type { BasemapTheme, LayerCategory, TwinLayerDefinition } from '../layers/types';
@@ -110,14 +107,9 @@ const ELEVATION_VIEWS: Array<{ id: string; label: string; hint: string; icon: Lu
 const TINTS = ['dem-relief', 'dem-slope'];
 /** One icon per heatmap metric; the metric table itself (labels, units, colour stops) is in heatMetrics.ts. */
 const HEAT_ICONS: Record<SocioHeatmapMetric, LucideIcon> = {
-  poor: HandCoins,
-  car: Car,
-  moto: Bike,
-  nopipe: Droplet,
-  nosan: ShowerHead,
-  pup: GraduationCap,
+  res: Users,
+  dark: LightbulbOff,
   bed: BedDouble,
-  kwh: Zap,
 };
 const ELEVATION_LAYERS = ['terrain', ...ELEVATION_VIEWS.map((v) => v.id)];
 /** The plain network and the detailed inventory share one Roads icon. */
@@ -536,7 +528,10 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
                   tip={tipText(
                     'Lens map',
                     layerState['lens-map']?.visible
-                      ? `Showing ${INDICATOR_BY_ID.get(lensMapIndicator)?.label.toLowerCase() ?? 'an indicator'} by barangay or LGU.`
+                      ? (() => {
+                          const c = parseLensMapChoice(lensMapIndicator);
+                          return `Showing ${c.indicator.label.toLowerCase()} by ${LENS_MAP_LEVEL_LABELS[c.level].toLowerCase()}.`;
+                        })()
                       : 'Colour barangays or LGUs by any lens indicator: poverty, growth, roads, beds, electricity and more.'
                   )}
                   active={Boolean(layerState['lens-map']?.visible)}

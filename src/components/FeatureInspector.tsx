@@ -678,13 +678,13 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
           />
         )}
         {isBarangay && barangayName && inspectorMode === 'lenses' && (
-          <LensPanel scope={{ level: 'barangay', lgu: barangayPlace, barangay: barangayName }} onShowOnMap={showLensMap} mapped={lensMapOn ? lensMapIndicator : null} />
+          <LensPanel scope={{ level: 'barangay', lgu: barangayPlace, barangay: barangayName }} onShowOnMap={showLensMap} mapped={lensMapOn ? lensMapIndicator.split('@')[0] : null} />
         )}
         {isBarangay && barangayName && inspectorMode !== 'lenses' && (
           <BarangayInspector mode={inspectorMode} name={barangayName} place={barangayPlace} onFitBounds={onFitBounds} />
         )}
         {isLgu && lguLayerOn && inspectorMode === 'lenses' && (
-          <LensPanel scope={{ level: 'lgu', lgu: lguPlace }} onShowOnMap={showLensMap} mapped={lensMapOn ? lensMapIndicator : null} />
+          <LensPanel scope={{ level: 'lgu', lgu: lguPlace }} onShowOnMap={showLensMap} mapped={lensMapOn ? lensMapIndicator.split('@')[0] : null} />
         )}
         {isLgu && lguLayerOn && inspectorMode !== 'lenses' && (
           <LguInspector
