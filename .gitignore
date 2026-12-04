@@ -21,3 +21,6 @@ video/
 
 # generated data is published to the `data` branch by scripts/publish_data.py
 /public/data/
+
+# model weights (large, downloaded)
+ml/buildings/weights/
