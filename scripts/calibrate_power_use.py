@@ -77,7 +77,8 @@ def build(places: dict[str, dict], lgu_utility: dict[str, str], sales: dict[str,
         "checks": checks,
         "notes": ["kWh of a building = weight (building_power.bin) x factors[class] of its LGU's utility",
                   "Street lights, water systems and other lines that are not buildings are in unallocatedMwh",
-                  "NONECO class shares are the 2024 shares applied to 2021 sales (assumed); CENECO (NEPC) and NOCECO are 2021 actuals"],
+                  "Per-utility basis year: NEPC (CENECO) 2024 from its 2025-2034 PSPP Annex A (output x 2024 class shares); NOCECO 2021 actuals; NONECO 2021 sales with assumed 2024 class shares",
+                  "NEPC substation peaks (2024) are in substation_peaks.csv; the substation check currently covers NONECO only"],
     }
 
 

@@ -67,7 +67,7 @@ class CalibrationTests(unittest.TestCase):
         self.assertEqual(len(lgus), 32)
         self.assertEqual({r["utility"] for r in lgus}, {"CENECO", "NOCECO", "NONECO"})
         s = pu.utility_sales()
-        self.assertAlmostEqual(sum(s["CENECO"]["mwh"]) + s["CENECO"]["unallocated"], 809732.34, places=1)
+        self.assertAlmostEqual(sum(s["CENECO"]["mwh"]) + s["CENECO"]["unallocated"], 1062040.2, places=1)  # NEPC 2024: 1,061,934 MWh output x shares that sum to 100.01%
         self.assertTrue(s["NONECO"]["assumedShares"])
         self.assertFalse(s["CENECO"]["assumedShares"])
 

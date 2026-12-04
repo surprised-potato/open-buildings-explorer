@@ -252,7 +252,7 @@ export function energyReport(power: PowerPoints | null | undefined, data: ScopeD
       'Capacity is the DOE grid-connected list of 31 May 2024 (installed and dependable MW) joined to OpenStreetMap plants; WRI Global Power Plant Database v1.3 (CC BY 4.0) gives a second figure where sources disagree (see each plant in the inspector).',
       'Plants are counted in the LGU their site falls in. Plants outside the 32 LGUs (Negros Oriental, Panay, Cebu) are left out. Output is capacity, not generation; the Visayas grid is shared, so residents per MW is only a rough sense of local capacity.',
       'Planned and under-construction projects are on their own map layer (Power Projects), not in these totals.',
-      ...(use ? ['Electricity demand is modelled, not metered: each utility\'s reported 2021 sales by customer class (NOSEPT 2022 for CENECO/NEPC and NOCECO; NONECO\'s 2021 total with its 2024 class shares, assumed) are spread over its buildings by residents, floor area and building type. Street lights, water systems and other non-building lines are left out, and sugar mills are partly self-supplied.'] : []),
+      ...(use ? ['Electricity demand is modelled, not metered: each utility\'s reported sales by customer class (NEPC 2024 from its 2025-2034 PSPP; NOCECO 2021 from NOSEPT 2022; NONECO\'s 2021 total with its 2024 class shares, assumed) are spread over its buildings by residents, floor area and building type. Street lights, water systems and other non-building lines are left out, and sugar mills are partly self-supplied.'] : []),
     ],
   };
 }

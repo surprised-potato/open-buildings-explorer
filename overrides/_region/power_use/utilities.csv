@@ -1,9 +1,9 @@
 utility,year,sales_class,mwh_sold,source,note
-CENECO,2021,residential,429140.73,NOSEPT 2022 Table 13.2,NEPC took over the CENECO franchise (Bacolod Talisay Silay Bago Murcia D.S. Benedicto)
-CENECO,2021,commercial,72005.27,NOSEPT 2022 Table 13.2,
-CENECO,2021,industrial,300807.32,NOSEPT 2022 Table 13.2,
-CENECO,2021,public,0,NOSEPT 2022 Table 13.2,no separate public-buildings line; public buildings sit in commercial
-CENECO,2021,unallocated,7779.02,NOSEPT 2022 Table 13.2,street lights
+CENECO,2024,residential,572594.81,NEPC 2025-2034 PSPP Annex A,2024 MWh output 1061934 x 53.92% class share; 2021 NOSEPT actual was 429141
+CENECO,2024,commercial,239466.12,NEPC 2025-2034 PSPP Annex A,2024 MWh output 1061934 x 22.55% class share; 2021 NOSEPT actual was 72005
+CENECO,2024,industrial,241059.02,NEPC 2025-2034 PSPP Annex A,2024 MWh output 1061934 x 22.70% class share; 2021 NOSEPT actual was 300807
+CENECO,2024,public,0.00,NEPC 2025-2034 PSPP Annex A,no separate public-buildings line; public buildings sit in commercial
+CENECO,2024,unallocated,8920.25,NEPC 2025-2034 PSPP Annex A,1061934 MWh output x 0.84% others (street lights etc); 2021 actual was 7779 MWh street lights
 NOCECO,2021,residential,193201.00,NOSEPT 2022 Table 13.2,residential 187993 plus BAPA 5208 (barangay power associations serve households)
 NOCECO,2021,commercial,43813.00,NOSEPT 2022 Table 13.2,
 NOCECO,2021,industrial,26002.00,NOSEPT 2022 Table 13.2,industrial and large load
