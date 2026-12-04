@@ -14,8 +14,9 @@ import { DATA_BASE } from '../utils/appBase';
 
 export const DEFAULT_LENS_MAP_INDICATOR = 'poverty';
 
-/** Every indicator that exists below the province can be mapped. */
-export const MAP_INDICATORS: Indicator[] = INDICATORS.filter((i) => i.levels.length > 0);
+/** Every indicator that exists below the province can be mapped (a function: candidate and party indicators are
+ *  registered when the province loads). */
+export const mapIndicators = (): Indicator[] => INDICATORS.filter((i) => i.levels.length > 0);
 
 const LEVEL_ORDER: Level[] = ['barangay', 'lgu', 'district', 'utility'];
 export const LENS_MAP_LEVEL_LABELS: Record<Level, string> = { barangay: 'Barangays', lgu: 'LGUs', district: 'Districts', utility: 'Utility areas' };

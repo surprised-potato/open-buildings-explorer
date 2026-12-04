@@ -48,7 +48,8 @@ describe('indicator registry', () => {
   });
 
   it('every lens has LGU indicators; barangay lenses leave out the LGU-only ones', () => {
-    for (const l of LENSES) expect(lensIndicators(l.id, 'lgu').length).toBeGreaterThan(0);
+    // national-vote is filled from the election results when a province with them is built.
+    for (const l of LENSES.filter((x) => x.id !== 'national-vote')) expect(lensIndicators(l.id, 'lgu').length).toBeGreaterThan(0);
     expect(lensIndicators('transport', 'barangay').map((i) => i.id)).not.toContain('road-km');
     expect(lensesAt('barangay').length).toBeLessThanOrEqual(LENSES.length);
   });

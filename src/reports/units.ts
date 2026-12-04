@@ -639,7 +639,19 @@ export interface ProvinceData {
   landcoverLabels: Record<string, string>;
 }
 
+const provinceListeners: Array<(p: ProvinceData) => void> = [];
+/** Called with every province built (the indicator registry names candidate and party indicators from it). */
+export function onProvinceBuilt(fn: (p: ProvinceData) => void): void {
+  provinceListeners.push(fn);
+}
+
 export function buildProvince(bundles: BarangayBundle[], name = 'Negros Occidental', regional?: RegionalInputs): ProvinceData {
+  const p = buildProvinceData(bundles, name, regional);
+  for (const fn of provinceListeners) fn(p);
+  return p;
+}
+
+function buildProvinceData(bundles: BarangayBundle[], name: string, regional?: RegionalInputs): ProvinceData {
   const lgus = bundles.filter((b) => b.analytics).map((b) => lguUnit(b, regional)).sort((a, b) => a.name.localeCompare(b.name));
   const bbox = lgus.reduce<[number, number, number, number] | null>((acc, u) => {
     if (!u.bbox) return acc;

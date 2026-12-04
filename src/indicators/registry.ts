@@ -15,7 +15,8 @@
  */
 import { DARK_CLASSES } from '../utils/barangayData';
 import { POP_LABEL } from '../utils/censusSource';
-import { d, type ProvinceData, type ReportUnit, type UnitLevel } from '../reports/units';
+import { d, onProvinceBuilt, type ProvinceData, type ReportUnit, type UnitLevel } from '../reports/units';
+import { LATEST_YEAR, PRESIDENTIAL_YEARS, adults18, displayName, ranked, slugOf, type LocalRace, type RaceId } from '../reports/elections';
 
 export type LensId =
   | 'people'
@@ -27,7 +28,9 @@ export type LensId =
   | 'transport'
   | 'energy'
   | 'water'
-  | 'hazards';
+  | 'hazards'
+  | 'elections'
+  | 'national-vote';
 
 export interface Lens {
   id: LensId;
@@ -46,6 +49,14 @@ export const LENSES: Lens[] = [
   { id: 'energy', label: 'Energy', description: 'Night-light electricity access and estimated electricity use.' },
   { id: 'water', label: 'Water & sanitation', description: 'Piped water and basic sanitation.' },
   { id: 'hazards', label: 'Hazards & environment', description: 'Storm surge, low-lying land and tree cover.' },
+  {
+    id: 'elections', label: 'Elections: local',
+    description: 'Votes cast, how close the mayor races were, and votes and offices by party (counted per city or municipality, 2010–2025).',
+  },
+  {
+    id: 'national-vote', label: 'Elections: national',
+    description: 'Vote shares of the leading candidates for president, vice president and senator in this province (partial counts of national races).',
+  },
 ];
 
 export type Kind = 'M' | 'E' | 'A' | 'N';
@@ -78,6 +89,8 @@ export interface Indicator {
   flow: Flow;
   /** Exists at LGU level but does not roll up to groups (the travel model's inter-LGU trips). */
   lguOnly?: boolean;
+  /** Groupings an LGU level rolls up to (default both). Elections use districts only. */
+  groups?: Level[];
   direction: Direction;
   tier: Tier;
   source: string;
@@ -347,13 +360,13 @@ const DEFS: Def[] = [
   },
   {
     id: 'kwh-per-resident', lens: 'energy', label: 'Electricity use per resident', unit: 'kWh per year', format: 'count', kind: 'A',
-    rollup: 'ratio', levels: UTILITY, rankAt: UTILITY, direction: 0, tier: 'B', source: 'Utility sales 2021 by class (NOSEPT 13.2, NONECO PSPP)',
+    rollup: 'ratio', levels: UTILITY, rankAt: UTILITY, direction: 0, tier: 'B', source: 'Utility sales by class (NEPC PSPP 2024; NOSEPT 13.2 2021; NONECO PSPP)',
     note: 'Published per utility. LGUs and barangays show their utility\'s figure.',
     get: (u) => when(u.facts.has.power > 0, per(u.facts.mwh * 1000, u.facts.population)),
   },
   {
     id: 'mwh', lens: 'energy', label: 'Estimated electricity use', unit: 'per year', format: 'mwh', kind: 'A', rollup: 'sum',
-    levels: UTILITY, rankAt: UTILITY, direction: 0, tier: 'A', source: 'Utility sales 2021 by class (NOSEPT 13.2, NONECO PSPP)',
+    levels: UTILITY, rankAt: UTILITY, direction: 0, tier: 'A', source: 'Utility sales by class (NEPC PSPP 2024; NOSEPT 13.2 2021; NONECO PSPP)',
     note: 'Published per utility. LGUs and barangays show their utility\'s figure.',
     get: (u) => when(u.facts.has.power > 0, u.facts.mwh),
   },
@@ -394,15 +407,148 @@ const DEFS: Def[] = [
 ];
 
 /** An LGU level rolls up to the districts and utility areas (both partition the LGUs). */
-const withGroups = (lv: Level[], lguOnly?: boolean): Level[] =>
-  lv.includes('lgu') && !lguOnly ? [...new Set<Level>([...lv, 'district', 'utility'])] : lv;
+const withGroups = (lv: Level[], lguOnly?: boolean, groups: Level[] = ['district', 'utility']): Level[] =>
+  lv.includes('lgu') && !lguOnly ? [...new Set<Level>([...lv, ...groups])] : lv;
 
-export const INDICATORS: Indicator[] = DEFS.map((def) => {
+const finish = (def: Def): Indicator => {
   const [native, flow] = PROVENANCE[def.id] ?? ['building', 'up'];
-  return { ...def, native, flow, levels: withGroups(def.levels, def.lguOnly), rankAt: withGroups(def.rankAt, def.lguOnly) };
-});
+  return { ...def, native, flow, levels: withGroups(def.levels, def.lguOnly, def.groups), rankAt: withGroups(def.rankAt, def.lguOnly, def.groups) };
+};
+
+export const INDICATORS: Indicator[] = DEFS.map(finish);
 
 export const INDICATOR_BY_ID = new Map(INDICATORS.map((i) => [i.id, i]));
+
+// ------------------------------------------------------------------ elections
+// Counted per city or municipality (native LGU), summed to congressional districts and the province; never to
+// barangays (no precinct data) or utility areas (not an electoral grouping). Neutral: no direction, ranked by size.
+const ELECTION_SOURCE = 'COMELEC results via OpenHalalan (2010–2025)';
+const DISTRICTS_ONLY: Level[] = ['district'];
+const localT = (u: ReportUnit, year: string, race: LocalRace = 'mayor') => u.elections?.local[year]?.[race];
+const raceShare = (u: ReportUnit, year: string, race: RaceId, name: string) => {
+  const t = u.elections?.races[year]?.[race];
+  return t && t.total > 0 ? (100 * (t.votes[name] ?? 0)) / t.total : null;
+};
+const ELECTION_DEFS: Def[] = [
+  {
+    id: 'votes-cast', lens: 'elections', label: `Votes cast for mayor (${LATEST_YEAR})`, format: 'count', kind: 'N', rollup: 'sum',
+    levels: LGU, rankAt: LGU, groups: DISTRICTS_ONLY, direction: 0, tier: 'A', source: ELECTION_SOURCE,
+    note: 'Votes in the mayor race: close to ballots cast, less blank votes.',
+    get: (u) => fin(localT(u, LATEST_YEAR)?.votes),
+  },
+  {
+    id: 'votes-change', lens: 'elections', label: 'Change in votes cast for mayor, 2022–2025', format: 'pct', kind: 'N', rollup: 'ratio',
+    levels: LGU, rankAt: LGU, groups: DISTRICTS_ONLY, direction: 0, tier: 'A', source: ELECTION_SOURCE,
+    get: (u) => {
+      const a = localT(u, '2022')?.votes;
+      const b = localT(u, LATEST_YEAR)?.votes;
+      return a && b ? (100 * (b - a)) / a : null;
+    },
+  },
+  {
+    id: 'turnout-proxy', lens: 'elections', label: `Votes for mayor per 100 residents aged 18+ (${LATEST_YEAR})`, format: 'decimal', kind: 'N',
+    rollup: 'ratio', levels: LGU, rankAt: LGU, groups: DISTRICTS_ONLY, direction: 0, tier: 'C',
+    source: `${ELECTION_SOURCE}; PSA 2024 ages`,
+    note: 'A turnout proxy: no registered-voter counts. Blank votes and residents who cannot vote make it differ from turnout.',
+    get: (u) => {
+      const v = localT(u, LATEST_YEAR)?.votes;
+      const a = adults18(u.facts.ages);
+      return v && a > 0 ? (100 * v) / a : null;
+    },
+  },
+  {
+    id: 'mayor-margin', lens: 'elections', label: `Mayor's winning margin (${LATEST_YEAR})`, unit: 'points', format: 'decimal', kind: 'N',
+    rollup: 'ratio', levels: LGU, rankAt: LGU, groups: DISTRICTS_ONLY, direction: 0, tier: 'A', source: ELECTION_SOURCE,
+    note: 'Winner minus runner-up, as a share of the votes; 100 where uncontested. Districts: summed margins ÷ summed votes.',
+    get: (u) => {
+      const t = localT(u, LATEST_YEAR);
+      return t && t.votes > 0 ? (100 * t.margin) / t.votes : null;
+    },
+  },
+  {
+    id: 'uncontested', lens: 'elections', label: 'Uncontested mayor races, 2010–2025', format: 'count', kind: 'N', rollup: 'sum',
+    levels: LGU, rankAt: LGU, groups: DISTRICTS_ONLY, direction: 0, tier: 'A', source: ELECTION_SOURCE,
+    note: '2010 is missing for 5 LGUs.',
+    get: (u) => (u.elections ? Object.values(u.elections.local).reduce((a, r) => a + (r.mayor?.uncontested ?? 0), 0) : null),
+  },
+  {
+    id: 'independent-share', lens: 'elections', label: `Votes for independents, mayor and vice mayor (${LATEST_YEAR})`, format: 'pct', kind: 'N',
+    rollup: 'share', levels: LGU, rankAt: LGU, groups: DISTRICTS_ONLY, direction: 0, tier: 'A', source: ELECTION_SOURCE,
+    get: (u) => {
+      const m = localT(u, LATEST_YEAR);
+      const v = localT(u, LATEST_YEAR, 'vice-mayor');
+      const tot = (m?.votes ?? 0) + (v?.votes ?? 0);
+      return tot > 0 ? (100 * ((m?.partyVotes.IND ?? 0) + (v?.partyVotes.IND ?? 0))) / tot : null;
+    },
+  },
+];
+for (const def of ELECTION_DEFS) PROVENANCE[def.id] = ['lgu', 'up'];
+for (const ind of ELECTION_DEFS.map(finish)) {
+  INDICATORS.push(ind);
+  INDICATOR_BY_ID.set(ind.id, ind);
+}
+
+const register = (def: Def) => {
+  if (INDICATOR_BY_ID.has(def.id)) return;
+  PROVENANCE[def.id] = ['lgu', 'up'];
+  const ind = finish(def);
+  INDICATORS.push(ind);
+  INDICATOR_BY_ID.set(ind.id, ind);
+};
+
+/**
+ * Candidate and party indicators, named from the results once the province is built: the province's top 3 for
+ * president and vice president (2010, 2016, 2022), its top 12 senators (2022, 2025), and the mayor vote share and
+ * mayoralties won of each party that won a mayoralty (2022, 2025).
+ */
+export function registerElectionIndicators(p: ProvinceData): void {
+  const e = p.province.elections;
+  if (!e) return;
+  const races: Array<[string, RaceId, number]> = [
+    ...PRESIDENTIAL_YEARS.flatMap((y) => [[y, 'president', 3], [y, 'vice-president', 3]] as Array<[string, RaceId, number]>),
+    ['2022', 'senator', 12],
+    ['2025', 'senator', 12],
+  ];
+  for (const [year, race, top] of races) {
+    const label = race === 'president' ? 'President' : race === 'vice-president' ? 'Vice President' : 'Senator';
+    for (const c of ranked(e.races[year]?.[race]).slice(0, top)) {
+      register({
+        id: `vote-${year}-${race}-${slugOf(c.name)}`, lens: 'national-vote', label: `${year} ${label}: ${displayName(c.name)}`,
+        unit: 'of votes', format: 'pct', kind: 'N', rollup: 'share', levels: LGU, rankAt: LGU, groups: DISTRICTS_ONLY,
+        direction: 0, tier: 'A', source: ELECTION_SOURCE,
+        note: `${c.party || 'No party recorded'}. Share of this race's votes counted in the place (a partial count of a national race).`,
+        get: (u) => raceShare(u, year, race, c.name),
+      });
+    }
+  }
+  for (const year of ['2022', LATEST_YEAR]) {
+    const t = e.local[year]?.mayor;
+    if (!t) continue;
+    const parties = Object.entries(t.partyWins).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+    for (const party of parties) {
+      const name = p.elections?.parties[party] ?? party;
+      register({
+        id: `mayor-party-${year}-${slugOf(party)}`, lens: 'elections', label: `Mayor votes: ${name} (${year})`, unit: 'of votes',
+        format: 'pct', kind: 'N', rollup: 'share', levels: LGU, rankAt: LGU, groups: DISTRICTS_ONLY, direction: 0, tier: 'A',
+        source: ELECTION_SOURCE, note: 'Party as filed; a ticket with United Negros Alliance counts under the national party.',
+        get: (u) => {
+          const m = u.elections?.local[year]?.mayor;
+          return m && m.votes > 0 ? (100 * (m.partyVotes[party] ?? 0)) / m.votes : null;
+        },
+      });
+      register({
+        id: `mayors-won-${year}-${slugOf(party)}`, lens: 'elections', label: `Mayoralties won: ${name} (${year})`, format: 'count',
+        kind: 'N', rollup: 'sum', levels: LGU, rankAt: DISTRICTS_ONLY, groups: DISTRICTS_ONLY, direction: 0, tier: 'A',
+        source: ELECTION_SOURCE, note: 'Counted per district; an LGU shows 1 or 0.',
+        get: (u) => {
+          const m = u.elections?.local[year]?.mayor;
+          return m ? m.partyWins[party] ?? 0 : null;
+        },
+      });
+    }
+  }
+}
+onProvinceBuilt(registerElectionIndicators);
 
 /** Order of units from small to large; districts and utility areas are both groups of LGUs. */
 export const NATIVE_ORDER: Record<Native | Level | 'province', number> = {

@@ -3,10 +3,10 @@
  * (barangays, LGUs, districts or utility areas, never below the indicator's native unit; see src/indicators/lensMap.ts).
  */
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTwinStore } from '../layers/registry';
 import { LENSES, type Level, type LensId } from '../indicators/registry';
-import { LENS_MAP_LEVEL_LABELS, MAP_INDICATORS, lensMapChoice, lensMapLevel, lensMapLevels, parseLensMapChoice } from '../indicators/lensMap';
+import { LENS_MAP_LEVEL_LABELS, ensureLensMapProvince, mapIndicators, useLensMapProvince, lensMapChoice, lensMapLevel, lensMapLevels, parseLensMapChoice } from '../indicators/lensMap';
 
 /** Turn the lens map on with an indicator; the older barangay choropleth would paint under it, so it goes off. */
 export function useShowLensMap() {
@@ -24,7 +24,12 @@ export function LensMapPicker() {
   const on = Boolean(layerState['lens-map']?.visible);
   const { indicator: current, level: currentLevel } = parseLensMapChoice(lensMapIndicator);
   const [lens, setLens] = useState<LensId>(current.lens);
-  const items = MAP_INDICATORS.filter((i) => i.lens === lens);
+  // Candidate and party indicators are named from the results, so they appear once the province has loaded.
+  const loaded = useLensMapProvince();
+  const items = mapIndicators().filter((i) => i.lens === lens);
+  useEffect(() => {
+    if (!loaded && (lens === 'elections' || lens === 'national-vote')) void ensureLensMapProvince().catch(() => undefined);
+  }, [lens, loaded]);
 
   return (
     <div className="lens-map-picker">
@@ -48,6 +53,7 @@ export function LensMapPicker() {
         </button>
       </div>
       <div className="lens-map-picker-list" role="group" aria-label="Indicators">
+        {!items.length && <p className="insp-chart-note">Loading every LGU…</p>}
         {items.map((i) => {
           const active = on && i.id === current.id;
           return (

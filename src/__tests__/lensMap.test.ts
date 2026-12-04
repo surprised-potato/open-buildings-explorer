@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { INDICATOR_BY_ID } from '../indicators/registry';
-import { MAP_INDICATORS, parseLensMapChoice, ensureLensMapProvince, lensMapColorExpression, lensMapData, lensMapLegendLabels, lensMapLevel } from '../indicators/lensMap';
+import { mapIndicators, parseLensMapChoice, ensureLensMapProvince, lensMapColorExpression, lensMapData, lensMapLegendLabels, lensMapLevel } from '../indicators/lensMap';
 import { getLensMapLegend } from '../layers/builtins/lensMapLayer';
 import type { BarangayBundle } from '../utils/barangayData';
 import { buildProvince, regionalInputs } from '../reports/units';
@@ -36,8 +36,8 @@ describe('lens map', () => {
     expect(lensMapLevel(INDICATOR_BY_ID.get('poverty')!)).toBe('lgu');
     expect(lensMapLevel(INDICATOR_BY_ID.get('pop-density')!)).toBe('barangay');
     expect(lensMapLevel(INDICATOR_BY_ID.get('mwh')!)).toBe('utility');
-    expect(MAP_INDICATORS.every((i) => i.levels.length > 0)).toBe(true);
-    expect(MAP_INDICATORS.map((i) => i.id)).not.toContain('cars-per-1000'); // province only
+    expect(mapIndicators().every((i) => i.levels.length > 0)).toBe(true);
+    expect(mapIndicators().map((i) => i.id)).not.toContain('cars-per-1000'); // province only
     expect(parseLensMapChoice('poverty@barangay').level).toBe('lgu'); // never below its native unit
     expect(parseLensMapChoice('poverty@district').level).toBe('district');
   });

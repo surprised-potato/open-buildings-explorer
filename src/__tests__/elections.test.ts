@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { BarangayBundle } from '../utils/barangayData';
 import { buildProvince, regionalInputs } from '../reports/units';
 import { lguElectionFacts, ranked, sumElections, type ElectionsFile } from '../reports/elections';
+import { INDICATORS, INDICATOR_BY_ID, contextFor, lensIndicators, rankIndicator } from '../indicators/registry';
 
 const readPath = <T,>(p: string): T | null => (existsSync(p) ? (JSON.parse(readFileSync(p, 'utf8')) as T) : null);
 const files: Array<[keyof BarangayBundle, string]> = [
@@ -68,5 +69,32 @@ describe.skipIf(!file)('election roll-ups', () => {
     expect(lgu('hinigaran').children.every((b) => !b.elections)).toBe(true);
     expect(sumElections([null, undefined])).toBeNull();
     expect(lguElectionFacts(undefined)).toBeNull();
+  });
+
+  it('registers candidate and party indicators, only at LGU and district level', () => {
+    const elections = INDICATORS.filter((i) => i.lens === 'elections' || i.lens === 'national-vote');
+    expect(elections.length).toBeGreaterThan(20);
+    for (const i of elections) {
+      expect(i.levels).not.toContain('barangay');
+      expect(i.levels).not.toContain('utility');
+      expect(i.native).toBe('lgu');
+    }
+    const ids = lensIndicators('national-vote', 'lgu').map((i) => i.id);
+    expect(ids.some((id) => id.startsWith('vote-2022-president-'))).toBe(true);
+    expect(lensIndicators('elections', 'lgu').map((i) => i.id)).toContain('mayor-party-2025-npc');
+    expect(lensIndicators('elections', 'utility')).toHaveLength(0);
+  });
+
+  it('ranks districts on votes cast; a barangay sees its LGU\'s figure', () => {
+    const votes = INDICATOR_BY_ID.get('votes-cast')!;
+    const d = province.districts[0];
+    expect(rankIndicator(votes, d, province.districts)?.of).toBe(7);
+    const margin = INDICATOR_BY_ID.get('mayor-margin')!;
+    const t = d.elections!.local['2025']!.mayor!;
+    expect(margin.get(d)).toBeCloseTo((100 * t.margin) / t.votes, 9);
+    const b = lgu('hinigaran').children[0];
+    const ctx = contextFor(province, votes, b)!;
+    expect(ctx.unit.lgu).toBe('hinigaran');
+    expect(ctx.value).toBe(lgu('hinigaran').elections!.local['2025']!.mayor!.votes);
   });
 });
