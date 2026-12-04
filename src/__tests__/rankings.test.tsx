@@ -24,7 +24,8 @@ const province = buildProvince(
   regionalInputs(
     readPath('public/data/_region/power_use.json'),
     readPath('public/data/_region/road_inventory_index.json'),
-    readPath('public/data/_region/travel_model_lgu_flows.json')
+    readPath('public/data/_region/travel_model_lgu_flows.json'),
+    readPath('public/data/_region/building_socio_summary.json')
   )
 );
 
@@ -87,5 +88,31 @@ describe('rankings view', () => {
     fireEvent.click(within(rows()[0]).getByRole('button'));
     expect(opened).toHaveLength(1);
     expect(screen.getByRole('img', { name: /by LGU/ }).querySelectorAll('path.rankings-lgu')).toHaveLength(province.lgus.length);
+  });
+
+  it('switches to districts and utility areas, colouring each LGU by its group', () => {
+    window.localStorage.removeItem('twin.rankingsLevel');
+    window.localStorage.setItem('twin.rankingsLens', 'water');
+    const shapes = province.lgus.map((u, i) => ({ lgu: u.lgu!, rings: [[[i, 0], [i + 1, 0], [i + 1, 1], [i, 0]] as Array<[number, number]>] }));
+    render(createElement(RankingsView, { province, shapes }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Districts' }));
+    const rows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows()).toHaveLength(7);
+    expect(screen.getByRole('button', { name: /Households with piped water/ })).toBeTruthy();
+    const svg = screen.getByRole('img', { name: /by districts/ });
+    const fills = new Set([...svg.querySelectorAll('path.rankings-lgu')].map((p) => p.getAttribute('fill')));
+    expect(fills.size).toBeLessThanOrEqual(6); // 7 districts in 5 classes (+ no data)
+    fireEvent.click(screen.getByRole('radio', { name: 'Utility areas' }));
+    expect(rows()).toHaveLength(3);
+    fireEvent.click(screen.getByRole('tab', { name: 'Energy' }));
+    expect(screen.getByRole('button', { name: /Estimated electricity use/ }).textContent).not.toContain('not ranked');
+  });
+
+  it('district CSV lists members and native units', () => {
+    const t = rankingTable('water', province.districts, 'district');
+    const csv = rankingCsv(t).split('\n');
+    expect(csv[0].startsWith('District,LGUs')).toBe(true);
+    expect(csv.find((l) => l.startsWith('Bacolod'))).toContain('Bacolod City');
+    expect(csv.some((l) => l.includes('native unit: LGU'))).toBe(true);
   });
 });

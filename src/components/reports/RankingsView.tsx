@@ -1,18 +1,41 @@
 /**
- * LGU rankings (Reports > Rankings): pick a lens, sort the 32 LGUs by any of its indicators, and see the chosen
- * column on a province map. Ranks only where the registry allows them; unranked columns are sortable but carry no
- * rank, with the reason under the table.
+ * Rankings (Reports > Rankings): pick a level (LGUs, congressional districts, utility areas) and a lens, sort the
+ * units by any of its indicators, and see the chosen column on a province map. Ranks only where the registry allows
+ * them; unranked columns are sortable but carry no rank, with the reason under the table. Figures published for a
+ * larger unit than the level (vehicles for the province, electricity for utilities) do not appear as columns.
  */
 import { ArrowDownUp, Download } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { LENSES, TIER_LABELS, type Indicator, type LensId } from '../../indicators/registry';
-import { classOf, formatCell, quantileBreaks, rankingCsv, rankingTable, sortRows } from '../../indicators/rankings';
+import { FlowMark } from '../inspector/LensPanel';
+import {
+  RANKING_LEVELS,
+  classOf,
+  formatCell,
+  quantileBreaks,
+  rankingColumns,
+  rankingCsv,
+  rankingTable,
+  sortRows,
+  type RankingLevel,
+} from '../../indicators/rankings';
 import { downloadText } from '../../reports/export';
 import type { ProvinceData } from '../../reports/units';
 import { SEQ_BLUE } from '../../theme/palette';
 import { DATA_BASE } from '../../utils/appBase';
 
 const LENS_KEY = 'twin.rankingsLens';
+const LEVEL_KEY = 'twin.rankingsLevel';
+
+function readLevel(): RankingLevel {
+  try {
+    const v = window.localStorage.getItem(LEVEL_KEY);
+    if (v && RANKING_LEVELS.some((l) => l.id === v)) return v as RankingLevel;
+  } catch {
+    // storage blocked
+  }
+  return 'lgu';
+}
 /** Light to dark, low to high; both ends stay visible on light and dark surfaces. */
 const RAMP = SEQ_BLUE.slice(1, 6);
 
@@ -61,6 +84,7 @@ export interface RankingsViewProps {
 
 export function RankingsView({ province, onOpenLgu, shapes: givenShapes }: RankingsViewProps) {
   const [lens, setLensState] = useState<LensId>(readLens);
+  const [level, setLevelState] = useState<RankingLevel>(readLevel);
   const [columnId, setColumnId] = useState<string | null>(null);
   const [order, setOrder] = useState<'best' | 'worst'>('best');
   const [picked, setPicked] = useState<string | null>(null);
@@ -87,11 +111,36 @@ export function RankingsView({ province, onOpenLgu, shapes: givenShapes }: Ranki
     }
   };
 
-  const table = useMemo(() => rankingTable(lens, province.lgus), [lens, province]);
+  const setLevel = (l: RankingLevel) => {
+    setLevelState(l);
+    setColumnId(null);
+    setOrder('best');
+    setPicked(null);
+    try {
+      window.localStorage.setItem(LEVEL_KEY, l);
+    } catch {
+      // storage blocked
+    }
+  };
+
+  const levelInfo = RANKING_LEVELS.find((l) => l.id === level)!;
+  const units = level === 'lgu' ? province.lgus : level === 'district' ? province.districts : province.utilities;
+  const lenses = LENSES.filter((l) => rankingColumns(l.id, level).length > 0);
+  const activeLens = lenses.some((l) => l.id === lens) ? lens : lenses[0].id;
+  const table = useMemo(() => rankingTable(activeLens, units, level), [activeLens, units, level]);
   const column = table.columns.find((c) => c.id === columnId) ?? table.columns[0];
   const rows = useMemo(() => sortRows(table, column.id, order), [table, column, order]);
-  const lensInfo = LENSES.find((l) => l.id === lens)!;
-  const unranked = table.columns.filter((c) => !c.rankAt.includes('lgu'));
+  const lensInfo = LENSES.find((l) => l.id === activeLens)!;
+  const unranked = table.columns.filter((c) => !c.rankAt.includes(level));
+  /** LGU slug → the row unit that contains it (itself at LGU level), for the map. */
+  const unitOfLgu = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const u of units) {
+      if (u.level === 'lgu') m.set(u.lgu!, u.id);
+      else for (const c of u.children) m.set(c.lgu!, u.id);
+    }
+    return m;
+  }, [units]);
 
   const sortBy = (c: Indicator) => {
     if (c.id === column.id) setOrder((o) => (o === 'best' ? 'worst' : 'best'));
@@ -105,30 +154,48 @@ export function RankingsView({ province, onOpenLgu, shapes: givenShapes }: Ranki
     <div className="rankings">
       <header className="rankings-head">
         <div>
-          <h3 className="report-title">LGU rankings</h3>
+          <h3 className="report-title">Rankings</h3>
           <p className="report-note">
-            {province.lgus.length} cities and municipalities of {province.name}. Pick a lens, then a column to sort by
-            and to colour the map.
+            {level === 'lgu'
+              ? `${province.lgus.length} cities and municipalities of ${province.name}.`
+              : level === 'district'
+                ? `${province.districts.length} congressional districts (Bacolod is its own), each the sum of its LGUs.`
+                : `${province.utilities.length} electric cooperative franchise areas, each the sum of the LGUs it serves.`}{' '}
+            Pick a lens, then a column to sort by and to colour the map.
           </p>
         </div>
         <button
           type="button"
           className="btn"
-          onClick={() => downloadText(`rankings-${lens}-${column.id}.csv`, 'text/csv', rankingCsv(table, rows))}
+          onClick={() => downloadText(`rankings-${level}-${activeLens}-${column.id}.csv`, 'text/csv', rankingCsv(table, rows))}
           title="Every column of this lens, in the current order, with ranks and sources"
         >
           <Download size={13} /> CSV
         </button>
       </header>
 
+      <div className="rankings-levels" role="radiogroup" aria-label="Rank">
+        {RANKING_LEVELS.map((l) => (
+          <button
+            key={l.id}
+            type="button"
+            role="radio"
+            aria-checked={l.id === level}
+            className={`btn ${l.id === level ? 'active' : ''}`}
+            onClick={() => setLevel(l.id)}
+          >
+            {l.label}
+          </button>
+        ))}
+      </div>
       <div className="lens-chips" role="tablist" aria-label="Lens">
-        {LENSES.map((l) => (
+        {lenses.map((l) => (
           <button
             key={l.id}
             type="button"
             role="tab"
-            aria-selected={l.id === lens}
-            className={`lens-chip ${l.id === lens ? 'active' : ''}`}
+            aria-selected={l.id === activeLens}
+            className={`lens-chip ${l.id === activeLens ? 'active' : ''}`}
             onClick={() => setLens(l.id)}
           >
             {l.label}
@@ -143,7 +210,7 @@ export function RankingsView({ province, onOpenLgu, shapes: givenShapes }: Ranki
             <thead>
               <tr>
                 <th scope="col" className="num">#</th>
-                <th scope="col">LGU</th>
+                <th scope="col">{levelInfo.one}</th>
                 {table.columns.map((c) => (
                   <th
                     key={c.id}
@@ -152,9 +219,9 @@ export function RankingsView({ province, onOpenLgu, shapes: givenShapes }: Ranki
                     aria-sort={c.id === column.id ? (order === 'best') === (c.direction !== -1) ? 'descending' : 'ascending' : 'none'}
                   >
                     <button type="button" className="rankings-sort" onClick={() => sortBy(c)} title={[c.source, `${c.tier}: ${TIER_LABELS[c.tier]}`, c.note].filter(Boolean).join('\n')}>
-                      {c.label}
+                      <FlowMark flow={c.flow} /> {c.label}
                       {c.unit ? <span className="rankings-unit"> {c.unit}</span> : null}
-                      {!c.rankAt.includes('lgu') && <span className="rankings-unit"> (not ranked)</span>}
+                      {!c.rankAt.includes(level) && <span className="rankings-unit"> (not ranked)</span>}
                       {c.id === column.id && <ArrowDownUp size={11} aria-hidden="true" />}
                     </button>
                   </th>
@@ -163,24 +230,33 @@ export function RankingsView({ province, onOpenLgu, shapes: givenShapes }: Ranki
             </thead>
             <tbody>
               {rows.map((r) => {
-                const lgu = r.unit.lgu!;
+                const id = r.unit.id;
                 const rank = r.cells[column.id]?.rank;
+                const lguLink = (u: { lgu: string | null; name: string }) =>
+                  onOpenLgu && u.lgu ? (
+                    <button key={u.lgu} type="button" className="link-btn" onClick={() => onOpenLgu(u.lgu!)} title={`Open the ${u.name} report`}>
+                      {u.name}
+                    </button>
+                  ) : (
+                    <span key={u.lgu ?? u.name}>{u.name}</span>
+                  );
                 return (
                   <tr
-                    key={r.unit.id}
-                    className={`${picked === lgu ? 'picked' : ''} ${hover === lgu ? 'hover' : ''}`}
-                    onMouseEnter={() => setHover(lgu)}
+                    key={id}
+                    className={`${picked === id ? 'picked' : ''} ${hover === id ? 'hover' : ''}`}
+                    onMouseEnter={() => setHover(id)}
                     onMouseLeave={() => setHover(null)}
-                    onClick={() => setPicked(lgu)}
+                    onClick={() => setPicked(id)}
                   >
                     <td className="num">{rank ?? '–'}</td>
                     <th scope="row">
-                      {onOpenLgu ? (
-                        <button type="button" className="link-btn" onClick={() => onOpenLgu(lgu)} title={`Open the ${r.unit.name} report`}>
-                          {r.unit.name}
-                        </button>
+                      {r.unit.level === 'lgu' ? (
+                        lguLink(r.unit)
                       ) : (
-                        r.unit.name
+                        <>
+                          {r.unit.name}
+                          <span className="rankings-members">{r.unit.children.map(lguLink)}</span>
+                        </>
                       )}
                     </th>
                     {table.columns.map((c) => {
@@ -202,9 +278,11 @@ export function RankingsView({ province, onOpenLgu, shapes: givenShapes }: Ranki
         <ProvinceMap
           shapes={shapes}
           column={column}
-          values={new Map(table.rows.map((r) => [r.unit.lgu!, r.cells[column.id]?.value ?? null]))}
-          ranks={new Map(table.rows.map((r) => [r.unit.lgu!, r.cells[column.id]?.rank ?? null]))}
-          names={new Map(province.lgus.map((u) => [u.lgu!, u.name]))}
+          unitOfLgu={unitOfLgu}
+          values={new Map(table.rows.map((r) => [r.unit.id, r.cells[column.id]?.value ?? null]))}
+          ranks={new Map(table.rows.map((r) => [r.unit.id, r.cells[column.id]?.rank ?? null]))}
+          names={new Map(table.rows.map((r) => [r.unit.id, r.unit.name]))}
+          byLevel={levelInfo.label}
           hover={hover}
           picked={picked}
           onHover={setHover}
@@ -216,6 +294,9 @@ export function RankingsView({ province, onOpenLgu, shapes: givenShapes }: Ranki
         <li>
           Ranks: 1 is the best where a direction is clear ({column.direction === 1 ? 'higher is better here' : column.direction === -1 ? 'lower is better here' : 'here neither is, so 1 is the largest'}). Ties share a rank.
         </li>
+        {level === 'utility' && <li>There are only {province.utilities.length} utility areas: read their ranks as a comparison, not a league table.</li>}
+        {level !== 'lgu' && <li>Districts and utility areas are sums of their LGUs: counts add up, rates are ratios of the sums, and shares are weighted by households or residents.</li>}
+        <li>Figures published only for a larger area are not split up and are not columns here: vehicle registrations (province), electricity sales (utility areas{level === 'utility' ? ', ranked above' : ''}).</li>
         {unranked.map((c) => (
           <li key={c.id}>
             {c.label} is shown but not ranked{c.note ? `: ${c.note}` : '.'}
@@ -229,6 +310,9 @@ export function RankingsView({ province, onOpenLgu, shapes: givenShapes }: Ranki
 
 interface MapProps {
   shapes: LguShape[] | null;
+  /** LGU slug → id of the row unit containing it. Values, ranks, names, hover and picked are keyed by row id. */
+  unitOfLgu: Map<string, string>;
+  byLevel: string;
   column: Indicator;
   values: Map<string, number | null>;
   ranks: Map<string, number | null>;
@@ -239,7 +323,7 @@ interface MapProps {
   onPick: (lgu: string) => void;
 }
 
-function ProvinceMap({ shapes, column, values, ranks, names, hover, picked, onHover, onPick }: MapProps) {
+function ProvinceMap({ shapes, unitOfLgu, byLevel, column, values, ranks, names, hover, picked, onHover, onPick }: MapProps) {
   const geo = useMemo(() => {
     if (!shapes?.length) return null;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -261,8 +345,9 @@ function ProvinceMap({ shapes, column, values, ranks, names, hover, picked, onHo
   }, [shapes]);
 
   const breaks = useMemo(() => quantileBreaks([...values.values()]), [values]);
+  const unitOf = (lgu: string) => unitOfLgu.get(lgu) ?? lgu;
   const fill = (lgu: string) => {
-    const v = values.get(lgu);
+    const v = values.get(unitOf(lgu));
     return v === null || v === undefined ? 'var(--bg-surface-elevated)' : RAMP[classOf(v, breaks)];
   };
   const focus = hover ?? picked;
@@ -278,20 +363,23 @@ function ProvinceMap({ shapes, column, values, ranks, names, hover, picked, onHo
         </span>
       </figcaption>
       {geo ? (
-        <svg viewBox={`-4 -4 ${geo.W + 8} ${geo.H + 8}`} role="img" aria-label={`Map of ${column.label} by LGU`} onMouseLeave={() => onHover(null)}>
-          {geo.paths.map((p) => (
-            <path
-              key={p.lgu}
-              d={p.d}
-              fill={fill(p.lgu)}
-              className={`rankings-lgu ${p.lgu === focus ? 'focus' : ''}`}
-              onMouseEnter={() => onHover(p.lgu)}
-              onClick={() => onPick(p.lgu)}
-            >
-              <title>{`${names.get(p.lgu) ?? p.lgu}: ${formatCell(column, values.get(p.lgu) ?? null)}`}</title>
-            </path>
-          ))}
-          {focus && geo.paths.filter((p) => p.lgu === focus).map((p) => <path key="focus" d={p.d} className="rankings-lgu-outline" />)}
+        <svg viewBox={`-4 -4 ${geo.W + 8} ${geo.H + 8}`} role="img" aria-label={`Map of ${column.label} by ${byLevel === 'LGUs' ? 'LGU' : byLevel.toLowerCase()}`} onMouseLeave={() => onHover(null)}>
+          {geo.paths.map((p) => {
+            const u = unitOf(p.lgu);
+            return (
+              <path
+                key={p.lgu}
+                d={p.d}
+                fill={fill(p.lgu)}
+                className={`rankings-lgu ${u === focus ? 'focus' : ''}`}
+                onMouseEnter={() => onHover(u)}
+                onClick={() => onPick(u)}
+              >
+                <title>{`${names.get(u) ?? u}: ${formatCell(column, values.get(u) ?? null)}`}</title>
+              </path>
+            );
+          })}
+          {focus && geo.paths.filter((p) => unitOf(p.lgu) === focus).map((p) => <path key={`focus-${p.lgu}`} d={p.d} className="rankings-lgu-outline" />)}
         </svg>
       ) : (
         <p className="report-note">{shapes ? 'No boundaries to draw.' : 'Loading the map…'}</p>
@@ -310,7 +398,9 @@ function ProvinceMap({ shapes, column, values, ranks, names, hover, picked, onHo
           </span>
         </div>
       )}
-      <p className="report-note">Five classes with about the same number of LGUs each; darker is higher.</p>
+      <p className="report-note">
+        {values.size >= 10 ? `Five classes with about the same number of ${byLevel === 'LGUs' ? 'LGUs' : byLevel.toLowerCase()} each` : `Five classes over only ${values.size} ${byLevel.toLowerCase()}, so some are empty`}; darker is higher.
+      </p>
     </figure>
   );
 }

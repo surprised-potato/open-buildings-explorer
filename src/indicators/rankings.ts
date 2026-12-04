@@ -1,8 +1,19 @@
 /**
- * LGU rankings: one lens's indicators as columns over the province's LGUs, sortable by any column, with ranks only
- * where the registry allows them (rankAt). Pure functions so the table, the map and the CSV agree.
+ * Rankings: one lens's indicators as columns over the province's LGUs, congressional districts or utility areas,
+ * sortable by any column, with ranks only where the registry allows them (rankAt). Pure functions so the table, the
+ * map and the CSV agree.
  */
-import { formatIndicator, lensIndicators, rankTable, type Indicator, type LensId } from './registry';
+import { formatIndicator, lensIndicators, rankTable, type Indicator, type Level, type LensId } from './registry';
+
+export type RankingLevel = Extract<Level, 'lgu' | 'district' | 'utility'>;
+export const RANKING_LEVELS: Array<{ id: RankingLevel; label: string; one: string }> = [
+  { id: 'lgu', label: 'LGUs', one: 'LGU' },
+  { id: 'district', label: 'Districts', one: 'District' },
+  { id: 'utility', label: 'Utility areas', one: 'Utility area' },
+];
+const NATIVE_LABEL: Record<Indicator['native'], string> = {
+  building: 'measured and added up', barangay: 'barangay', lgu: 'LGU', utility: 'power utility', province: 'province',
+};
 import type { ReportUnit } from '../reports/units';
 
 export interface RankingCell {
@@ -16,28 +27,29 @@ export interface RankingRow {
   cells: Record<string, RankingCell>;
 }
 
+/** A lens's indicators at a level, ranked columns first (registry order otherwise). */
+export function rankingColumns(lens: LensId, level: RankingLevel = 'lgu'): Indicator[] {
+  const all = lensIndicators(lens, level);
+  return [...all.filter((i) => i.rankAt.includes(level)), ...all.filter((i) => !i.rankAt.includes(level))];
+}
+
 export interface RankingTable {
+  level: RankingLevel;
   columns: Indicator[];
   rows: RankingRow[];
 }
 
-/** LGU-level indicators of a lens, ranked columns first (registry order otherwise). */
-export function rankingColumns(lens: LensId): Indicator[] {
-  const all = lensIndicators(lens, 'lgu');
-  return [...all.filter((i) => i.rankAt.includes('lgu')), ...all.filter((i) => !i.rankAt.includes('lgu'))];
-}
-
-export function rankingTable(lens: LensId, units: ReportUnit[]): RankingTable {
-  const columns = rankingColumns(lens);
+export function rankingTable(lens: LensId, units: ReportUnit[], level: RankingLevel = 'lgu'): RankingTable {
+  const columns = rankingColumns(lens, level);
   const rows: RankingRow[] = units.map((unit) => ({ unit, cells: {} }));
   const byId = new Map(rows.map((r) => [r.unit.id, r]));
   for (const ind of columns) {
-    const ranked = ind.rankAt.includes('lgu');
+    const ranked = ind.rankAt.includes(level);
     for (const r of rankTable(ind, units)) {
       byId.get(r.unit.id)!.cells[ind.id] = { value: r.value, rank: ranked ? r.rank : null };
     }
   }
-  return { columns, rows };
+  return { level, columns, rows };
 }
 
 /**
@@ -61,22 +73,23 @@ const csvCell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` 
 
 /** CSV of the table in the given row order: raw values (not formatted) plus a rank column per ranked indicator. */
 export function rankingCsv(table: RankingTable, rows: RankingRow[] = table.rows): string {
-  const head = ['LGU', 'Kind'];
+  const lv = table.level;
+  const head = [RANKING_LEVELS.find((l) => l.id === lv)!.one, lv === 'lgu' ? 'Kind' : 'LGUs'];
   for (const c of table.columns) {
     head.push(c.unit ? `${c.label} (${c.unit})` : c.label);
-    if (c.rankAt.includes('lgu')) head.push(`${c.label}: rank`);
+    if (c.rankAt.includes(lv)) head.push(`${c.label}: rank`);
   }
   const lines = [head.map(csvCell).join(',')];
   for (const r of rows) {
-    const out = [r.unit.name, r.unit.kind ?? ''];
+    const out = [r.unit.name, lv === 'lgu' ? r.unit.kind ?? '' : r.unit.children.map((c) => c.name).join('; ')];
     for (const c of table.columns) {
       const cell = r.cells[c.id];
       out.push(cell?.value === null || cell?.value === undefined ? '' : String(+cell.value.toPrecision(8)));
-      if (c.rankAt.includes('lgu')) out.push(cell?.rank ? String(cell.rank) : '');
+      if (c.rankAt.includes(lv)) out.push(cell?.rank ? String(cell.rank) : '');
     }
     lines.push(out.map(csvCell).join(','));
   }
-  const sources = table.columns.map((c) => `${c.label}: ${c.source} (tier ${c.tier})`);
+  const sources = table.columns.map((c) => `${c.label}: ${c.source} (tier ${c.tier}; native unit: ${NATIVE_LABEL[c.native]})`);
   lines.push('', ...sources.map((s) => csvCell(`# ${s}`)));
   return lines.join('\n');
 }
