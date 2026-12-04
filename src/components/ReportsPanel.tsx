@@ -466,12 +466,12 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
               aria-selected={rankings}
               className={`report-item ${rankings ? 'active' : ''}`}
               onClick={() => setTopicId(RANKINGS)}
-              title="Rank the LGUs by any indicator of a lens"
+              title="Rank LGUs, congressional districts or utility areas by any indicator of a lens"
             >
               <span className="report-item-icon" aria-hidden="true"><ListOrdered size={16} /></span>
               <span className="report-item-text">
-                <span className="report-item-title">LGU rankings</span>
-                <span className="report-item-desc">All 32 LGUs side by side, by lens, with a map.</span>
+                <span className="report-item-title">Rankings</span>
+                <span className="report-item-desc">LGUs, districts or utility areas side by side, by lens, with a map.</span>
               </span>
             </button>
             {TOPICS.map((t) => {

@@ -90,22 +90,41 @@ data shows exactly that:
 WorldPop's LGU totals are inherited from the same kind of official counts, so it adds no independent information at
 LGU level. Within an LGU, its split follows its covariates, not barangay counts. Where it disagrees with the
 census by barangay, the census is the count. WorldPop is better used for the split **inside** a barangay, which is
-how the default estimate uses it (a 50/50 blend with floor area). Note: `datalayers.md` still quotes an older
-WorldPop release (2.70 M vs 3.22 M); the current files give the figures above.
+how the default estimate uses it: since 2026-12-04 each barangay's census total is split over its 100 m cells in
+WorldPop's proportions (`POP_GRID_BLEND = 1`), then within a cell by home floor area. Before, the grid had half
+weight against floor area. Barangay totals are the census either way.
 
 ## 3. What this means for indicators and rankings
 
-| Native unit of the source | Rank barangays? | Rank LGUs? | Examples |
-|---|---|---|---|
-| Pixel, footprint, point, edge (↑) | yes | yes | buildings, new construction, surge, dark buildings, land cover, cropland, zonal value, POIs, roads (LGU only until split) |
-| Barangay (census) | yes | yes | residents, growth, age |
-| LGU table (↓) | **no**: the barangay value is the weight | yes | poverty, water, sanitation, enrolment, household size |
-| Province or utility (↓↓) | no | **no**, or with care: the LGU value is a model | vehicles, kWh, employed residents |
-| Rule (·) | with care | with care | floor area, property value |
-| Hybrid (↕) | location only, not level | with care | jobs, farm jobs, trips |
+The rule, applied in `src/indicators/registry.ts` (`native`, `flow`, `levels`, `rankAt`) since 2026-12-04:
 
-This matches the `rankAt` settings in `src/indicators/registry.ts`. The rule is simple: **rank at or above the
-native unit, never below it.**
+1. **Bottom-up data goes onto buildings** and is summed upward.
+2. **Top-down data stays at its native unit.** It is not shown, mapped or ranked below it. A smaller unit shows the
+   containing unit's figure, labelled as that unit's ("Hinigaran (LGU): 23%").
+3. **Everything rolls up** from its native unit to every larger one and is ranked there: LGUs, the 7 congressional
+   districts (Bacolod lone + 1st–6th) and the 3 electric cooperative areas (CENECO, NOCECO, NONECO). Both groupings
+   partition the LGUs (`src/indicators/groupings.ts`). Counts add up, rates are ratios of the sums, shares are
+   weighted by households or residents.
+
+| Native unit of the source | Barangay | LGU | District, utility area | Examples |
+|---|---|---|---|---|
+| Pixel, footprint, point, edge (↑) | shown, ranked | shown, ranked | shown, ranked | buildings, new construction, surge, dark buildings, land cover, cropland, zonal value, POIs, beds; roads from LGU up |
+| Barangay (census) | shown, ranked | shown, ranked | shown, ranked | residents, growth, age |
+| LGU table (↓) | the LGU's figure | shown, ranked | shown, ranked | poverty, water, sanitation, enrolment |
+| Utility (↓) | the utility's figure | the utility's figure | utility areas: shown, ranked | electricity sales, kWh per resident |
+| Province (↓) | the province's figure | the province's figure | the province's figure | vehicle registrations |
+| Rule (·) | with care | with care | with care | floor area, property value |
+| Hybrid (↕) | location only (jobs) | with care | with care | jobs, farm jobs, households; trips at LGU only |
+
+Where this shows in the app:
+- **Rankings:** LGUs, districts or utility areas.
+- **Inspector Lenses tab:** a "Published for a larger area" block.
+- **Building inspector:** an "Area figures" section; there are no per-building poverty, car, water or kWh values.
+- **Lens map:** an indicator at any of its levels.
+- **Heatmap:** only residents, people in dark buildings and beds.
+
+The simulation still reads the spread vehicles and jobs per building as model inputs (car trips start from
+car-owning homes; jobs are destinations), but they are not presented as facts about buildings.
 
 Weak spots this audit shows:
 - **Nothing measured feeds poverty, water, sanitation or vehicles below the LGU.** The barangay values come from

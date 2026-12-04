@@ -116,6 +116,9 @@ and fixed.
 | Land cover shares, tree cover | N | area-weighted | **Good** | **Good** | |
 | Typology | N | n/a | label only | n/a | |
 
+Since 2026-12-04 the app applies this by native unit (`data-audit.md` section 3): top-down figures are not shown
+below their native unit at all, and every figure rolls up to congressional districts and utility areas.
+
 Short version:
 - **Barangay indicators:**
   - counts that come from data that really varies by place: census residents and growth, age, buildings, new

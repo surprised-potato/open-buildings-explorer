@@ -247,7 +247,7 @@ official figure; only the split inside it is modelled.
 ```mermaid
 flowchart TD
   A[PSA 2024: population<br/>and age bands per barangay] --> R
-  W[WorldPop 2020<br/>100 m grid] --> F[home_factor per building<br/>density vs barangay mean,<br/>blend 0.5, clip 0.2 to 5]
+  W[WorldPop 2020<br/>100 m grid] --> F[home_factor per building<br/>density vs barangay mean,<br/>blend 1, clip 0.05 to 20]
   B[Building footprints,<br/>classes, POIs] --> H[home weight<br/>building_role_weights]
   F --> H
   H --> R[Residents per building<br/>= barangay pop x home weight / barangay total<br/>building_population.bin]
@@ -276,8 +276,9 @@ The home weight already includes the WorldPop adjustment from `population_home_f
 1. WorldPop 2020 (constrained, 100 m) is clipped to the place. Each cell's people are rescaled so each barangay's
    cells add up to its PSA total.
 2. For each cell, compute people per unit of home weight, and compare it with the barangay's average.
-3. The ratio is clipped to 0.2–5 (`POP_FACTOR_CLIP`) so one noisy cell cannot dominate. It is then blended half
-   and half with 1 (`POP_GRID_BLEND = 0.5`) and set as each building's `home_factor`.
+3. The ratio is clipped to 0.05–20 (`POP_FACTOR_CLIP`) as a guard against one extreme cell and set as each
+   building's `home_factor` (`POP_GRID_BLEND = 1`, since 2026-12-04; it was 0.5 with a 0.2–5 clip): each
+   barangay's census total is split over its cells in WorldPop's proportions, then within a cell by floor area.
 
 People move only between cells of the same barangay, so barangay totals stay PSA's. For Bacolod the factor ranges
 from 0.6 to 3.0 with a mean of 1.0. 6% of WorldPop's people sit in cells with no building and are not placed.
@@ -873,7 +874,7 @@ hourly shares in `demand_od.json`. Non-home-based cells are one-way trips.
 | Major approach | capacity ≥ 85% of the junction's largest | `src/sim/lanes/network.ts` |
 | Signal defaults | 90 s cycle, 3 s amber, 2 s all-red, 10 s minimum green | `src/utils/junctionSignals.ts` |
 | Queue-model slow-down cap | 1.5 while car-following is on | `src/sim/mobility/stepping.ts` |
-| WorldPop blend, clip | 0.5, 0.2 – 5 | `scripts/export_trafficsim_network.py` |
+| WorldPop blend, clip | 1, 0.05 – 20 | `scripts/export_trafficsim_network.py` |
 | Access nodes per zone and role | 32 | `scripts/export_trafficsim_network.py` |
 | Campus thresholds | higher ed, malls, mills, hospitals always; schools 2,000+ students or 30+ buildings; ≤ 2 km²; ≤ 90% of parent | `scripts/campus_zones.py` |
 | Re-planning | 2% of travellers per simulated minute | `src/utils/mobilitySim.ts` |

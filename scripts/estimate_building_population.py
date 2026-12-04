@@ -2,7 +2,10 @@
 
 Method (dasymetric): residents_b = population(barangay) x home_weight_b / sum(home_weight in barangay).
 home_weight is the simulation's home weight (export_trafficsim_network.building_role_weights): residential
-floor area in full, mixed use about half, unclassified a little, scaled by the WorldPop 100 m density grid.
+floor area in full, mixed use about half, unclassified a little, times the WorldPop 100 m grid's density factor
+(POP_GRID_BLEND = 1): the barangay's census total is split over its cells in WorldPop's proportions, then within
+a cell by home floor area. The census is top down (counted per barangay); WorldPop only decides where in the
+barangay people live (docs/data-audit.md).
 Buildings holding a government office, market, mall, bank, school, church etc. (POI inside, or an OSM POI within 3 m),
 mixed-use footprints of 1,000 m2 or more and other non-apartment footprints of 3,000 m2 or more get no home weight
 (export_trafficsim_network.home_allowed), unless that would leave a barangay with no homes at all.

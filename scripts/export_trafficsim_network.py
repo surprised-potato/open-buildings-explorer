@@ -970,8 +970,10 @@ def write_buildings_bin(
     return classes
 
 
-POP_GRID_BLEND = 0.5  # 0 = footprint-based home weights only, 1 = fully follow the population grid
-POP_FACTOR_CLIP = (0.2, 5.0)  # keep one noisy cell from dominating a barangay
+# 1 = each barangay's census total is split over its 100 m cells in WorldPop's proportions, then within a cell by
+# home floor area (0 would ignore the grid and use floor area only). Barangay totals still equal the census.
+POP_GRID_BLEND = 1.0
+POP_FACTOR_CLIP = (0.05, 20.0)  # only guards against a single extreme cell; WorldPop sets the split otherwise
 SIGNAL_DELAY_SEC = 20.0  # expected wait at a signalised junction (about half a typical cycle x P(red))
 SIGNAL_SNAP_M = 25.0
 

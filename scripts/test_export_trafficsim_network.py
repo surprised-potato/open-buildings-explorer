@@ -22,6 +22,8 @@ from export_trafficsim_network import (  # noqa: E402
     MODE_ORDER,
     SENTINEL_U16,
     apply_signal_delay,
+    POP_FACTOR_CLIP,
+    POP_GRID_BLEND,
     population_home_factors,
     read_ascii_grid,
     attach_zone_demand,
@@ -410,8 +412,19 @@ class PopulationGrid(unittest.TestCase):
         f0, _ = population_home_factors(idx, w, cell_pop, cell_barangay, np.array([1001.0]), blend=0.0)
         self.assertTrue(np.allclose(f0, 1.0))
         f1, _ = population_home_factors(idx, w, cell_pop, cell_barangay, np.array([1001.0]), blend=1.0)
-        self.assertLessEqual(f1.max(), 5.0)
-        self.assertGreaterEqual(f1.min(), 0.2)
+        self.assertLessEqual(f1.max(), POP_FACTOR_CLIP[1])
+        self.assertGreaterEqual(f1.min(), POP_FACTOR_CLIP[0])
+
+    def test_full_blend_gives_each_cell_its_worldpop_share_of_the_census(self) -> None:
+        # One barangay, census 80; WorldPop 30 people in cell 0 (two homes), 10 in cell 1 (one home).
+        cell_barangay = np.array([0, 0])
+        cell_pop = np.array([30.0, 10.0])
+        idx = np.array([0, 0, 1])
+        w = np.array([1.0, 1.0, 1.0])
+        f, _ = population_home_factors(idx, w, cell_pop, cell_barangay, np.array([80.0]), blend=1.0)
+        residents = 80.0 * w * f / (w * f).sum()
+        self.assertTrue(np.allclose(residents, [30.0, 30.0, 20.0]))  # 3/4 of the census in cell 0, split by floor area
+        self.assertEqual(POP_GRID_BLEND, 1.0)
 
     def test_read_ascii_grid(self) -> None:
         with tempfile.TemporaryDirectory() as d:

@@ -359,7 +359,7 @@ function ProvinceMap({ shapes, unitOfLgu, byLevel, column, values, ranks, names,
       <figcaption>
         <span className="report-chart-title">{column.label}</span>
         <span className="report-note rankings-readout" aria-live="polite">
-          {focus ? `${names.get(focus) ?? focus}: ${formatCell(column, focusValue)}${column.unit ? ` ${column.unit}` : ''}${focusRank ? ` · #${focusRank}` : ''}` : 'Hover or select an LGU'}
+          {focus ? `${names.get(focus) ?? focus}: ${formatCell(column, focusValue)}${column.unit ? ` ${column.unit}` : ''}${focusRank ? ` · #${focusRank}` : ''}` : `Hover or select ${byLevel === 'LGUs' ? 'an LGU' : byLevel === 'Districts' ? 'a district' : 'a utility area'}`}
         </span>
       </figcaption>
       {geo ? (
