@@ -64,22 +64,20 @@ import {
 } from './charts';
 import { PoiCard, fmtResidents, formatClassLabel, formatPhp, formatPhpFull, formatPropValue } from './format';
 import { BuildingCrudForm } from './BuildingCrudForm';
-import { MODE_COLORS, NEUTRAL } from '../../theme/palette';
 import { useRecordsState } from '../../records/store';
 import { DATA_BASE } from '../../utils/appBase';
 import { loadPowerPoints, nearestPower, type NearestPower } from '../../reports/energy';
-import {
-  FLAG_DARK, FLAG_MILL, FLAG_NO_PEOPLE, FLAG_UNCERTAIN, buildingKwh, loadBuildingPower, loadPowerUse, lookupBuildingPower, roundKwh,
-  type BuildingKwh,
-} from '../../utils/buildingPower';
+import { loadPowerUse } from '../../utils/buildingPower';
+import { DISTRICTS } from '../../indicators/groupings';
 import { POWER_FUEL_LABELS } from '../../theme/palette';
 import { POP_LABEL } from '../../utils/censusSource';
 
 const gersIndexCache = new WeakMap<MobilityBuildings, Map<string, number>>();
 
 type Tone = TileProps['tone'];
-const VEHICLE_SERIES = ['No vehicle', 'Motorcycle only', 'Car'];
-const POVERTY_TONE = (p: number): Tone => (p < 0.1 ? 'good' : p < 0.2 ? 'warning' : p < 0.3 ? 'serious' : 'critical');
+interface AreaFigures {
+  utility?: { id: string; mwh: number; year: number } | null;
+}
 const pct0 = (v: number) => `${Math.round(v * 100)}%`;
 const LEVEL_SHORT: Record<string, string> = { kinder: 'Kinder', elementary: 'Elementary', jhs: 'Junior high', shs: 'Senior high' };
 /** "Elementary + junior high", from a school's enrolment levels. */
@@ -290,7 +288,9 @@ export function BuildingInspector({
   const [copiedId, setCopiedId] = useState(false);
   const [power, setPower] = useState<NearestPower | null>(null);
   const [floorEst, setFloorEst] = useState<BuildingFloors | null>(null);
-  const [kwh, setKwh] = useState<BuildingKwh | null>(null);
+  /** Figures published for the building's LGU, utility and district (never split onto buildings). */
+  const [areaFig, setAreaFig] = useState<AreaFigures | null>(null);
+  const [lguPupils, setLguPupils] = useState<number | null>(null);
 
   // Nearest power plant and substation (straight line) from the province power layer.
   useEffect(() => {
@@ -308,7 +308,6 @@ export function BuildingInspector({
   useEffect(() => {
     setZonal(null);
     setFloorEst(null);
-    setKwh(null);
     setHazard(null);
     setPopulation(null);
     setPopulationWp(null);
@@ -330,17 +329,28 @@ export function BuildingInspector({
       setSocio(lookupBuildingSocio(t, gersId));
       setSocioMeta(t.meta);
     });
-    void loadFacilityCapacity(DATA_BASE, place).then((t) => live && t && setFacility(lookupFacility(t, gersId)));
+    void loadFacilityCapacity(DATA_BASE, place).then((t) => {
+      if (!live || !t) return;
+      setFacility(lookupFacility(t, gersId));
+      setLguPupils(Object.values(t.schools).reduce((a, sc) => a + sc.total, 0));
+    });
     void loadBuildingHazard(DATA_BASE, place).then((t) => live && t && setHazard(lookupBuildingHazard(t, gersId)));
     void loadBuildingFloors(DATA_BASE, place).then((t) => live && t && setFloorEst(lookupBuildingFloors(t, gersId)));
-    void Promise.all([loadBuildingPower(DATA_BASE, place), loadPowerUse(DATA_BASE)]).then(([t, use]) => {
-      const row = t ? lookupBuildingPower(t, gersId) : null;
-      if (live && row && use) setKwh(buildingKwh(row, use, place));
+    void loadPowerUse(DATA_BASE).then((use) => {
+      if (!live) return;
+      const id = use?.lgus[place]?.utility ?? null;
+      const u = id ? use?.utilities[id] : undefined;
+      setAreaFig((a) => ({ ...(a ?? {}), utility: id && u ? { id, mwh: u.mwh.reduce((x, y) => x + y, 0), year: u.year } : null }));
     });
     return () => {
       live = false;
     };
   }, [gersId, place]);
+
+  useEffect(() => {
+    setAreaFig(null);
+    setLguPupils(null);
+  }, [place]);
 
   useEffect(() => {
     let live = true;
@@ -544,7 +554,7 @@ export function BuildingInspector({
                       ? `${usePsa ? 'WorldPop' : 'Census-matched'} ${fmtResidents(otherPop.residents)}`
                       : 'Estimate, not a count'
             }
-            title={`Census-matched: ${POP_LABEL} barangay total spread over homes by floor area. WorldPop: the 100 m cell's people split among its homes.`}
+            title={`Census-matched: this building's share of the barangay's ${POP_LABEL} count, weighted by WorldPop's 100 m grid and the home's floor area (barangay totals equal the census). WorldPop: the 100 m cell's people split among its homes.`}
           />
           <StatTile
             label="Height"
@@ -565,10 +575,10 @@ export function BuildingInspector({
           />
           {facility?.school ? (
             <StatTile
-              label="Pupils (est.)"
-              value={`≈ ${facility.school.total.toLocaleString()}`}
-              sub={levelText(facility.school.enrolment)}
-              title="The LGU's DepEd enrolment (NOSEPT 2022) split over its schools by level and building size; the school's own roll may differ."
+              label="School"
+              value={levelText(facility.school.enrolment)}
+              sub={lguPupils ? `LGU enrolment ${lguPupils.toLocaleString()} (DepEd)` : 'Enrolment is published per LGU'}
+              title="Levels from the school's name. DepEd enrolment is published per LGU (NOSEPT 2022), not per school."
             />
           ) : facility?.hospital ? (
             <StatTile
@@ -622,46 +632,10 @@ export function BuildingInspector({
               <span className="insp-chip" title="Residents divided by the LGU's average household size (NOSEPT 2022). An estimate.">
                 ≈ {socio.households < 10 ? socio.households.toFixed(1) : Math.round(socio.households)} households
               </span>
-              <span
-                className={`insp-chip tone-${socio.carShare >= 0.2 ? 'good' : socio.carShare >= 0.05 ? 'warning' : 'none'}`}
-                title="Estimated share of households here with a car (LTO 2021 registrations spread by poverty and zonal value)"
-              >
-                <span className="insp-chip-dot" aria-hidden="true" />
-                {pct0(socio.carShare)} own a car
-              </span>
-              <span className={`insp-chip tone-${POVERTY_TONE(socio.poverty) ?? 'none'}`} title="Likelihood a household here is below the poverty line (PSA 2018 small-area estimate for the LGU, tilted by zonal value)">
-                <span className="insp-chip-dot" aria-hidden="true" />
-                Poverty likelihood {pct0(socio.poverty)}
-              </span>
-              <span className={`insp-chip tone-${socio.pipedWater >= 0.5 ? 'good' : 'warning'}`} title="Likelihood of a level-3 piped connection to the house (PHO 2021 LGU share, tilted by density)">
-                <span className="insp-chip-dot" aria-hidden="true" />
-                Piped water {socio.pipedWater >= 0.5 ? 'likely' : 'unlikely'}
-              </span>
             </>
           )}
         </div>
 
-        {socio && socio.households > 0 && (() => {
-          const brgyName = population?.barangay ?? (typeof props.barangay === 'string' ? props.barangay : null);
-          const bi = brgyName && socioMeta ? socioMeta.barangays.indexOf(brgyName) : -1;
-          const brgy = bi >= 0 ? socioMeta?.perBarangay[bi] ?? null : null;
-          return (
-            <ChartCard
-              title={brgy ? 'Households here vs the barangay' : 'Households here by vehicle'}
-              note="Estimate from NOSEPT 2022 province and LGU tables (LTO 2021 registrations, PSA 2018 poverty), not a survey of this building."
-            >
-              <StackBar
-                ariaLabel="Share of households by vehicle ownership"
-                series={VEHICLE_SERIES}
-                colors={[NEUTRAL.other, MODE_COLORS.motorcycle, MODE_COLORS.car]}
-                rows={[
-                  { label: 'This building', values: [socio.noVehicleShare, socio.motoOnlyShare, socio.carShare] },
-                  ...(brgy ? [{ label: brgyName ?? 'Barangay', values: [brgy.noVehicleShare, brgy.motoShare, brgy.carShare] }] : []),
-                ]}
-              />
-            </ChartCard>
-          );
-        })()}
 
         {mainPop && mainPop.residents >= 0.5 && (
           <ChartCard title="Residents by age" note="The barangay's age mix applied to this building.">
@@ -886,20 +860,17 @@ export function BuildingInspector({
       )}
 
       {facility?.school && (
-        <DetailSection title={`School: ${facility.school.name} (estimate)`}>
+        <DetailSection title={`School: ${facility.school.name}`}>
           <KvTable
             rows={[
-              ...Object.entries(facility.school.enrolment).map(([lv, n]) => [
-                SCHOOL_LEVEL_LABELS[lv] ?? lv,
-                `${(n ?? 0).toLocaleString()} pupils`,
-              ]),
-              ['Total', `${facility.school.total.toLocaleString()} pupils`],
+              ['Levels', Object.keys(facility.school.enrolment).map((lv) => SCHOOL_LEVEL_LABELS[lv] ?? lv).join(', ') || '–'],
               ['Buildings on the campus', String(facility.school.buildings.length)],
+              ...(lguPupils ? [['LGU enrolment (all schools)', `${lguPupils.toLocaleString()} pupils`]] : []),
             ]}
           />
           <p className="insp-chart-note">
-            The LGU&apos;s DepEd enrolment (NOSEPT 2022) split over its schools by level and building size; the school&apos;s own
-            roll may differ. Sources: {Array.from(new Set(Object.values(facility.school.source))).join('; ')}.
+            Levels follow the school&apos;s name. DepEd enrolment is published per LGU (NOSEPT 2022), so no figure is given
+            for this school. Sources: {Array.from(new Set(Object.values(facility.school.source))).join('; ')}.
           </p>
         </DetailSection>
       )}
@@ -918,46 +889,40 @@ export function BuildingInspector({
       )}
 
       {socio && socio.households > 0 && (
-        <DetailSection title="Households (estimate, NOSEPT 2022)">
-          <KvTable
-            rows={[
-              ['Households', socio.households < 10 ? socio.households.toFixed(1) : String(Math.round(socio.households))],
-              ['Cars', socio.cars.toFixed(socio.cars < 1 ? 2 : 1)],
-              ['Motorcycles', socio.motorcycles.toFixed(socio.motorcycles < 1 ? 2 : 1)],
-              [
-                'Households by vehicle',
-                `${Math.round(socio.carShare * 100)}% car · ${Math.round(socio.motoOnlyShare * 100)}% motorcycle only · ${Math.round(socio.noVehicleShare * 100)}% none`,
-              ],
-              ['Likely below the poverty line', `${Math.round(socio.poverty * 100)}%`],
-              ['Piped water to the house (level 3)', `${Math.round(socio.pipedWater * 100)}%`],
-              ['Basic sanitation', `${Math.round(socio.sanitation * 100)}%`],
-            ]}
-          />
-          <p className="insp-chart-note">
-            Modelled, not surveyed: LGU totals from the province&apos;s 2022 socio-economic profile (LTO 2021 registrations, PSA 2018
-            poverty, PHO 2021 water and sanitation) spread over homes by residents, BIR zonal value and barangay density.
-          </p>
+        <DetailSection title="Households (estimate)">
+          <KvTable rows={[['Households', socio.households < 10 ? socio.households.toFixed(1) : String(Math.round(socio.households))]]} />
+          <p className="insp-chart-note">Residents divided by the LGU&apos;s average household size (NOSEPT 2022).</p>
         </DetailSection>
       )}
 
-      {kwh && (
-        <DetailSection title="Electricity (estimated)">
+      {(socioMeta || areaFig?.utility) && (() => {
+        const lguName = bundle?.place?.displayName ?? place;
+        const district = DISTRICTS.find((g) => g.lgus.includes(place)) ?? null;
+        return (
+        <DetailSection title="Area figures">
           <KvTable
+            columns={['', 'Figure', 'Published for']}
             rows={[
-              ['Use per year', kwh.flags & FLAG_DARK ? 'none: night lights say it is probably not connected' : `≈ ${roundKwh(kwh.kwhPerYear).toLocaleString('en-PH')} kWh`],
-              ['Customer class', `${kwh.salesClass}${kwh.flags & FLAG_MILL ? ' · sugar mill, part of its load is self-generated' : ''}`],
-              ['Basis', `${kwh.utility} sales ${kwh.year ?? ''}${kwh.assumedShares ? ' (class shares assumed)' : ''}`],
-              ...(kwh.flags & FLAG_UNCERTAIN ? [['Night lights', 'access uncertain: counted at half']] : []),
-              ...(kwh.flags & FLAG_NO_PEOPLE ? [['Residents', 'not available: floor area used']] : []),
+              ...(socioMeta
+                ? [
+                    ['Below the poverty line', pct0(socioMeta.lgu.poverty_share), `${lguName} (PSA 2018)`],
+                    ['Piped water, level 3', pct0(socioMeta.lgu.piped_water_share), `${lguName} (PHO 2021)`],
+                    ['Basic sanitation', pct0(socioMeta.lgu.sanitation_share), `${lguName} (PHO 2021)`],
+                  ]
+                : []),
+              ...(areaFig?.utility
+                ? [['Electricity sold', `${(areaFig.utility.mwh / 1000).toLocaleString('en-PH', { maximumFractionDigits: 0 })} GWh`, `${areaFig.utility.id} (${areaFig.utility.year})`]]
+                : []),
+              ...(district ? [['Congressional district', district.name, '']] : []),
             ]}
           />
           <p className="insp-chart-note">
-            Modelled, not metered: the utility&apos;s reported sales for this class spread over its buildings by residents (homes) or floor
-            area and building type (everything else). Expect it to be off by a factor of two for any single building; barangay totals are
-            sounder.
+            These are published for the whole LGU or power utility and are not split onto buildings: a single building&apos;s
+            poverty, water or electricity use is not known. Vehicle registrations are published for the whole province only.
           </p>
         </DetailSection>
-      )}
+        );
+      })()}
 
       {power && (power.plant || power.substation) && (
         <DetailSection title="Power">

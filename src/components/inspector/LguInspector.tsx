@@ -143,8 +143,8 @@ export function LguInspector({ mode, place, onFitBounds, onSelectBarangay }: Lgu
             <StatTile
               label="Households (est.)"
               value={n0(socio.households)}
-              sub={`${Math.round(socio.households_car_share * 100)}% with a car`}
-              title="NOSEPT 2022 socio-economic profile; LTO 2021 registrations."
+              sub={`${socio.household_size.toFixed(1)} people per household`}
+              title="Census residents divided by the LGU's average household size (NOSEPT 2022)."
             />
             <StatTile
               label="Below the poverty line"
@@ -202,21 +202,20 @@ export function LguInspector({ mode, place, onFitBounds, onSelectBarangay }: Lgu
         </DetailSection>
       ))}
       {socio && (
-        <DetailSection title="Households (estimate, NOSEPT 2022)">
+        <DetailSection title="Households and LGU figures (NOSEPT 2022)">
           <KvTable
             rows={[
-              ['Households', n0(socio.households)],
+              ['Households (residents ÷ household size)', n0(socio.households)],
               ['Average household size', socio.household_size.toFixed(1)],
-              ['Cars', n0(socio.cars)],
-              ['Motorcycles', n0(socio.motorcycles)],
-              ['Households with a car', `${Math.round(socio.households_car_share * 100)}%`],
-              ['Motorcycle only', `${Math.round(socio.households_motorcycle_only_share * 100)}%`],
-              ['No vehicle', `${Math.round(socio.households_no_vehicle_share * 100)}%`],
-              ['Below the poverty line', `${Math.round(socio.poverty_share * 100)}%`],
-              ['Piped water (level 3)', `${Math.round(socio.piped_water_share * 100)}%`],
-              ['Basic sanitation', `${Math.round(socio.sanitation_share * 100)}%`],
+              ['Below the poverty line (PSA 2018)', `${Math.round(socio.poverty_share * 100)}%`],
+              ['Piped water, level 3 (PHO 2021)', `${Math.round(socio.piped_water_share * 100)}%`],
+              ['Basic sanitation (PHO 2021)', `${Math.round(socio.sanitation_share * 100)}%`],
             ]}
           />
+          <p className="insp-chart-note">
+            Vehicle registrations (LTO 2021) are published for the whole province only, and electricity sales per power
+            utility: both are in the Lenses tab as the province&apos;s and the utility&apos;s figures.
+          </p>
         </DetailSection>
       )}
       <LguJobsDetails bundle={bundle} />

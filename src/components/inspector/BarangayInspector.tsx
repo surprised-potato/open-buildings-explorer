@@ -12,8 +12,8 @@ import { requestReport } from '../../reports/request';
 import { barangayView, loadBarangayBundle, type BarangayBundle, type Rank } from '../../utils/barangayData';
 import { PLACE_SLUG } from '../../utils/place';
 import { loadBuildingSocio, type BarangaySocio, type LguSocio } from '../../utils/buildingSocio';
-import { facilitiesInBarangay, loadFacilityCapacity, type BarangayFacilities } from '../../utils/facilityCapacity';
-import { MODE_COLORS, NEUTRAL } from '../../theme/palette';
+import { SCHOOL_LEVEL_LABELS, facilitiesInBarangay, loadFacilityCapacity, type BarangayFacilities } from '../../utils/facilityCapacity';
+import { NEUTRAL } from '../../theme/palette';
 import { BarList, ChartCard, Columns, DetailSection, KvTable, ShareLines, StackBar, StatTile, compact } from './charts';
 import { SURGE_COLORS, electricityColors } from '../../theme/palette';
 import { formatPhp } from './format';
@@ -41,7 +41,9 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
   const { populationSource, setActiveView, buildingPois } = useTwinStore();
   const [bundle, setBundle] = useState<BarangayBundle | null>(null);
   const [copied, setCopied] = useState(false);
-  const [socio, setSocio] = useState<{ brgy: BarangaySocio | null; lgu: LguSocio; povertyRank: Rank | undefined } | null>(null);
+  // Households are the barangay's census residents ÷ the LGU's household size. Poverty, water and sanitation are
+  // published per LGU (NOSEPT 2022) and shown as the LGU's figures, not split by barangay.
+  const [socio, setSocio] = useState<{ brgy: BarangaySocio | null; lgu: LguSocio } | null>(null);
   const [facilities, setFacilities] = useState<BarangayFacilities | null>(null);
 
   useEffect(() => {
@@ -52,10 +54,7 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
       if (!live || !t) return;
       const i = t.meta.barangays.indexOf(name);
       const brgy = i >= 0 ? t.meta.perBarangay[i] ?? null : null;
-      // Rank 1 = highest poverty in the LGU.
-      const all = t.meta.perBarangay.filter((b): b is BarangaySocio => !!b);
-      const povertyRank = brgy ? { rank: 1 + all.filter((b) => b.poverty > brgy.poverty).length, of: all.length } : undefined;
-      setSocio({ brgy, lgu: t.meta.lgu, povertyRank });
+      setSocio({ brgy, lgu: t.meta.lgu });
     });
     void loadFacilityCapacity(DATA_BASE, place).then((fc) => live && fc && setFacilities(facilitiesInBarangay(fc, name)));
     return () => {
@@ -92,6 +91,7 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
   }
 
   const bbox = view.item?.bbox;
+  const lguName = bundle.place?.displayName ?? place;
   const actions = (
     <div className="insp-actions">
       {bbox && onFitBounds && (
@@ -159,26 +159,25 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
               <StatTile
                 label="Households (est.)"
                 value={n0(socio.brgy.households)}
-                sub={`${Math.round(socio.brgy.carShare * 100)}% with a car · LGU ${Math.round(socio.lgu.households_car_share * 100)}%`}
-                title="Residents divided by the LGU's average household size; car ownership from LTO 2021 registrations spread by poverty and zonal value (NOSEPT 2022). Estimates."
+                sub={`Residents ÷ ${socio.lgu.household_size} per household (LGU)`}
+                title="The barangay's census residents divided by the LGU's average household size (NOSEPT 2022)."
               />
             )}
-            {socio?.brgy && (
+            {socio && (
               <StatTile
-                label="Below the poverty line"
-                value={`${Math.round(socio.brgy.poverty * 100)}%`}
-                badge={rankText(socio.povertyRank)}
-                tone={socio.brgy.poverty < 0.1 ? 'good' : socio.brgy.poverty < 0.2 ? 'warning' : socio.brgy.poverty < 0.3 ? 'serious' : 'critical'}
-                sub={`LGU ${Math.round(socio.lgu.poverty_share * 100)}% (PSA 2018)`}
-                title="The LGU's PSA 2018 small-area poverty incidence, spread over its barangays by BIR zonal value. Rank 1 = highest in the LGU. An estimate."
+                label="Poverty · LGU figure"
+                value={`${Math.round(socio.lgu.poverty_share * 100)}%`}
+                tone={socio.lgu.poverty_share < 0.1 ? 'good' : socio.lgu.poverty_share < 0.2 ? 'warning' : socio.lgu.poverty_share < 0.3 ? 'serious' : 'critical'}
+                sub={`${lguName}, PSA 2018 · not split by barangay`}
+                title="PSA 2018 small-area poverty incidence, published per LGU (NOSEPT 2022 Table 2.3C). There is no barangay figure, so the LGU's is shown."
               />
             )}
             {facilities && (
               <StatTile
-                label="School pupils (est.)"
-                value={n0(facilities.pupils)}
-                sub={`${facilities.schools.length} school${facilities.schools.length === 1 ? '' : 's'}`}
-                title="DepEd enrolment by LGU (NOSEPT 2022) split over its schools by level and building size."
+                label="Schools"
+                value={n0(facilities.schools.length)}
+                sub="Enrolment is published per LGU"
+                title="Schools mapped in the barangay (OSM and Overture). DepEd enrolment is published per LGU (NOSEPT 2022): see the LGU's Lenses tab."
               />
             )}
             {facilities && (
@@ -193,32 +192,16 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
         )}
         {actions}
 
-        {socio?.brgy && (
-          <ChartCard title="Households by vehicle" note="Estimate: LTO 2021 registrations spread over households by PSA 2018 poverty and BIR zonal values.">
-            <StackBar
-              ariaLabel={`Households in ${name} and the LGU by vehicle ownership`}
-              series={['No vehicle', 'Motorcycle only', 'Car']}
-              colors={[NEUTRAL.other, MODE_COLORS.motorcycle, MODE_COLORS.car]}
-              rows={[
-                { label: name, values: [socio.brgy.noVehicleShare, socio.brgy.motoShare, socio.brgy.carShare] },
-                {
-                  label: 'LGU',
-                  values: [socio.lgu.households_no_vehicle_share, socio.lgu.households_motorcycle_only_share, socio.lgu.households_car_share],
-                },
-              ]}
-            />
-          </ChartCard>
-        )}
-
-        {socio?.brgy && (
-          <ChartCard title="Water and sanitation" note="Likely shares of households (PHO 2021 LGU figures, tilted by barangay density). Estimates.">
+        {socio && (
+          <ChartCard
+            title={`Water and sanitation · ${lguName}`}
+            note="Shares of households, published per LGU (PHO 2021, NOSEPT 2022). There are no barangay figures."
+          >
             <BarList
-              ariaLabel={`Water and sanitation in ${name} and the LGU`}
+              ariaLabel={`Water and sanitation in ${lguName}`}
               items={[
-                { label: `Piped water · ${name}`, value: socio.brgy.pipedWater, display: `${Math.round(socio.brgy.pipedWater * 100)}%` },
-                { label: 'Piped water · LGU', value: socio.lgu.piped_water_share, display: `${Math.round(socio.lgu.piped_water_share * 100)}%`, color: NEUTRAL.other },
-                { label: `Basic sanitation · ${name}`, value: socio.brgy.sanitation, display: `${Math.round(socio.brgy.sanitation * 100)}%` },
-                { label: 'Basic sanitation · LGU', value: socio.lgu.sanitation_share, display: `${Math.round(socio.lgu.sanitation_share * 100)}%`, color: NEUTRAL.other },
+                { label: 'Piped water (level 3)', value: socio.lgu.piped_water_share, display: `${Math.round(socio.lgu.piped_water_share * 100)}%`, color: NEUTRAL.other },
+                { label: 'Basic sanitation', value: socio.lgu.sanitation_share, display: `${Math.round(socio.lgu.sanitation_share * 100)}%`, color: NEUTRAL.other },
               ]}
             />
           </ChartCard>
@@ -227,12 +210,15 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
         {facilities && (facilities.schools.length > 0 || facilities.hospitals.length > 0) && (
           <ChartCard
             title="Schools and hospitals"
-            note="Pupils: the LGU's DepEd enrolment split over its schools (estimate). Beds: NOSEPT 2022 or typical for the hospital's level."
+            note="Schools by the levels their names suggest; enrolment is published per LGU only. Beds: NOSEPT 2022 or typical for the hospital's level."
           >
             {facilities.schools.length > 0 && (
-              <BarList
-                ariaLabel={`Schools in ${name} by estimated pupils`}
-                items={facilities.schools.slice(0, 6).map((s) => ({ label: s.name, value: s.total, display: `≈ ${n0(s.total)} pupils` }))}
+              <KvTable
+                columns={['School', 'Levels']}
+                rows={facilities.schools.slice(0, 8).map((s) => [
+                  s.name,
+                  Object.keys(s.enrolment).map((k) => SCHOOL_LEVEL_LABELS[k] ?? k).join(', ') || '–',
+                ])}
               />
             )}
             {facilities.hospitals.length > 0 && (
@@ -390,24 +376,20 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
       )}
 
       {socio?.brgy && (
-        <DetailSection title="Households (estimate, NOSEPT 2022)">
+        <DetailSection title={`Households and LGU figures (NOSEPT 2022)`}>
           <KvTable
-            columns={['', name, 'LGU']}
+            columns={['', name, lguName]}
             rows={[
-              ['Households', n0(socio.brgy.households), n0(socio.lgu.households)],
-              ['Cars', n0(socio.brgy.cars), n0(socio.lgu.cars)],
-              ['Motorcycles', n0(socio.brgy.motorcycles), n0(socio.lgu.motorcycles)],
-              ['Households with a car', `${Math.round(socio.brgy.carShare * 100)}%`, `${Math.round(socio.lgu.households_car_share * 100)}%`],
-              ['Motorcycle only', `${Math.round(socio.brgy.motoShare * 100)}%`, `${Math.round(socio.lgu.households_motorcycle_only_share * 100)}%`],
-              ['No vehicle', `${Math.round(socio.brgy.noVehicleShare * 100)}%`, `${Math.round(socio.lgu.households_no_vehicle_share * 100)}%`],
-              ['Below the poverty line', `${Math.round(socio.brgy.poverty * 100)}%`, `${Math.round(socio.lgu.poverty_share * 100)}%`],
-              ['Piped water (level 3)', `${Math.round(socio.brgy.pipedWater * 100)}%`, `${Math.round(socio.lgu.piped_water_share * 100)}%`],
-              ['Basic sanitation', `${Math.round(socio.brgy.sanitation * 100)}%`, `${Math.round(socio.lgu.sanitation_share * 100)}%`],
+              ['Households (residents ÷ household size)', n0(socio.brgy.households), n0(socio.lgu.households)],
+              ['Average household size', '–', String(socio.lgu.household_size)],
+              ['Below the poverty line (PSA 2018)', '–', `${Math.round(socio.lgu.poverty_share * 100)}%`],
+              ['Piped water, level 3 (PHO 2021)', '–', `${Math.round(socio.lgu.piped_water_share * 100)}%`],
+              ['Basic sanitation (PHO 2021)', '–', `${Math.round(socio.lgu.sanitation_share * 100)}%`],
             ]}
           />
           <p className="insp-chart-note">
-            Modelled from LGU tables (LTO 2021 registrations, PSA 2018 poverty, PHO 2021 water and sanitation); the LGU column
-            matches them, the barangay split is an estimate.
+            Poverty, water and sanitation are published per LGU, so the barangay column is empty rather than an estimate.
+            Vehicle registrations are published for the whole province only (see the Transport lens).
           </p>
         </DetailSection>
       )}
