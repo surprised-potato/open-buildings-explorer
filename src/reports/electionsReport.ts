@@ -19,6 +19,7 @@ import {
   type RaceRecord,
   type Tally,
 } from './elections';
+import type { ReportChart } from './charts';
 import type { ReportOutput, ReportSection } from './types';
 import type { ReportUnit, ScopeData, ScopeLevel } from './units';
 
@@ -180,9 +181,29 @@ function partiesSections(units: ReportUnit[], level: ScopeLevel | 'district', sc
   const parties = [...new Set(years.flatMap((y) => Object.keys(e!.local[y]!.mayor!.partyWins)))].sort(
     (a, b) => (e!.local[LATEST_YEAR]?.mayor?.partyWins[b] ?? 0) - (e!.local[LATEST_YEAR]?.mayor?.partyWins[a] ?? 0) || a.localeCompare(b),
   );
+  // At most 7 parties keep their own colour: those with the most mayoralties in their best year, so a party strong in
+  // one election is not folded away; the rest are "Other". Then by most mayoralties overall.
+  const wins = (p: string) => years.map((y) => e!.local[y]!.mayor!.partyWins[p] ?? 0);
+  const best = (p: string) => Math.max(...wins(p));
+  const total = (p: string) => wins(p).reduce((a, v) => a + v, 0);
+  const shown = [...parties].sort((a, b) => best(b) - best(a) || total(b) - total(a)).slice(0, parties.length > 8 ? 7 : 8);
+  const chart: ReportChart = {
+    kind: 'stack',
+    title: 'Mayoralties won by party',
+    series: [...shown.map(party), ...(parties.length > shown.length ? ['Other'] : [])],
+    rows: years.map((y) => {
+      const w = e!.local[y]!.mayor!.partyWins;
+      const own = shown.map((p) => w[p] ?? 0);
+      const rest = Object.entries(w).filter(([p]) => !shown.includes(p)).reduce((acc, [, v]) => acc + v, 0);
+      return { label: y, values: parties.length > shown.length ? [...own, rest] : own };
+    }),
+    normalize: false,
+    note: 'Parties by colour in a fixed order, not party colours; the table below has every party.',
+  };
   const sections: ReportSection[] = [
     {
       heading: `Mayoralties won by party, ${scopeName}`,
+      charts: level === 'province' ? [chart] : undefined,
       table: {
         columns: ['Party', ...years],
         rows: parties.map((p) => [party(p), ...years.map((y) => e!.local[y]!.mayor!.partyWins[p] ?? 0)]),

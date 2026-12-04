@@ -70,6 +70,7 @@ summed.
 | Electricity use (kWh) | Utility sales by class (NOSEPT 13.2, NONECO PSPP) | **utility × class** | ↓ | utility → LGUs → buildings by residents or floor area × intensity, off where HREA is dark | spread | spread | spread (Fair) |
 | Power plants, projects | DOE lists, WRI, OSM | **point** | ↑ | placed | n/a | n/a | count, MW |
 | Trips, flows, congestion | Travel model (network ↑, demand ↓) | zone, OD pair | ↕ | model output | n/a | model | model |
+| Election results 2010–2025 | COMELEC via OpenHalalan | **city or municipality** (canvass) | ↑ by race | votes summed to districts and the province; a race is whole at its jurisdiction (LGU for mayor, district for the House, province for governor); national races stay partial | n/a | the LGU's results | **fact**; districts and province sums |
 | Terrain, watershed, rainfall | FABDEM, GEDTM-30, Copernicus DEM, ERA5-Land | pixel / grid | ↑ | not rolled to barangays | n/a | n/a | n/a |
 
 ## 2. Population: census vs WorldPop
