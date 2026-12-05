@@ -3,7 +3,7 @@ import { MapLibreOverlay } from '@deck.gl/maplibre';
 import maplibregl, {} from 'maplibre-gl';
 import { useEffect } from 'react';
 import { BOUNDARIES_CITY_FILL_ID, BOUNDARIES_FILL_ID } from '../../layers/builtins/boundariesLayer';
-import { isElectionChoice } from '../../indicators/lensMap';
+import { electionLockLevel } from '../../indicators/lensMap';
 import { TERRAIN_SOURCE_ID } from '../../layers/builtins/terrainLayer';
 import {
   BUILDINGS_LABELS_LAYER_ID,
@@ -675,10 +675,27 @@ export function useMapInit(ctx: MapInitContext): void {
         return;
       }
 
-      // Election results exist per LGU only: while the lens map shows them, any click inside an LGU opens that LGU
-      // (roads, buildings and barangays included).
+      // Election results: while the lens map shows them, a click opens the unit they are counted in (the LGU, or the
+      // barangay for 2025 at barangay level), whatever else is under the cursor.
       const snapL = latestRef.current;
-      if (snapL.layerState['lens-map']?.visible && isElectionChoice(snapL.lensMapIndicator) && map.getLayer(BOUNDARIES_CITY_FILL_ID)) {
+      const lockLevel = snapL.layerState['lens-map']?.visible ? electionLockLevel(snapL.lensMapIndicator) : null;
+      if (lockLevel === 'barangay' && map.getLayer(BOUNDARIES_FILL_ID)) {
+        const b = map
+          .queryRenderedFeatures(e.point, { layers: [BOUNDARIES_FILL_ID] })
+          .find((f) => f.properties?.level === 'barangay' && typeof f.properties?.name === 'string')?.properties;
+        if (b && typeof b.lgu === 'string') {
+          const name = String(b.name).trim();
+          setSelectedBarangayName(name);
+          setSelectedFeature({
+            layerId: 'boundaries',
+            layerName: 'Barangay Boundaries',
+            coordinates: [e.lngLat.lng, e.lngLat.lat],
+            properties: { name, level: 'barangay', lgu: b.lgu },
+          });
+          return;
+        }
+      }
+      if (lockLevel && map.getLayer(BOUNDARIES_CITY_FILL_ID)) {
         const city = map.queryRenderedFeatures(e.point, { layers: [BOUNDARIES_CITY_FILL_ID] })[0]?.properties;
         if (city && typeof city.lgu === 'string') {
           setSelectedBarangayName(null);

@@ -11,7 +11,7 @@ import { INDICATORS, INDICATOR_BY_ID, formatIndicator, type Indicator, type Leve
 import { classOf, quantileBreaks } from './rankings';
 import { loadProvince, type ProvinceData } from '../reports/units';
 import { DATA_BASE } from '../utils/appBase';
-import { LATEST_YEAR, PARTY_MAP_RACES, type RaceId } from '../reports/elections';
+import { BARANGAY_RACES, BARANGAY_YEAR, LATEST_YEAR, MULTI_SEAT, PARTY_MAP_RACES, type RaceId } from '../reports/elections';
 
 export const DEFAULT_LENS_MAP_INDICATOR = 'poverty';
 
@@ -39,25 +39,48 @@ export function parseLensMapChoice(choice: string | null | undefined): { indicat
 
 export const lensMapChoice = (id: string, level?: Level) => (level ? `${id}@${level}` : id);
 
-// ------------------------------------------------------------ party map: LGUs coloured by the leading party in a race
-/** Colour LGUs by national party, or by local alliance (UNEGA, ATUN: alone or on a ticket). */
-export type PartyMode = 'party' | 'alliance';
-/** "party:2025:mayor" or "alliance:2025:mayor" → year, race and mode, else null. */
-export function parsePartyChoice(choice: string | null | undefined): { year: string; race: RaceId; mode: PartyMode } | null {
-  const m = /^(party|alliance):(\d{4}):([a-z-]+)$/.exec(choice ?? '');
-  return m && (PARTY_MAP_RACES as string[]).includes(m[3]) ? { year: m[2], race: m[3] as RaceId, mode: m[1] as PartyMode } : null;
+// ------------------------------------------------------------ party map: LGUs or barangays by who led a race
+/**
+ * Colour by national party, by local alliance (UNEGA, ATUN, Love Negros: alone, on a ticket or as reported), or by the
+ * race winner's share of the votes (single-seat races; sequential).
+ */
+export type PartyMode = 'party' | 'alliance' | 'share';
+export type PartyLevel = 'lgu' | 'barangay';
+export interface PartyChoice {
+  year: string;
+  race: RaceId;
+  mode: PartyMode;
+  /** Barangays only for 2025 (precinct returns); every other year is counted per LGU. */
+  level: PartyLevel;
 }
-export const partyChoice = (year: string, race: RaceId, mode: PartyMode = 'party') => `${mode}:${year}:${race}`;
+/** "party:2025:mayor", "alliance:2013:mayor", "share:2025:mayor@barangay" → the choice, else null. */
+export function parsePartyChoice(choice: string | null | undefined): PartyChoice | null {
+  const m = /^(party|alliance|share):(\d{4}):([a-z-]+)(?:@(lgu|barangay))?$/.exec(choice ?? '');
+  if (!m || !(PARTY_MAP_RACES as string[]).includes(m[3])) return null;
+  const race = m[3] as RaceId;
+  const mode = m[1] === 'share' && MULTI_SEAT.has(race) ? 'party' : (m[1] as PartyMode);
+  const level: PartyLevel = m[4] === 'barangay' && m[2] === BARANGAY_YEAR && (BARANGAY_RACES as string[]).includes(race) ? 'barangay' : 'lgu';
+  return { year: m[2], race, mode, level };
+}
+export const partyChoice = (year: string, race: RaceId, mode: PartyMode = 'party', level: PartyLevel = 'lgu') =>
+  `${mode}:${year}:${race}${level === 'barangay' ? '@barangay' : ''}`;
 export const DEFAULT_PARTY_CHOICE = partyChoice(LATEST_YEAR, 'mayor');
 
-/** True when the lens map shows election results (a party map, or an indicator from the two election lenses). While it
- *  does, the map is locked to LGUs: barangay borders go off and a click opens the LGU's election inspector. */
-export function isElectionChoice(choice: string | null | undefined): boolean {
-  if (parsePartyChoice(choice)) return true;
-  const id = (choice ?? '').split('@')[0];
+/**
+ * Whether the lens map shows election results, and at what level. While it does the map is locked to that level:
+ * at LGU level barangay borders go off and a click opens the LGU; at barangay level (2025 only) a click opens the
+ * barangay. Null for every other lens.
+ */
+export function electionLockLevel(choice: string | null | undefined): PartyLevel | null {
+  const pc = parsePartyChoice(choice);
+  if (pc) return pc.level;
+  const [id, lv] = (choice ?? '').split('@');
   const ind = INDICATOR_BY_ID.get(id);
-  return ind ? ind.lens === 'elections' || ind.lens === 'national-vote' : /^(vote-|mayor-party-|mayors-won-)/.test(id);
+  const election = ind ? ind.lens === 'elections' || ind.lens === 'national-vote' : /^(vote-|mayor-party-|mayors-won-)/.test(id);
+  if (!election) return null;
+  return ind && parseLensMapChoice(choice).level === 'barangay' ? 'barangay' : lv === 'barangay' && !ind ? 'barangay' : 'lgu';
 }
+export const isElectionChoice = (choice: string | null | undefined) => electionLockLevel(choice) !== null;
 
 export interface LensMapData {
   indicator: Indicator;

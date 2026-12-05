@@ -8,6 +8,7 @@
  */
 
 import { CAT_ORDER, NEUTRAL } from '../theme/palette';
+import { DISTRICTS } from '../indicators/groupings';
 
 export type RaceId =
   | 'president' | 'vice-president' | 'senator' | 'party-list'
@@ -320,10 +321,11 @@ export function partyColor(code: string): string {
 /**
  * Local alliances and their colours. A candidate belongs to one when filed under it alone ("UNEGA") or as the local
  * partner of a national party ("LP/UNEGA" -> LP with UNEGA). Colours: UNEGA keeps its party-map colour; ATUN (2010 only)
- * borrows a hue that only means ATUN on the alliance map, where no national party is drawn. An alliance that COMELEC does
+ * and Love Negros borrow hues that only mean them on the alliance map, where no national party is drawn. Love Negros
+ * is tagged from news reports (scripts/curated/alliances_2025.json), not from COMELEC filings. An alliance that COMELEC does
  * not record as a party (a campaign slate) needs its candidates tagged in scripts/build_elections.py first.
  */
-export const ALLIANCE_COLORS: Record<string, string> = { UNEGA: partyColor('UNEGA'), ATUN: CAT_ORDER[6] };
+export const ALLIANCE_COLORS: Record<string, string> = { UNEGA: partyColor('UNEGA'), ATUN: CAT_ORDER[6], 'LOVE NEGROS': CAT_ORDER[5] };
 export const NO_ALLIANCE = 'NONE';
 
 /** The local alliance a candidate ran with, or null. */
@@ -333,7 +335,12 @@ export function allianceOf(c: Candidate, localParties: readonly string[]): strin
 }
 
 export const allianceColor = (a: string, none: string) => ALLIANCE_COLORS[a] ?? (a === NO_ALLIANCE ? none : NEUTRAL.outside);
-export const allianceName = (a: string) => (a === NO_ALLIANCE ? 'No local alliance' : a === 'ATUN' ? 'ATUN (Aton Tandon Utod Negrosanon)' : a === 'UNEGA' ? 'UNEGA (United Negros Alliance)' : a);
+export const allianceName = (a: string) =>
+  a === NO_ALLIANCE ? 'No local alliance'
+  : a === 'ATUN' ? 'ATUN (Aton Tandon Utod Negrosanon)'
+  : a === 'UNEGA' ? 'UNEGA (United Negros Alliance)'
+  : a === 'LOVE NEGROS' ? 'Love Negros (news reports, not COMELEC)'
+  : a;
 
 /** Votes for each alliance in a race record (ticket votes included), and the share of the race. */
 export function allianceVotes(rec: RaceRecord | undefined, localParties: readonly string[]): Array<{ alliance: string; votes: number; share: number }> {
@@ -369,6 +376,154 @@ export function allianceMap(f: ElectionsFile, year: string, race: RaceId): Map<s
   for (const [slug, years] of Object.entries(f.lgus)) {
     const a = leadingAlliance(years[year]?.[race], race, f.localParties);
     if (a) out.set(slug, a);
+  }
+  return out;
+}
+
+// ------------------------------------------------------------ 2025 by barangay (precinct election returns)
+
+/** One race in one barangay (_region/elections_2025_barangays.json). Single-seat races carry the local leader `l`
+ *  and the race winner `w` with the winner's votes here; multi-seat races carry votes by party `p`. */
+export interface BrgyRace {
+  t: number;
+  l?: Candidate;
+  w?: Candidate;
+  p?: Record<string, number>;
+}
+export interface Brgy2025 {
+  precincts: number;
+  /** Registered voters and voters from the election returns; null when a precinct's header is missing. */
+  registered: number | null;
+  voted: number | null;
+  r: Partial<Record<RaceId, BrgyRace>>;
+}
+export interface Barangays2025File {
+  source: string;
+  note: string;
+  /** "lgu/Barangay name" -> results. */
+  barangays: Record<string, Brgy2025>;
+}
+
+/** Full results for one LGU (public/data/{lgu}/election_2025.json), loaded by its inspectors. */
+export interface Lgu2025File {
+  source: string;
+  barangays: Record<string, { precincts: number; registered: number | null; voted: number | null; races: Partial<Record<RaceId, RaceRecord>> }>;
+  precincts: Array<{ id: string; barangay: string; center: string; cluster: string | null; registered: number | null; voted: number | null }>;
+}
+
+/** Races mapped by barangay (2025 only): the single-seat races and the councilors and board by party. */
+export const BARANGAY_RACES: RaceId[] = ['mayor', 'vice-mayor', 'councilor', 'governor', 'vice-governor', 'board-member', 'house'];
+export const BARANGAY_YEAR = '2025';
+
+let brgyFile: Barangays2025File | null = null;
+let brgyPromise: Promise<Barangays2025File | null> | null = null;
+export const loadedBarangays2025 = () => brgyFile;
+export function loadBarangays2025(base: string): Promise<Barangays2025File | null> {
+  brgyPromise ??= fetch(`${base}data/_region/elections_2025_barangays.json`)
+    .then((r) => (r.ok ? (r.json() as Promise<Barangays2025File>) : null))
+    .then((f) => (brgyFile = f))
+    .catch(() => {
+      brgyPromise = null;
+      return null;
+    });
+  return brgyPromise;
+}
+
+const lguFiles = new Map<string, Promise<Lgu2025File | null>>();
+export function loadLgu2025(base: string, slug: string): Promise<Lgu2025File | null> {
+  let p = lguFiles.get(slug);
+  if (!p) {
+    p = fetch(`${base}data/${slug}/election_2025.json`)
+      .then((r) => (r.ok ? (r.json() as Promise<Lgu2025File>) : null))
+      .catch(() => {
+        lguFiles.delete(slug);
+        return null;
+      });
+    lguFiles.set(slug, p);
+  }
+  return p;
+}
+
+/** Party with the most votes in a barangay race, and its local alliance (a candidate's tagged alliance, or the party
+ *  itself when it is a local one). */
+export function brgyLeadingParty(r: BrgyRace | undefined): string | null {
+  if (!r) return null;
+  if (r.l) return r.l[1];
+  const top = Object.entries(r.p ?? {}).sort((a, b) => b[1] - a[1])[0];
+  return top ? top[0] : null;
+}
+export function brgyLeadingAlliance(r: BrgyRace | undefined, localParties: readonly string[]): string | null {
+  if (!r) return null;
+  if (r.l) return allianceOf(r.l, localParties) ?? NO_ALLIANCE;
+  const m = new Map<string, number>();
+  for (const [party, v] of Object.entries(r.p ?? {})) {
+    const key = localParties.includes(party) ? party : `party:${party}`;
+    m.set(key, (m.get(key) ?? 0) + v);
+  }
+  const top = [...m.entries()].sort((a, b) => b[1] - a[1])[0];
+  return top && !top[0].startsWith('party:') ? top[0] : NO_ALLIANCE;
+}
+/** The race winner's share of the votes in a barangay (single-seat races), percent. */
+export const brgyWinnerShare = (r: BrgyRace | undefined): number | null => (r?.w && r.t > 0 ? (100 * r.w[3]) / r.t : null);
+
+/** Additive 2025 figures on report units: barangays from the returns, summed to LGUs, districts and the province. */
+export interface Vote25 {
+  barangays: number;
+  /** Registered voters and voters over barangays whose every precinct reported them (`withTurnout` of them). */
+  registered: number;
+  voted: number;
+  withTurnout: number;
+  mayorVotes: number;
+  /** Votes here for the candidate who won the LGU's mayor race. */
+  mayorWinnerVotes: number;
+  /** Barangays where someone other than the elected mayor led. */
+  mayorLostBarangays: number;
+}
+export function vote25Of(b: Brgy2025 | undefined): Vote25 | null {
+  if (!b) return null;
+  const m = b.r.mayor;
+  const ok = b.registered !== null && b.voted !== null;
+  return {
+    barangays: 1,
+    registered: ok ? b.registered! : 0,
+    voted: ok ? b.voted! : 0,
+    withTurnout: ok ? 1 : 0,
+    mayorVotes: m?.t ?? 0,
+    mayorWinnerVotes: m?.w?.[3] ?? 0,
+    mayorLostBarangays: m?.l && m.w && m.l[0] !== m.w[0] ? 1 : 0,
+  };
+}
+export function sumVote25(list: Array<Vote25 | null | undefined>): Vote25 | null {
+  const have = list.filter((x): x is Vote25 => !!x);
+  if (!have.length) return null;
+  const out: Vote25 = { barangays: 0, registered: 0, voted: 0, withTurnout: 0, mayorVotes: 0, mayorWinnerVotes: 0, mayorLostBarangays: 0 };
+  for (const x of have) for (const k of Object.keys(out) as Array<keyof Vote25>) out[k] += x[k];
+  return out;
+}
+
+/**
+ * The winner of a single-seat race as seen from one LGU: the LGU's own race (mayor, vice mayor), the district's (House,
+ * summed over its LGUs), or the province's (governor, vice governor; and for president and VP the province's leader,
+ * since this file holds no national totals).
+ */
+export function raceWinnerName(f: ElectionsFile, year: string, race: RaceId, slug: string): string | null {
+  if (race === 'mayor' || race === 'vice-mayor') return f.lgus[slug]?.[year]?.[race]?.c[0]?.[0] ?? null;
+  const members = race === 'house' ? (DISTRICTS.find((d) => d.lgus.includes(slug))?.lgus ?? [slug]) : Object.keys(f.lgus);
+  return sumRace(f, members, year, race)?.c[0]?.[0] ?? null;
+}
+
+/** Winner's share of the votes per LGU (single-seat races), percent. */
+export function winnerShareMap(f: ElectionsFile, year: string, race: RaceId): Map<string, number> {
+  const out = new Map<string, number>();
+  const cache = new Map<string, string | null>();
+  for (const [slug, years] of Object.entries(f.lgus)) {
+    const rec = years[year]?.[race];
+    if (!rec || rec.total <= 0) continue;
+    const key = race === 'house' ? `house:${DISTRICTS.find((d) => d.lgus.includes(slug))?.id}` : race === 'mayor' || race === 'vice-mayor' ? slug : race;
+    if (!cache.has(key)) cache.set(key, raceWinnerName(f, year, race, slug));
+    const w = cache.get(key);
+    const v = rec.c.find((c) => c[0] === w)?.[3] ?? 0;
+    out.set(slug, (100 * v) / rec.total);
   }
   return out;
 }

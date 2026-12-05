@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { getBuildingLegend, getRoadInventoryLegend, getSocioBuildingLegend, getSocioHeatmapLegend } from '../layers/builtins';
 import { getChoroplethLegend } from '../layers/builtins/boundariesLayer';
 import { getLensMapLegend, getPartyMapLegend } from '../layers/builtins/lensMapLayer';
-import { useElections } from './inspector/ElectionPanels';
+import { useBarangays2025, useElections } from './inspector/ElectionPanels';
 import { lensMapData, parsePartyChoice, useLensMapProvince } from '../indicators/lensMap';
 import { CAT, POI_COLORS } from '../theme/palette';
 import { useTwinStore } from '../layers/registry';
@@ -23,7 +23,9 @@ export function LegendBar() {
     theme,
   } = useTwinStore();
   const lensProvince = useLensMapProvince();
-  const elections = useElections();
+  const partyPc = layerState['lens-map']?.visible ? parsePartyChoice(lensMapIndicator) : null;
+  const elections = useElections(Boolean(partyPc));
+  const brgy2025 = useBarangays2025(partyPc?.level === 'barangay');
 
   const groups = useMemo<Array<{ title: string; items: LegendItem[] }>>(() => {
     const result: Array<{ title: string; items: LegendItem[] }> = [];
@@ -64,7 +66,7 @@ export function LegendBar() {
         add(
           layer.name,
           parsePartyChoice(lensMapIndicator)
-            ? getPartyMapLegend(lensMapIndicator, elections, theme)
+            ? getPartyMapLegend(lensMapIndicator, elections, theme, brgy2025)
             : getLensMapLegend(lensMapData(lensMapIndicator, lensProvince), theme)
         );
       } else if (layer.id === 'socio-heatmap') {
@@ -89,6 +91,7 @@ export function LegendBar() {
     lensMapIndicator,
     lensProvince,
     elections,
+    brgy2025,
     theme,
   ]);
 

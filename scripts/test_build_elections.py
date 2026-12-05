@@ -75,6 +75,14 @@ class RealFileTests(unittest.TestCase):
                     for x in (x for x in rec["c"] if x[0] != "Others"):
                         self.assertNotIn(x[1], ("LAKAS-CMD", "UNITED NEGROS ALLIANCE", "PDP", ""))
 
+    def test_love_negros_tags_only_curated_2025_candidates(self):
+        hits = self.data["checks"]["curated_hits"]
+        self.assertEqual(hits.get("governor LACSON, BONG -> LOVE NEGROS"), 31)  # every LGU but Bacolod
+        self.assertEqual(hits.get("house FERRER, JEFFREY -> LOVE NEGROS"), 6)  # the 4th District's LGUs
+        self.assertIn("LOVE NEGROS", self.data["localParties"])
+        tagged = {(y, x[0]) for ys in self.data["lgus"].values() for y, races in ys.items() for r in races.values() for x in r["c"] if x[2] == "LOVE NEGROS"}
+        self.assertTrue(all(y == "2025" for y, _ in tagged))
+
     def test_written_file_is_current(self):
         if OUT.exists():
             self.assertEqual(json.loads(OUT.read_text(encoding="utf-8"))["lgus"].keys(), self.data["lgus"].keys())

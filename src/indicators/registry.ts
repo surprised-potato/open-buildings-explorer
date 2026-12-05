@@ -449,7 +449,7 @@ const ELECTION_DEFS: Def[] = [
     id: 'turnout-proxy', lens: 'elections', label: `Votes for mayor per 100 residents aged 18+ (${LATEST_YEAR})`, format: 'decimal', kind: 'N',
     rollup: 'ratio', levels: LGU, rankAt: LGU, groups: DISTRICTS_ONLY, direction: 0, tier: 'C',
     source: `${ELECTION_SOURCE}; PSA 2024 ages`,
-    note: 'A turnout proxy: no registered-voter counts. Blank votes and residents who cannot vote make it differ from turnout.',
+    note: 'A turnout proxy for comparing years: no registered-voter counts per LGU before 2025. For 2025, see Voter turnout (2025), counted from the election returns.',
     get: (u) => {
       const v = localT(u, LATEST_YEAR)?.votes;
       const a = adults18(u.facts.ages);
@@ -484,6 +484,35 @@ const ELECTION_DEFS: Def[] = [
 ];
 for (const def of ELECTION_DEFS) PROVENANCE[def.id] = ['lgu', 'up'];
 for (const ind of ELECTION_DEFS.map(finish)) {
+  INDICATORS.push(ind);
+  INDICATOR_BY_ID.set(ind.id, ind);
+}
+
+// 2025 by barangay: COMELEC precinct election returns, summed from barangays (native) to LGUs, districts and the
+// province. Turnout is real here (registered voters and voters from each return), unlike the LGU history's proxy.
+const ER_SOURCE = 'COMELEC 2025 election returns per clustered precinct (via klescosia/ph-elections2025)';
+const ELECTION_2025_DEFS: Def[] = [
+  {
+    id: 'turnout-2025', lens: 'elections', label: 'Voter turnout (2025)', format: 'pct', kind: 'N', rollup: 'ratio',
+    levels: BOTH, rankAt: BOTH, groups: DISTRICTS_ONLY, direction: 0, tier: 'A', source: ER_SOURCE,
+    note: 'Voters ÷ registered voters, from each clustered precinct\'s election return; summed before dividing.',
+    get: (u) => (u.vote25 && u.vote25.registered > 0 ? (100 * u.vote25.voted) / u.vote25.registered : null),
+  },
+  {
+    id: 'mayor-winner-share-2025', lens: 'elections', label: 'Votes for the elected mayor (2025)', format: 'pct', kind: 'N',
+    rollup: 'ratio', levels: BOTH, rankAt: BOTH, groups: DISTRICTS_ONLY, direction: 0, tier: 'A', source: ER_SOURCE,
+    note: "Share of this area's mayor votes that went to the candidate who won the LGU: strongholds and weak spots.",
+    get: (u) => (u.vote25 && u.vote25.mayorVotes > 0 ? (100 * u.vote25.mayorWinnerVotes) / u.vote25.mayorVotes : null),
+  },
+  {
+    id: 'mayor-lost-barangays-2025', lens: 'elections', label: 'Barangays the elected mayor did not carry (2025)', format: 'count',
+    kind: 'N', rollup: 'sum', levels: LGU, rankAt: LGU, groups: DISTRICTS_ONLY, direction: 0, tier: 'A', source: ER_SOURCE,
+    note: 'Barangays where another mayoral candidate led.',
+    get: (u) => (u.vote25 ? u.vote25.mayorLostBarangays : null),
+  },
+];
+for (const def of ELECTION_2025_DEFS) PROVENANCE[def.id] = ['barangay', 'up'];
+for (const ind of ELECTION_2025_DEFS.map(finish)) {
   INDICATORS.push(ind);
   INDICATOR_BY_ID.set(ind.id, ind);
 }

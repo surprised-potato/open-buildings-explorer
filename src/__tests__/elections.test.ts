@@ -5,7 +5,9 @@ import { buildProvince, regionalInputs, resolveScope } from '../reports/units';
 import { ELECTION_VIEWS, electionsReport } from '../reports/electionsReport';
 import { reportToCsv } from '../reports/export';
 import { NO_ALLIANCE, allianceMap, allianceOf, PARTY_MAP_RACES, lguElectionFacts, leadingParty, partyBucket, partyColor, partyMap, partyVotes, raceYears, ranked, sumElections, type ElectionsFile } from '../reports/elections';
-import { isElectionChoice, parsePartyChoice, partyChoice } from '../indicators/lensMap';
+import { electionLockLevel, isElectionChoice, parsePartyChoice, partyChoice } from '../indicators/lensMap';
+import { partyMapData, partyMapLegendRows } from '../indicators/partyMap';
+import { brgyWinnerShare, winnerShareMap, type Barangays2025File } from '../reports/elections';
 import { getPartyMapLegend } from '../layers/builtins/lensMapLayer';
 import { INDICATORS, INDICATOR_BY_ID, contextFor, lensIndicators, rankIndicator } from '../indicators/registry';
 
@@ -18,10 +20,11 @@ const bundle = (slug: string) =>
   Object.fromEntries([['slug', slug], ...files.map(([k, f]) => [k, readPath(`public/data/${slug}/${f}`)])]) as unknown as BarangayBundle;
 const slugs = (JSON.parse(readFileSync('public/data/places.json', 'utf8')) as { places: Array<{ slug: string }> }).places.map((p) => p.slug);
 const file = readPath<ElectionsFile>('public/data/_region/elections.json');
+const brgy = readPath<Barangays2025File>('public/data/_region/elections_2025_barangays.json');
 const province = buildProvince(
   slugs.map(bundle),
   'Negros Occidental',
-  regionalInputs(readPath('public/data/_region/power_use.json'), null, null, null, file),
+  regionalInputs(readPath('public/data/_region/power_use.json'), null, null, null, file, brgy),
 );
 
 describe.skipIf(!file)('election roll-ups', () => {
@@ -76,7 +79,7 @@ describe.skipIf(!file)('election roll-ups', () => {
   });
 
   it('registers candidate and party indicators, only at LGU and district level', () => {
-    const elections = INDICATORS.filter((i) => i.lens === 'elections' || i.lens === 'national-vote');
+    const elections = INDICATORS.filter((i) => (i.lens === 'elections' || i.lens === 'national-vote') && i.native === 'lgu');
     expect(elections.length).toBeGreaterThan(20);
     for (const i of elections) {
       expect(i.levels).not.toContain('barangay');
@@ -151,12 +154,20 @@ describe.skipIf(!file)('local alliances', () => {
     expect([...allianceMap(f, '2025', 'mayor').values()].filter((a) => a !== NO_ALLIANCE)).toHaveLength(2);
     expect([...allianceMap(f, '2010', 'governor').values()].filter((a) => a === 'ATUN').length).toBeGreaterThan(0);
   });
+  it('tags Love Negros from the curated list: the governor in every voting LGU, Ferrer in the 4th District', () => {
+    const f = file!;
+    const gov = allianceMap(f, '2025', 'governor');
+    expect([...gov.values()].filter((a) => a === 'LOVE NEGROS')).toHaveLength(31);
+    expect(allianceMap(f, '2025', 'house').get('bago')).toBe('LOVE NEGROS');
+    expect(allianceMap(f, '2022', 'governor').get('hinigaran')).toBe(NO_ALLIANCE); // 2025 only
+  });
+
   it('reads the alliance from a ticket or a local party alone', () => {
     const L = ['ATUN', 'UNEGA'];
     expect(allianceOf(['A', 'LP', 'UNEGA', 1], L)).toBe('UNEGA');
     expect(allianceOf(['A', 'UNEGA', null, 1], L)).toBe('UNEGA');
     expect(allianceOf(['A', 'NPC', null, 1], L)).toBeNull();
-    expect(parsePartyChoice('alliance:2013:mayor')).toEqual({ year: '2013', race: 'mayor', mode: 'alliance' });
+    expect(parsePartyChoice('alliance:2013:mayor')).toEqual({ year: '2013', race: 'mayor', mode: 'alliance', level: 'lgu' });
     expect(isElectionChoice('alliance:2013:mayor')).toBe(true);
   });
 });
@@ -170,12 +181,74 @@ describe('party colours and the election lock', () => {
   });
 
   it('parses party choices and knows which lens-map choices lock the map to LGUs', () => {
-    expect(parsePartyChoice('party:2022:house')).toEqual({ year: '2022', race: 'house', mode: 'party' });
+    expect(parsePartyChoice('party:2022:house')).toEqual({ year: '2022', race: 'house', mode: 'party', level: 'lgu' });
     expect(parsePartyChoice('party:2022:party-list')).toBeNull();
     expect(parsePartyChoice('poverty')).toBeNull();
     expect(isElectionChoice('party:2025:mayor')).toBe(true);
     expect(isElectionChoice('votes-cast@district')).toBe(true);
     expect(isElectionChoice('vote-2022-president-x')).toBe(true);
     expect(isElectionChoice('poverty@barangay')).toBe(false);
+  });
+});
+
+describe.skipIf(!file || !brgy)('2025 by barangay (precinct returns)', () => {
+  it('barangay facts add up to LGUs, districts and the province; mayor votes equal the canvass', () => {
+    for (const u of province.lgus) {
+      const kids = u.children.map((c) => c.vote25).filter(Boolean);
+      expect(kids.length, u.lgu!).toBe(u.children.length);
+      expect(u.vote25!.mayorVotes, u.lgu!).toBe(file!.lgus[u.lgu!]['2025'].mayor!.total);
+      expect(u.vote25!.voted).toBe(kids.reduce((a, k) => a + k!.voted, 0));
+    }
+    expect(province.province.vote25!.barangays).toBe(662);
+    expect(province.districts.reduce((a, d) => a + d.vote25!.barangays, 0)).toBe(662);
+    expect(province.utilities.every((u) => !u.vote25)).toBe(true);
+  });
+
+  it('registers barangay-native turnout and winner-share indicators', () => {
+    const t = INDICATOR_BY_ID.get('turnout-2025')!;
+    expect(t.native).toBe('barangay');
+    expect(t.levels).toEqual(expect.arrayContaining(['barangay', 'lgu', 'district']));
+    expect(t.levels).not.toContain('utility');
+    const w = INDICATOR_BY_ID.get('mayor-winner-share-2025')!;
+    const bac = province.lgus.find((u) => u.lgu === 'bacolod')!;
+    expect(w.get(bac)).toBeCloseTo((100 * 157150) / file!.lgus.bacolod['2025'].mayor!.total, 6);
+  });
+
+  it('parses barangay choices (2025 and barangay races only) and locks the map to that level', () => {
+    expect(parsePartyChoice('share:2025:mayor@barangay')).toEqual({ year: '2025', race: 'mayor', mode: 'share', level: 'barangay' });
+    expect(parsePartyChoice('party:2022:mayor@barangay')!.level).toBe('lgu');
+    expect(parsePartyChoice('party:2025:senator@barangay')!.level).toBe('lgu');
+    expect(parsePartyChoice('share:2025:councilor')!.mode).toBe('party');
+    expect(electionLockLevel('party:2025:mayor@barangay')).toBe('barangay');
+    expect(electionLockLevel('turnout-2025@barangay')).toBe('barangay');
+    expect(electionLockLevel('turnout-2025@lgu')).toBe('lgu');
+    expect(electionLockLevel('votes-cast')).toBe('lgu');
+    expect(electionLockLevel('poverty@barangay')).toBeNull();
+    expect(partyChoice('2025', 'mayor', 'share', 'barangay')).toBe('share:2025:mayor@barangay');
+  });
+
+  it('party map by barangay: every barangay has a leader; legend counts 662; shares are percents', () => {
+    const d = partyMapData('party:2025:mayor@barangay', file, brgy)!;
+    expect(d.values.size).toBe(662);
+    const rows = partyMapLegendRows(d, ['a', 'b', 'c', 'd', 'e'], 'none');
+    expect(rows.reduce((a, [l]) => a + Number(/\((\d+) barangay/.exec(l)![1]), 0)).toBe(662);
+    const s = partyMapData('share:2025:mayor@barangay', file, brgy)!;
+    for (const v of s.values.values()) expect(v as number).toBeGreaterThanOrEqual(0);
+    expect(s.breaks).toHaveLength(4);
+    // Bacolod's winner share in each barangay is his votes there over the barangay's mayor votes.
+    const b = Object.entries(brgy!.barangays).find(([k]) => k.startsWith('bacolod/'))![1];
+    expect(brgyWinnerShare(b.r.mayor)).toBeCloseTo((100 * b.r.mayor!.w![3]) / b.r.mayor!.t, 9);
+    expect(winnerShareMap(file!, '2025', 'mayor').get('bacolod')).toBeCloseTo((100 * 157150) / file!.lgus.bacolod['2025'].mayor!.total, 6);
+  });
+
+  it('the report shows a barangay its own 2025 results and an LGU its barangays', () => {
+    const h = province.lgus.find((u) => u.lgu === 'hinigaran')!;
+    const b = h.children[0];
+    const out = electionsReport(resolveScope(province, { level: 'barangay', lgu: 'hinigaran', barangay: b.name }), 'local');
+    expect(out.sections[0].heading).toBe(`2025 in ${b.name}`);
+    expect(out.sections[0].table!.rows.length).toBeGreaterThan(3);
+    const lgu = electionsReport(resolveScope(province, { level: 'lgu', lgu: 'hinigaran' }), 'local');
+    expect(lgu.sections[0].table!.rows).toHaveLength(h.children.length);
+    expect(reportToCsv(lgu)).toContain('Turnout');
   });
 });

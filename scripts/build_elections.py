@@ -79,6 +79,17 @@ PARTY_ALIASES = {
     "": "NOT RECORDED",
 }
 LOCAL_PARTIES = {"UNEGA", "ATUN"}
+# Alliances COMELEC does not record (Love Negros): candidates tagged from cited news reports, 2025 only.
+CURATED_ALLIANCES = Path(__file__).resolve().parent / "curated" / "alliances_2025.json"
+CURATED_YEAR = "2025"
+
+
+def curated_alliances(path: Path = CURATED_ALLIANCES) -> dict[tuple[str, str, str], str]:
+    """(race, lgu slug or '*', candidate) -> alliance."""
+    if not path.exists():
+        return {}
+    rows = json.loads(path.read_text(encoding="utf-8"))["candidates"]
+    return {(r["race"], r.get("lgu") or "*", r["candidate"]): r["alliance"] for r in rows}
 PARTY_NAMES = {
     "IND": "Independent", "NPC": "Nationalist People's Coalition", "LP": "Liberal Party",
     "PDPLBN": "PDP–Laban", "NP": "Nacionalista Party", "NUP": "National Unity Party", "LAKAS": "Lakas–CMD",
@@ -136,7 +147,8 @@ def build(rows: list[dict[str, str]]) -> dict[str, Any]:
     province: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(list))
     house_members: dict[tuple[str, str], set[str]] = defaultdict(set)
     checks: dict[str, Any] = {"dropped": Counter(), "aliases": Counter(), "unmatched_cities": Counter(),
-                              "party_codes": Counter(), "file_share_diff_max": 0.0}
+                              "party_codes": Counter(), "file_share_diff_max": 0.0, "curated_hits": Counter()}
+    curated = curated_alliances()
     parties: dict[str, str] = {}
     file_pct: dict[tuple, float] = {}
     for r in rows:
@@ -178,6 +190,11 @@ def build(rows: list[dict[str, str]]) -> dict[str, Any]:
         if not slug:
             checks["unmatched_cities"][city] += 1
             continue
+        if y == CURATED_YEAR and not local:
+            tag = curated.get((race, slug, name)) or curated.get((race, "*", name))
+            if tag:
+                cand = (name, party, tag, votes)
+                checks["curated_hits"][f"{race} {name} -> {tag}"] += 1
         lgus[slug][y][race].append(cand)
         if race == "house" and r["district"]:
             house_members[(y, DISTRICT_IDS.get(norm(r["district"]), r["district"]))].add(slug)
@@ -214,7 +231,7 @@ def build(rows: list[dict[str, str]]) -> dict[str, Any]:
         "years": list(YEARS),
         "races": {k: {kk: v[kk] for kk in ("label", "jurisdiction", "seats")} for k, v in RACES.items()},
         "parties": dict(sorted(parties.items())),
-        "localParties": sorted(LOCAL_PARTIES),
+        "localParties": sorted(LOCAL_PARTIES | set(curated_alliances().values())),
         "lgus": dict(sorted(out_lgus.items())),
         "districts": {d: {y: {race: race_record(c, race) for race, c in rs.items()} for y, rs in sorted(ys.items())}
                       for d, ys in sorted(districts.items())},

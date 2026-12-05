@@ -1,0 +1,9 @@
+{
+  "about": "2025 candidates reported as part of the Love Negros coalition (with UNegA), which COMELEC does not record: the ballot shows each candidate's own party. Only candidates a source explicitly ties to the coalition for the 2025 race are listed; pledges made in 2024 are marked as such. Coverage is thin: the often-quoted '17 of 31 mayors' is from 2022 and names few people, so 2025 mayors are not tagged unless a source names them.",
+  "candidates": [
+    {"race": "governor", "lgu": null, "candidate": "LACSON, BONG", "alliance": "LOVE NEGROS", "basis": "Named head of the Love Negros coalition while seeking a third term", "source_url": "https://www.dailyguardian.com.ph/blog/guv-says-coalition-still-backs-ferrer", "source_date": "2024-10-03"},
+    {"race": "house", "lgu": null, "candidate": "FERRER, JEFFREY", "alliance": "LOVE NEGROS", "basis": "Love Negros and UNegA back his 4th District House bid", "source_url": "https://visayandailystar.com/love-negros-unega-still-backing-ferrer/", "source_date": "2024-10-03"},
+    {"race": "mayor", "lgu": "silay", "candidate": "GOLEZ, MARK", "alliance": "LOVE NEGROS", "basis": "UNegA-Love Negros pledged support for his 2025 mayoral bid (2024 pledge)", "source_url": "https://negrosnowdaily.com/?p=23753", "source_date": "2024-05-29"},
+    {"race": "vice-mayor", "lgu": "silay", "candidate": "GAMBOA, RYAN", "alliance": "LOVE NEGROS", "basis": "UNegA-Love Negros pledged support for him as Golez's running mate (2024 pledge)", "source_url": "https://www.sunstar.com.ph/bacolod/silays-golez-gamboa-tandem-gets-more-support", "source_date": "2024-05-29"}
+  ]
+}

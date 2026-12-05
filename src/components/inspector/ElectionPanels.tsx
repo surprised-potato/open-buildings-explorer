@@ -6,29 +6,63 @@ import { useEffect, useState } from 'react';
 import { DISTRICTS } from '../../indicators/groupings';
 import {
   displayName,
+  loadBarangays2025,
   loadElections,
+  loadLgu2025,
   localHistory,
   partyText,
   sumRace,
+  type Barangays2025File,
   type ElectionsFile,
+  type Lgu2025File,
   type LocalResult,
 } from '../../reports/elections';
 import { DATA_BASE } from '../../utils/appBase';
+import { loadPlaceIndex } from '../../utils/place';
 import { DetailSection, KvTable } from './charts';
 
 const n0 = (v: number) => Math.round(v).toLocaleString('en-PH');
 const p1 = (v: number) => `${v.toFixed(1)}%`;
 
-export function useElections(): ElectionsFile | null {
+export function useElections(enabled = true): ElectionsFile | null {
   const [f, setF] = useState<ElectionsFile | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     void loadElections(DATA_BASE).then((x) => live && setF(x));
     return () => {
       live = false;
     };
-  }, []);
+  }, [enabled]);
   return f;
+}
+
+/** The 2025 barangay results file (light), or null while loading. */
+export function useBarangays2025(enabled = true): Barangays2025File | null {
+  const [f, setF] = useState<Barangays2025File | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    void loadBarangays2025(DATA_BASE).then((x) => live && setF(x));
+    return () => {
+      live = false;
+    };
+  }, [enabled]);
+  return f;
+}
+
+/** One LGU's full 2025 results (per barangay candidates, per precinct turnout), or null while loading. */
+export function useLgu2025(slug: string | null): Lgu2025File | null {
+  const [f, setF] = useState<{ slug: string; file: Lgu2025File | null } | null>(null);
+  useEffect(() => {
+    if (!slug) return;
+    let live = true;
+    void loadLgu2025(DATA_BASE, slug).then((file) => live && setF({ slug, file }));
+    return () => {
+      live = false;
+    };
+  }, [slug]);
+  return f && f.slug === slug ? f.file : null;
 }
 
 const winnerRow = (r: LocalResult) => [
@@ -87,4 +121,19 @@ export function useLatestMayor(slug: string | null | undefined): string | null {
   const h = localHistory(f, slug, 'mayor');
   const r = h[h.length - 1];
   return r ? `${displayName(r.winner[0])} (${partyText(r.winner)}), ${r.year}` : null;
+}
+
+let placeNames: Promise<Map<string, string>> | null = null;
+/** An LGU's display name ("Bacolod City") from places.json, or the slug while loading. */
+export function usePlaceName(slug: string): string {
+  const [m, setM] = useState<Map<string, string> | null>(null);
+  useEffect(() => {
+    let live = true;
+    placeNames ??= loadPlaceIndex(DATA_BASE).then((ps) => new Map(ps.map((p) => [p.slug, p.displayName ?? p.slug])));
+    void placeNames.then((x) => live && setM(x));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return m?.get(slug) ?? slug;
 }

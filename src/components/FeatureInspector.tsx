@@ -37,8 +37,8 @@ import { TrackRecordForm } from './inspector/TrackRecordForm';
 import { BarangayInspector } from './inspector/BarangayInspector';
 import { LguInspector } from './inspector/LguInspector';
 import { LensPanel } from './inspector/LensPanel';
-import { ElectionInspector } from './inspector/ElectionInspector';
-import { isElectionChoice } from '../indicators/lensMap';
+import { BarangayElectionInspector, ElectionInspector } from './inspector/ElectionInspector';
+import { electionLockLevel, parsePartyChoice, partyChoice } from '../indicators/lensMap';
 import { useShowLensMap } from './LensMapPicker';
 import { RoadInspector } from './inspector/RoadInspector';
 import { CampusInspector } from './inspector/CampusInspector';
@@ -164,12 +164,12 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
   const buildingMode = inspectorMode === 'lenses' ? 'overview' : inspectorMode;
   const shownMode: InspectorMode = isBarangay || isLgu ? inspectorMode : buildingMode;
   /** Cycle between the two panels: the LGU, and the barangay that is highlighted on the map. */
-  const selectLgu = (place: string) =>
+  const selectLgu = (place: string, name?: string) =>
     setSelectedFeature({
       layerId: 'lgu-boundary',
       layerName: 'City / Municipal Boundary',
       coordinates: selectedFeature?.coordinates,
-      properties: { name: place === PLACE_SLUG ? getPlaceMeta().displayName : place, level: 'city', lgu: place },
+      properties: { name: name ?? (place === PLACE_SLUG ? getPlaceMeta().displayName : place), level: 'city', lgu: place },
     });
   const selectBarangay = (name: string, place: string) => {
     setSelectedBarangayName(name);
@@ -182,9 +182,17 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
   };
   const barangayName = typeof props.name === 'string' ? props.name.trim() : '';
   const barangayPlace = typeof props.lgu === 'string' && props.lgu ? props.lgu : PLACE_SLUG;
-  // Election results are per LGU: while the lens map shows them, the inspector is locked to LGUs.
-  const electionLock = lensMapOn && isElectionChoice(lensMapIndicator);
-  const lockToLgu = electionLock && isBarangay ? barangayPlace : null;
+  // Election results: while the lens map shows them, the inspector is locked to the level they are counted at (LGUs;
+  // barangays for 2025 at barangay level).
+  const lockLevel = lensMapOn ? electionLockLevel(lensMapIndicator) : null;
+  const electionLock = lockLevel !== null;
+  const lockToLgu = lockLevel === 'lgu' && isBarangay ? barangayPlace : null;
+  /** From the LGU election inspector: open a barangay with the map drawn by barangay for the same 2025 race. */
+  const openElectionBarangay = (name: string) => {
+    const pc = parsePartyChoice(lensMapIndicator);
+    showLensMap(partyChoice('2025', pc?.race ?? 'mayor', pc?.mode ?? 'party', 'barangay'));
+    selectBarangay(name, lguPlace);
+  };
   useEffect(() => {
     if (lockToLgu) {
       setSelectedBarangayName(null);
@@ -695,6 +703,21 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
             name={typeof props.name === 'string' && props.name ? props.name : lguPlace}
             choice={lensMapIndicator}
             onPick={(c) => showLensMap(c)}
+            onSelectBarangay={openElectionBarangay}
+          />
+        )}
+        {isBarangay && barangayName && lockLevel === 'barangay' && (
+          <BarangayElectionInspector
+            slug={barangayPlace}
+            barangay={barangayName}
+            choice={lensMapIndicator}
+            onPick={(c) => showLensMap(c)}
+            onSelectLgu={(lguName) => {
+              const pc = parsePartyChoice(lensMapIndicator);
+              if (pc) showLensMap(partyChoice(pc.year, pc.race, pc.mode, 'lgu'));
+              setSelectedBarangayName(null);
+              selectLgu(barangayPlace, lguName);
+            }}
           />
         )}
         {isBarangay && barangayName && !electionLock && inspectorMode === 'lenses' && (

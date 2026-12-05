@@ -7,7 +7,7 @@ import type { BarangayAnalyticsItem } from '../layers/types';
 import { AGE_BANDS, LANDCOVER_LABELS, DARK_CLASSES, loadBarangayBundle, type BarangayBundle } from '../utils/barangayData';
 import { loadPlaceIndex } from '../utils/place';
 import { DISTRICTS, utilityGroups, type Group, type GroupLevel } from '../indicators/groupings';
-import { lguElectionFacts, sumElections, withNativeTotals, type ElectionFacts, type ElectionsFile } from './elections';
+import { lguElectionFacts, sumElections, sumVote25, vote25Of, withNativeTotals, type Barangays2025File, type ElectionFacts, type ElectionsFile, type Vote25 } from './elections';
 
 export type ScopeLevel = 'province' | 'lgu' | 'barangay';
 /** Report scopes plus the LGU groupings (congressional districts, utility areas), which exist only as roll-ups. */
@@ -121,6 +121,8 @@ export interface RegionalInputs {
   vehicles?: ProvinceVehicles | null;
   /** Election results per LGU (_region/elections.json). */
   elections?: ElectionsFile | null;
+  /** 2025 results per barangay from the precinct returns (_region/elections_2025_barangays.json). */
+  barangays2025?: Barangays2025File | null;
 }
 
 export interface ProvinceVehicles {
@@ -149,6 +151,8 @@ export interface ReportUnit {
   vehicles?: ProvinceVehicles | null;
   /** Election tallies (LGUs, districts and the province; not barangays or utility areas). */
   elections?: ElectionFacts | null;
+  /** 2025 turnout and mayor votes from the precinct returns: barangays, summed upward (not utility areas). */
+  vote25?: Vote25 | null;
   /** For an LGU: the district and utility area it belongs to (group ids). */
   groups?: Partial<Record<GroupLevel, string>>;
 }
@@ -554,6 +558,7 @@ export function lguUnit(b: BarangayBundle, regional?: RegionalInputs): ReportUni
       facts,
       children: [],
       item,
+      vote25: vote25Of(regional?.barangays2025?.barangays[`${b.slug}/${name}`]),
     };
   });
   return {
@@ -568,6 +573,7 @@ export function lguUnit(b: BarangayBundle, regional?: RegionalInputs): ReportUni
     children,
     extra: regional?.extras?.[b.slug] ?? null,
     elections: lguElectionFacts(regional?.elections?.lgus[b.slug]),
+    vote25: sumVote25(children.map((c) => c.vote25)),
   };
 }
 
@@ -590,6 +596,7 @@ export function regionalInputs(
   flows: { lgus: string[]; daily_person_trips: number[][] } | null,
   socioSummary?: { private_cars_2021?: number; private_motorcycles_2021?: number } | null,
   elections?: ElectionsFile | null,
+  barangays2025?: Barangays2025File | null,
 ): RegionalInputs {
   const mwhByBarangay: Record<string, Record<string, number>> = {};
   for (const [slug, l] of Object.entries(powerUse?.lgus ?? {})) {
@@ -614,7 +621,7 @@ export function regionalInputs(
     socioSummary?.private_cars_2021 !== undefined
       ? { cars: socioSummary.private_cars_2021, motorcycles: socioSummary.private_motorcycles_2021 ?? 0, year: 2021 }
       : null;
-  return { mwhByBarangay, extras, utilities: utilityGroups(powerUse?.utilities), utilityMwh, vehicles, elections: elections ?? null };
+  return { mwhByBarangay, extras, utilities: utilityGroups(powerUse?.utilities), utilityMwh, vehicles, elections: elections ?? null, barangays2025: barangays2025 ?? null };
 }
 
 export interface ProvinceData {
@@ -628,6 +635,8 @@ export interface ProvinceData {
   vehicles: ProvinceVehicles | null;
   /** The election results file, for reports and inspectors (candidate detail per LGU). */
   elections: ElectionsFile | null;
+  /** 2025 results per barangay (precinct returns): leaders, winners and turnout. */
+  barangays2025: Barangays2025File | null;
   bundles: Map<string, BarangayBundle>;
   /** All barangays of the province, for province-wide barangay ranks. */
   barangays: ReportUnit[];
@@ -684,6 +693,7 @@ function buildProvinceData(bundles: BarangayBundle[], name: string, regional?: R
     return {
       id: `${g.level}:${g.id}`, level: g.level, name: g.name, lgu: null, lguName: null, kind: g.level, bbox: box,
       facts, children: members, extra: sumExtras(members.map((u) => u.extra)), elections,
+      vote25: g.level === 'district' ? sumVote25(members.map((u) => u.vote25)) : null,
     };
   };
   const districts = DISTRICTS.map(groupUnit).filter((u): u is ReportUnit => !!u);
@@ -698,8 +708,9 @@ function buildProvinceData(bundles: BarangayBundle[], name: string, regional?: R
     utilities,
     vehicles: regional?.vehicles ?? null,
     elections: regional?.elections ?? null,
+    barangays2025: regional?.barangays2025 ?? null,
     province: { id: 'province', level: 'province', name, lgu: null, lguName: null, kind: 'province', bbox, facts: provinceFacts, vehicles: regional?.vehicles ?? null,
-      elections: withNativeTotals(sumElections(lgus.map((u) => u.elections)), regional?.elections?.province), children: lgus, extra: sumExtras(lgus.map((u) => u.extra)) },
+      elections: withNativeTotals(sumElections(lgus.map((u) => u.elections)), regional?.elections?.province), vote25: sumVote25(lgus.map((u) => u.vote25)), children: lgus, extra: sumExtras(lgus.map((u) => u.extra)) },
     lgus,
     bundles: new Map(bundles.map((b) => [b.slug, b])),
     barangays: lgus.flatMap((u) => u.children),
@@ -729,6 +740,7 @@ export function loadProvince(base: string, onProgress?: (done: number, total: nu
       getJson<Parameters<typeof regionalInputs>[2]>('travel_model_lgu_flows.json'),
       getJson<Parameters<typeof regionalInputs>[3]>('building_socio_summary.json'),
       getJson<ElectionsFile>('elections.json'),
+      getJson<Barangays2025File>('elections_2025_barangays.json'),
     ]);
     let done = 0;
     onProgress?.(0, slugs.length);
@@ -742,8 +754,8 @@ export function loadProvince(base: string, onProgress?: (done: number, total: nu
     };
     await Promise.all(Array.from({ length: Math.min(6, slugs.length) }, worker));
     const province = out.find((b) => b.place?.province)?.place?.province ?? 'Negros Occidental';
-    const [pu, roads, flows, socio, elections] = await regionalP;
-    return buildProvince(out, province.replace(/,.*$/, ''), regionalInputs(pu, roads, flows, socio, elections));
+    const [pu, roads, flows, socio, elections, brgy2025] = await regionalP;
+    return buildProvince(out, province.replace(/,.*$/, ''), regionalInputs(pu, roads, flows, socio, elections, brgy2025));
   })();
   provincePromise.catch(() => {
     provincePromise = null;

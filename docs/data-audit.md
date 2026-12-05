@@ -71,6 +71,7 @@ summed.
 | Power plants, projects | DOE lists, WRI, OSM | **point** | ↑ | placed | n/a | n/a | count, MW |
 | Trips, flows, congestion | Travel model (network ↑, demand ↓) | zone, OD pair | ↕ | model output | n/a | model | model |
 | Election results 2010–2025 | COMELEC via OpenHalalan | **city or municipality** (canvass) | ↑ by race | votes summed to districts and the province; a race is whole at its jurisdiction (LGU for mayor, district for the House, province for governor); national races stay partial | n/a | the LGU's results | **fact**; districts and province sums |
+| Election results 2025 by barangay, turnout | COMELEC election returns (precinct CSVs via klescosia/ph-elections2025; return headers from 2025electionresults.comelec.gov.ph) | **clustered precinct** → barangay | ↑ | barangays are exact sums of their precincts; LGU sums equal the canvass in every race; turnout = Σ voted ÷ Σ registered | n/a (not spread to buildings) | the barangay's own results | **fact**; sums upward. Love Negros affiliation: **curated** from news reports |
 | Terrain, watershed, rainfall | FABDEM, GEDTM-30, Copernicus DEM, ERA5-Land | pixel / grid | ↑ | not rolled to barangays | n/a | n/a | n/a |
 
 ## 2. Population: census vs WorldPop

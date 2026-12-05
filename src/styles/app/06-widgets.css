@@ -387,3 +387,16 @@
   color: var(--text-primary); white-space: nowrap; z-index: 1;
 }
 .elx-lock-note { font-size: 11px; color: var(--text-muted); }
+.elx-where { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
+.elx-where-row {
+  all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 92px 1fr auto 32px; gap: 6px;
+  align-items: center; padding: 2px 4px; border-radius: var(--radius-sm); font-size: 10.5px; color: var(--text-secondary);
+}
+.elx-where-row:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+.elx-where-row:focus-visible { outline: 2px solid var(--accent-focus); }
+.elx-where-row:disabled { cursor: default; }
+.elx-where-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.elx-where-val { color: var(--text-primary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.elx-where-val small { color: var(--text-muted); }
+.elx-where-turnout { color: var(--text-muted); font-variant-numeric: tabular-nums; text-align: right; }
+.elx-pickers .btn { flex: 0 0 auto; white-space: nowrap; }

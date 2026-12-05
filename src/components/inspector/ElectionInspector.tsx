@@ -9,9 +9,12 @@
  */
 import { useMemo, useState } from 'react';
 import { DISTRICTS } from '../../indicators/groupings';
-import { parsePartyChoice, partyChoice, type PartyMode } from '../../indicators/lensMap';
+import { DEFAULT_PARTY_CHOICE, parsePartyChoice, type PartyChoice, type PartyMode } from '../../indicators/lensMap';
+import { PARTY_MODE_LABELS, PARTY_MODE_TIPS, barangayLevelAvailable, nextPartyChoice } from '../../indicators/partyMap';
 import { partyRaceLabel } from '../../layers/builtins/lensMapLayer';
 import {
+  BARANGAY_RACES,
+  BARANGAY_YEAR,
   MULTI_SEAT,
   NO_ALLIANCE,
   allianceColor,
@@ -35,8 +38,8 @@ import {
 } from '../../reports/elections';
 import { NEUTRAL } from '../../theme/palette';
 import { useTwinStore } from '../../layers/registry';
-import { ChartCard, Columns, compact } from './charts';
-import { LguElectionDetails, useElections } from './ElectionPanels';
+import { ChartCard, Columns, CompareBars, KvTable, StatTile, compact } from './charts';
+import { LguElectionDetails, useElections, useLgu2025, usePlaceName } from './ElectionPanels';
 
 const p1 = (v: number) => `${v.toFixed(1)}%`;
 const bucketLabel = (b: string) => (b === PARTY_OTHER ? 'Other parties' : partyName(b));
@@ -244,20 +247,23 @@ function bucketShares(rec: RaceRecord | undefined): Map<string, number> {
   return m;
 }
 
-function Body({ f, slug, name, choice, onPick }: { f: ElectionsFile; slug: string; name: string; choice: string; onPick: (c: string) => void }) {
+function Body({ f, slug, name, choice, onPick, onSelectBarangay }: { f: ElectionsFile; slug: string; name: string; choice: string; onPick: (c: string) => void; onSelectBarangay?: (barangay: string) => void }) {
   const [hover, setHover] = useState<string | null>(null);
   const races = PARTY_MAP_RACES.filter((r) => raceYears(f, r).some((y) => f.lgus[slug]?.[y]?.[r]?.c.length));
   const pc = parsePartyChoice(choice);
-  const mode: PartyMode = pc?.mode ?? 'party';
+  // Charts colour by party or alliance; the map's third mode (winner's share) has no categories, so charts use party.
+  const mapMode: PartyMode = pc?.mode ?? 'party';
+  const mode: PartyMode = mapMode === 'alliance' ? 'alliance' : 'party';
   const local = f.localParties;
   const { theme } = useTwinStore();
   const none = NEUTRAL.none(theme);
   const race: RaceId = pc && races.includes(pc.race) ? pc.race : 'mayor';
   const years = raceYears(f, race).filter((y) => f.lgus[slug]?.[y]?.[race]?.c.length);
   const year = pc && years.includes(pc.year) ? pc.year : years[years.length - 1];
-  const pick = (r: RaceId, y: string, m: PartyMode = mode) => {
+  const cur: PartyChoice = pc ?? parsePartyChoice(DEFAULT_PARTY_CHOICE)!;
+  const pick = (r: RaceId, y: string, m: PartyMode = mapMode) => {
     const ys = raceYears(f, r).filter((yy) => f.lgus[slug]?.[yy]?.[r]?.c.length);
-    onPick(partyChoice(ys.includes(y) ? y : ys[ys.length - 1], r, m));
+    onPick(nextPartyChoice(f, { ...cur, race, year }, { race: r, year: ys.includes(y) ? y : ys[ys.length - 1], mode: m }));
   };
   const rec = year ? f.lgus[slug]?.[year]?.[race] : undefined;
   const slices = useMemo(() => (mode === 'alliance' ? allianceSlicesOf(rec, race, local, none) : slicesOf(rec, race)), [rec, race, mode, local, none]);
@@ -302,19 +308,12 @@ function Body({ f, slug, name, choice, onPick }: { f: ElectionsFile; slug: strin
           ))}
         </select>
       </div>
-      <div className="insp-tabs segmented-control" role="radiogroup" aria-label="Colour by">
-        {(['party', 'alliance'] as const).map((m) => (
-          <button key={m} type="button" role="radio" aria-checked={mode === m} className={`segmented-btn ${mode === m ? 'active' : ''}`} onClick={() => pick(race, year, m)}>
-            {m === 'party' ? 'Party' : 'Local alliance'}
-          </button>
-        ))}
-      </div>
+      <ModeSwitch mode={mapMode} race={race} onPick={(m) => pick(race, year, m)} />
       <p className="elx-lock-note">
-        {mode === 'alliance'
-          ? 'Local alliance: UNEGA or ATUN, filed alone or as the local partner on a ticket (LP/UNEGA counts here as UNEGA). Grey: no local alliance.'
-          : 'Party: a ticket such as LP/UNEGA counts under its national party (LP); switch to Local alliance to see UNEGA.'}{' '}
-        The map shows each LGU&apos;s {mode === 'alliance' ? 'local alliance' : 'leading party'} in this race; click another LGU to compare. Barangay borders are off
-        while election results are shown: votes are counted per city or municipality.
+        {modeNote(mapMode)}{' '}
+        {cur.level === 'barangay'
+          ? 'The map shows every barangay; click one to open it.'
+          : `The map shows each LGU; click another to compare.${barangayLevelAvailable({ year, race }) ? ' For 2025 the map can also be drawn by barangay (lens-map picker).' : ' Before 2025 votes are counted per city or municipality, so barangay borders are off.'}`}
       </p>
 
       <ChartCard title={`${partyRaceLabel(race)} ${year}${multi ? ', votes by party' : ''}`} note={note ?? undefined}>
@@ -424,15 +423,263 @@ function Body({ f, slug, name, choice, onPick }: { f: ElectionsFile; slug: strin
         </ChartCard>
       )}
 
+      {year === BARANGAY_YEAR && (BARANGAY_RACES as string[]).includes(race) && (
+        <WhereVotes slug={slug} race={race} onSelectBarangay={onSelectBarangay} />
+      )}
+
       {district && <p className="insp-chart-note">{name} is in the {district.name}. 2013 has local races only; 2010 lacks five LGUs.</p>}
       <LguElectionDetails slug={slug} name={name} />
     </>
   );
 }
 
-export function ElectionInspector({ slug, name, choice, onPick }: { slug: string; name: string; choice: string; onPick: (c: string) => void }) {
+export function ElectionInspector({
+  slug,
+  name,
+  choice,
+  onPick,
+  onSelectBarangay,
+}: {
+  slug: string;
+  name: string;
+  choice: string;
+  onPick: (c: string) => void;
+  /** Open a barangay (2025): the map switches to barangays for the same race. */
+  onSelectBarangay?: (barangay: string) => void;
+}) {
   const f = useElections();
+  // Reached from a barangay the feature carries only the slug; show the LGU's name.
+  const placeName = usePlaceName(slug);
+  const display = name === slug ? placeName : name;
   if (!f) return <p className="insp-chart-note">Loading election results…</p>;
-  if (!f.lgus[slug]) return <p className="insp-chart-note">No election results for {name}.</p>;
-  return <Body f={f} slug={slug} name={name} choice={choice} onPick={onPick} />;
+  if (!f.lgus[slug]) return <p className="insp-chart-note">No election results for {display}.</p>;
+  return <Body f={f} slug={slug} name={display} choice={choice} onPick={onPick} onSelectBarangay={onSelectBarangay} />;
+}
+
+function modeNote(m: PartyMode): string {
+  if (m === 'alliance') return 'Local alliance: UNEGA or ATUN filed alone or on a ticket (LP/UNEGA counts as UNEGA), and Love Negros as reported in the news. Grey: none.';
+  if (m === 'share') return "Winner's share: the race winner's percent of the votes in each area (the charts here colour by party).";
+  return 'Party: a ticket such as LP/UNEGA counts under its national party (LP); switch to Local alliance to see UNEGA and Love Negros.';
+}
+
+function ModeSwitch({ mode, race, onPick }: { mode: PartyMode; race: RaceId; onPick: (m: PartyMode) => void }) {
+  return (
+    <div className="insp-tabs segmented-control" role="radiogroup" aria-label="Colour by">
+      {(['party', 'alliance', 'share'] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          role="radio"
+          aria-checked={mode === m}
+          disabled={m === 'share' && MULTI_SEAT.has(race)}
+          title={PARTY_MODE_TIPS[m]}
+          className={`segmented-btn ${mode === m ? 'active' : ''}`}
+          onClick={() => onPick(m)}
+        >
+          {PARTY_MODE_LABELS[m]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const pctOf = (a: number, b: number) => (b > 0 ? (100 * a) / b : null);
+
+/** LGU inspector, 2025: the race by barangay (the winner's share, or the leading party for multi-seat races) and turnout. */
+function WhereVotes({ slug, race, onSelectBarangay }: { slug: string; race: RaceId; onSelectBarangay?: (b: string) => void }) {
+  const full = useLgu2025(slug);
+  if (!full) return <p className="insp-chart-note">Loading results by barangay…</p>;
+  const multi = MULTI_SEAT.has(race);
+  // The LGU-wide winner (single seat): top of the race summed over the LGU's barangays.
+  const sum = new Map<string, number>();
+  for (const b of Object.values(full.barangays)) for (const c of b.races[race]?.c ?? []) sum.set(c[0], (sum.get(c[0]) ?? 0) + c[3]);
+  const lguTop = [...sum.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const rows = Object.entries(full.barangays)
+    .map(([name, b]) => {
+      const rec = b.races[race];
+      const lead = rec?.c[0];
+      const share = multi ? (partyVotes(rec)[0]?.share ?? null) : rec ? pctOf(rec.c.find((c) => c[0] === lguTop)?.[3] ?? 0, rec.total) : null;
+      return {
+        name,
+        share,
+        color: multi ? partyColor(partyVotes(rec)[0]?.party ?? '') : partyColor(rec?.c.find((c) => c[0] === lguTop)?.[1] ?? ''),
+        lostTo: !multi && lead && lead[0] !== lguTop ? lead : null,
+        party: multi ? partyVotes(rec)[0]?.party ?? '' : '',
+        turnout: b.registered ? pctOf(b.voted ?? 0, b.registered) : null,
+      };
+    })
+    .filter((r) => r.share !== null)
+    .sort((a, b) => b.share! - a.share!);
+  const lost = rows.filter((r) => r.lostTo).length;
+  return (
+    <ChartCard
+      title={multi ? `${partyRaceLabel(race)} 2025: leading party by barangay` : `${partyRaceLabel(race)} 2025: where ${lguTop ? displayName(lguTop) : 'the winner'}'s votes came from`}
+      note={
+        <>
+          {multi
+            ? 'Bar: the leading party\'s share of the votes in each barangay.'
+            : `Bar: the winner's share of the votes in each barangay${lost ? `; carried by another candidate in ${lost} barangay${lost === 1 ? '' : 's'} (marked).` : '.'}`}{' '}
+          Turnout from the precinct returns. Click a barangay to open it.
+        </>
+      }
+    >
+      <div className="elx-where" role="list">
+        {rows.map((r) => (
+          <button key={r.name} type="button" role="listitem" className="elx-where-row" onClick={() => onSelectBarangay?.(r.name)} disabled={!onSelectBarangay}>
+            <span className="elx-where-name">{r.name}</span>
+            <span className="insp-bar-track">
+              <span className="insp-bar-fill" style={{ width: `${r.share}%`, background: r.color }} />
+            </span>
+            <span className="elx-where-val">
+              {p1(r.share!)}
+              {multi ? ` ${partyName(r.party)}` : ''}
+              {r.lostTo && <small title={`Led by ${displayName(r.lostTo[0])} (${partyName(r.lostTo[1])})`}> ✕ {partyName(r.lostTo[1])}</small>}
+            </span>
+            <span className="elx-where-turnout" title="Turnout">{r.turnout === null ? '–' : `${Math.round(r.turnout)}%`}</span>
+          </button>
+        ))}
+      </div>
+    </ChartCard>
+  );
+}
+
+/**
+ * Barangay election inspector (2025): the barangay's own results from its clustered precincts' election returns,
+ * compared with the whole LGU, with turnout and the precinct list.
+ */
+export function BarangayElectionInspector({
+  slug,
+  barangay,
+  choice,
+  onPick,
+  onSelectLgu,
+}: {
+  slug: string;
+  barangay: string;
+  choice: string;
+  onPick: (c: string) => void;
+  onSelectLgu: (lguName: string) => void;
+}) {
+  const f = useElections();
+  const full = useLgu2025(slug);
+  const lguName = usePlaceName(slug);
+  const { theme } = useTwinStore();
+  const [hover, setHover] = useState<string | null>(null);
+  const none = NEUTRAL.none(theme);
+  const pc = parsePartyChoice(choice) ?? parsePartyChoice(DEFAULT_PARTY_CHOICE)!;
+  const race: RaceId = (BARANGAY_RACES as string[]).includes(pc.race) ? pc.race : 'mayor';
+  const b = full?.barangays[barangay];
+  const rec = b?.races[race];
+  const mode: PartyMode = pc.mode === 'alliance' ? 'alliance' : 'party';
+  const local = f?.localParties ?? ['UNEGA', 'ATUN'];
+  const slices = useMemo(() => (mode === 'alliance' ? allianceSlicesOf(rec, race, local, none) : slicesOf(rec, race)), [rec, race, mode, local, none]);
+  if (!f || !full) return <p className="insp-chart-note">Loading 2025 results…</p>;
+  if (!b) return <p className="insp-chart-note">No 2025 election returns for {barangay}.</p>;
+  const pick = (patch: Partial<PartyChoice>) => onPick(nextPartyChoice(f, { ...pc, race, year: BARANGAY_YEAR, level: 'barangay' }, { ...patch, year: BARANGAY_YEAR, level: 'barangay' }));
+  const multi = MULTI_SEAT.has(race);
+  const races = BARANGAY_RACES.filter((r) => b.races[r]?.c.length);
+
+  // The LGU's own figures, summed from all its barangays.
+  const lgu = Object.values(full.barangays);
+  const lguRace = new Map<string, number>();
+  let lguTotal = 0;
+  for (const x of lgu) {
+    const r = x.races[race];
+    if (!r) continue;
+    lguTotal += r.total;
+    for (const c of r.c) lguRace.set(c[0], (lguRace.get(c[0]) ?? 0) + c[3]);
+  }
+  const lguTop = [...lguRace.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const turnout = b.registered ? pctOf(b.voted ?? 0, b.registered) : null;
+  const lguReg = lgu.reduce((a, x) => a + (x.registered ?? 0), 0);
+  const lguVoted = lgu.reduce((a, x) => a + (x.registered ? x.voted ?? 0 : 0), 0);
+  const lguTurnout = pctOf(lguVoted, lguReg);
+  const turnouts = lgu.map((x) => (x.registered ? pctOf(x.voted ?? 0, x.registered) : null)).filter((x): x is number => x !== null);
+  const rank = turnout !== null ? turnouts.filter((t) => t > turnout).length + 1 : null;
+  const here = rec ? rec.c.find((c) => c[0] === lguTop) : null;
+  const lead = rec?.c[0];
+  const precincts = full.precincts.filter((p) => p.barangay === barangay);
+
+  return (
+    <>
+      <div className="elx-pickers">
+        <select className="text-input" aria-label="Race" value={race} onChange={(e) => pick({ race: e.target.value as RaceId })}>
+          {races.map((r) => (
+            <option key={r} value={r}>
+              {partyRaceLabel(r)}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="btn" onClick={() => onSelectLgu(lguName)} title={`Open ${lguName}'s election inspector`}>
+          {lguName} ›
+        </button>
+      </div>
+      <ModeSwitch mode={pc.mode} race={race} onPick={(m) => pick({ mode: m })} />
+      <p className="elx-lock-note">
+        2025 results from this barangay&apos;s {b.precincts} clustered precinct{b.precincts === 1 ? '' : 's'} (COMELEC election returns). {modeNote(pc.mode)}
+      </p>
+
+      <div className="insp-tiles">
+        <StatTile
+          label="Turnout 2025"
+          value={turnout === null ? '–' : p1(turnout)}
+          badge={rank ? `#${rank} of ${turnouts.length} in ${lguName}` : undefined}
+          sub={b.registered ? `${(b.voted ?? 0).toLocaleString('en-PH')} of ${b.registered.toLocaleString('en-PH')} registered` : 'Not in the returns'}
+        />
+        {!multi && lead && (
+          <StatTile
+            label={`Led here: ${partyRaceLabel(race).toLowerCase()}`}
+            value={displayName(lead[0])}
+            sub={`${partyName(lead[1])}${lead[2] ? ` · ${lead[2]}` : ''}${lguTop && lead[0] !== lguTop ? ` · ${displayName(lguTop)} won ${race === 'mayor' || race === 'vice-mayor' ? lguName : 'the race'}` : ''}`}
+          />
+        )}
+      </div>
+
+      <ChartCard title={`${partyRaceLabel(race)} 2025 in ${barangay}${multi ? ', votes by party' : ''}`}>
+        <div className="elx-donut-row">
+          <div className="elx-donut">
+            <Donut slices={slices} size={112} hover={hover} onHover={setHover} center={rec ? [compact(rec.total), 'votes'] : undefined} />
+          </div>
+          <div className="elx-cands" role="list">
+            {slices.map((s, i) => (
+              <div key={s.key} role="listitem" className={`elx-cand ${hover === s.key || (!hover && i === 0) ? 'hl' : ''}`} onMouseEnter={() => setHover(s.key)} onMouseLeave={() => setHover(null)}>
+                <span className="insp-legend-swatch" style={{ background: s.color }} />
+                <span className="elx-cand-name" title={s.sub ? `${s.label} (${s.sub})` : s.label}>
+                  {s.label} {s.sub && <small>{s.sub}</small>}
+                </span>
+                <b>{rec ? p1((100 * s.value) / rec.total) : ''}</b>
+              </div>
+            ))}
+          </div>
+        </div>
+      </ChartCard>
+
+      {((!multi && here && rec) || (turnout !== null && lguTurnout !== null)) && (
+        <ChartCard title={`${barangay} compared with ${lguName}`} note={race === 'mayor' || race === 'vice-mayor' || race === 'councilor' ? undefined : `${lguName}: votes cast in the LGU only.`}>
+          <CompareBars
+            names={[barangay, lguName]}
+            ariaLabel={`${barangay} compared with ${lguName}`}
+            rows={[
+              ...(!multi && here && rec && lguTop
+                ? [{ label: `Votes for ${displayName(lguTop)}`, a: (100 * here[3]) / rec.total, b: (100 * (lguRace.get(lguTop) ?? 0)) / lguTotal, format: p1 }]
+                : []),
+              ...(turnout !== null && lguTurnout !== null ? [{ label: 'Turnout', a: turnout, b: lguTurnout, format: p1 }] : []),
+            ]}
+          />
+        </ChartCard>
+      )}
+
+      <ChartCard title="Clustered precincts" note="One row per clustered precinct (hover for its id); registered voters and voters from its election return.">
+        <KvTable
+          columns={['Voting centre', 'Registered', 'Voted', 'Turnout']}
+          rows={precincts.map((p) => [
+            <span key="c" title={`Clustered precinct ${p.id}${p.cluster ? ` (precincts ${p.cluster})` : ''}`}>{displayName(p.center)}</span>,
+            p.registered?.toLocaleString('en-PH') ?? '–',
+            p.voted?.toLocaleString('en-PH') ?? '–',
+            p.registered ? p1((100 * (p.voted ?? 0)) / p.registered) : '–',
+          ])}
+        />
+      </ChartCard>
+    </>
+  );
 }

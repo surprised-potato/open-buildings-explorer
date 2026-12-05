@@ -1,7 +1,8 @@
 /**
  * Reports › Elections. Results are counted per city or municipality (_region/elections.json): the province scope
- * compares LGUs and districts, an LGU shows its own races, and a barangay shows its LGU's (there are no barangay
- * results). National races here are this province's partial counts.
+ * compares LGUs and districts, an LGU shows its own races, and a barangay shows its LGU's. For 2025 the precinct
+ * returns (_region/elections_2025_barangays.json) add each LGU's barangays and a barangay's own results. National races
+ * here are this province's partial counts.
  */
 import { DISTRICTS } from '../indicators/groupings';
 import {
@@ -13,6 +14,8 @@ import {
   partyText,
   ranked,
   sumRace,
+  type Barangays2025File,
+  type Brgy2025,
   type Candidate,
   type ElectionsFile,
   type RaceId,
@@ -37,7 +40,8 @@ const party = (code: string) => (code === 'IND' ? 'Independent' : code || '–')
 
 const CAVEATS = [
   'Source: COMELEC results compiled by OpenHalalan (github.com/RobertRLeung/OpenHalalan), votes per city or municipality. Ranks are recomputed from the votes.',
-  'No precinct or barangay results: barangays show their city or municipality. Registered voters are not in the source, so turnout is not shown.',
+  'Before 2025 there are no precinct or barangay results: barangays show their city or municipality, and registered voters are not in the source.',
+  '2025 by barangay: COMELEC election returns per clustered precinct (via github.com/klescosia/ph-elections2025), summed to barangays; registered voters and voters from each return\'s header. Barangay sums equal the canvass in every race.',
   'National races (president, vice president, senators, party-list) are this province\'s partial counts, not the national result.',
   '2013 has local races only, with House and board totals per district; 2010 has no results for Binalbagan, La Carlota, Pontevedra, Salvador Benedicto and Valladolid.',
   'Parties as filed; a ticket with the United Negros Alliance (UNEGA) counts under the national party. Councilor and board seats are not counted because the number of seats per LGU is not in the source.',
@@ -288,6 +292,55 @@ function lguSections(f: ElectionsFile, slug: string, name: string, view: string)
   return [];
 }
 
+// ---------------------------------------------------------------- 2025 by barangay
+
+const BRGY_RACES: Array<[RaceId, string]> = [
+  ['mayor', 'Mayor'], ['vice-mayor', 'Vice mayor'], ['governor', 'Governor'], ['vice-governor', 'Vice governor'], ['house', 'House'],
+];
+const turnoutOf = (b: Brgy2025) => (b.registered ? pct(b.voted ?? 0, b.registered) : '–');
+
+function lguBarangays2025(bf: Barangays2025File, slug: string, name: string): ReportSection {
+  const keys = Object.keys(bf.barangays).filter((k) => k.startsWith(`${slug}/`)).sort();
+  const rows = keys.map((k) => {
+    const b = bf.barangays[k];
+    const m = b.r.mayor;
+    return [
+      k.slice(slug.length + 1),
+      b.registered === null ? '–' : n0(b.registered),
+      b.voted === null ? '–' : n0(b.voted),
+      turnoutOf(b),
+      m?.l ? `${displayName(m.l[0])} (${party(m.l[1])})` : '–',
+      m?.w ? pct(m.w[3], m.t) : '–',
+    ];
+  });
+  return {
+    heading: `2025 by barangay, ${name}`,
+    table: { columns: ['Barangay', 'Registered', 'Voted', 'Turnout', 'Mayor: led here', "Elected mayor's share"], rows, rowIds: keys },
+    note: 'From the clustered precincts\' election returns. "Led here" can differ from the LGU winner.',
+  };
+}
+
+function barangay2025(bf: Barangays2025File, key: string, name: string): ReportSection[] {
+  const b = bf.barangays[key];
+  if (!b) return [];
+  const rows = BRGY_RACES.flatMap(([race, label]) => {
+    const r = b.r[race];
+    if (!r?.l) return [];
+    return [[label, `${displayName(r.l[0])} (${party(r.l[1])})`, pct(r.l[3], r.t), r.w ? `${displayName(r.w[0])} (${party(r.w[1])})` : '–', r.w ? pct(r.w[3], r.t) : '–', n0(r.t)]];
+  });
+  return [
+    {
+      heading: `2025 in ${name}`,
+      tiles: [
+        { label: 'Turnout', value: turnoutOf(b), sub: b.registered ? `${n0(b.voted ?? 0)} of ${n0(b.registered)} registered` : 'not in the returns' },
+        { label: 'Clustered precincts', value: String(b.precincts) },
+      ],
+      table: { columns: ['Race', 'Led here', 'Share', 'Race winner', "Winner's share here", 'Votes'], rows },
+      note: 'Race winner: the LGU\'s for mayor and vice mayor, the district\'s for the House, the province\'s for governor.',
+    },
+  ];
+}
+
 // ---------------------------------------------------------------- entry
 
 export function electionsReport(data: ScopeData, view: string | null): ReportOutput {
@@ -309,13 +362,20 @@ export function electionsReport(data: ScopeData, view: string | null): ReportOut
   const lgu = s.level === 'barangay' ? data.parent! : s;
   const slug = lgu.lgu!;
   const sections = v === 'parties' ? partiesSections([lgu], 'lgu', lgu.name, lgu.elections) : lguSections(f, slug, lgu.name, v);
+  const bf = data.province.barangays2025;
+  if (bf && v === 'local') {
+    if (s.level === 'barangay') sections.unshift(...barangay2025(bf, `${slug}/${s.name}`, s.name));
+    else sections.unshift(lguBarangays2025(bf, slug, lgu.name));
+  }
   const mayorLine = localHistory(f, slug, 'mayor').map((r) => `${r.year} ${party(r.winner[1])}`).join(' → ');
   if (v === 'parties' && mayorLine) sections.unshift({ heading: "Mayor's party by election", facts: [[lgu.name, mayorLine]] });
   return {
     title: `Elections · ${label} · ${s.name}`,
     subtitle:
       s.level === 'barangay'
-        ? `Votes are counted per city or municipality: these are ${lgu.name}'s results, not ${s.name}'s.`
+        ? bf && v === 'local'
+          ? `2025 from ${s.name}'s precinct returns; earlier years are counted per city or municipality, not by barangay (${lgu.name}'s results).`
+          : `Votes are counted per city or municipality: these are ${lgu.name}'s results, not ${s.name}'s.`
         : `Results counted in ${lgu.name}, 2010–2025.`,
     sections,
     caveats: CAVEATS,
