@@ -1,0 +1,73 @@
+{
+  "city": "Bacolod City",
+  "region": "Negros Occidental, Philippines",
+  "overture_release": "2026-11-18.0",
+  "generated_at": "2026-11-29T07:56:09.822759+00:00",
+  "bbox": [
+    122.89,
+    10.58,
+    123.14,
+    10.74
+  ],
+  "center": [
+    122.9509,
+    10.6765
+  ],
+  "counts": {
+    "buildings": 203517,
+    "buildings_measured": 27,
+    "buildings_floors": 680,
+    "buildings_estimated": 202810,
+    "roads": 28304,
+    "base_features": 1326,
+    "barangays": 61,
+    "osm_pois": 2321,
+    "osm_pois_matched": 2250,
+    "buildings_classified": 200366,
+    "buildings_commercial": 5789,
+    "class_sources": {
+      "morph_residential": 104727,
+      "morph_ancillary": 22375,
+      "morph_rural": 6873,
+      "overture": 3431,
+      "ml_class": 759,
+      "osm_compound": 1519,
+      "unknown": 3164,
+      "osm_landuse": 56490,
+      "osm_poi_inside": 771,
+      "osm_poi_nearest": 444,
+      "morph_industrial": 156,
+      "overture_poi_nearest": 861,
+      "morph_arterial": 1217,
+      "overture_poi_inside": 691,
+      "name_keyword": 18,
+      "foursquare_poi_nearest": 18,
+      "foursquare_poi_inside": 3
+    },
+    "buildings_with_pois": 4177,
+    "buildings_mixed_use": 1253,
+    "pois_total": 6908,
+    "pois_matched": 6462,
+    "poi_sources": {
+      "osm": 2250,
+      "overture": 4157,
+      "foursquare": 55
+    },
+    "class_confidence": {
+      "inferred": 136107,
+      "verified": 6528,
+      "unknown": 3164,
+      "medium": 57718
+    }
+  },
+  "files": {
+    "buildings": "data/bacolod/bacolod_buildings.pmtiles",
+    "roads": "data/bacolod/bacolod_roads.pmtiles",
+    "base": "data/bacolod/bacolod_base.pmtiles",
+    "boundaries": "data/bacolod/boundaries.geojson",
+    "building_pois": "data/bacolod/building_pois.json",
+    "building_labels": "data/bacolod/building_labels.geojson",
+    "barangay_analytics": "data/bacolod/barangay_analytics.json",
+    "catchment_grid": "data/bacolod/catchment_grid.json"
+  }
+}

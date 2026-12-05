@@ -1,0 +1,196 @@
+{
+  "source": "Copernicus DEM GLO-30 (30m), province mosaic",
+  "contours": {
+    "file": "data/_region/contours.pmtiles",
+    "interval_m": 20,
+    "major_interval_m": 100,
+    "feature_count": 47295
+  },
+  "terrarium": {
+    "tiles_template": "data/_region/terrarium/{z}/{x}/{y}.png",
+    "minzoom": 10,
+    "maxzoom": 13,
+    "bounds": [
+      122.3,
+      9.35,
+      123.65,
+      11.1
+    ],
+    "tile_count": 1783
+  },
+  "variants": {
+    "copernicus": {
+      "id": "copernicus",
+      "label": "Copernicus GLO-30",
+      "shortLabel": "GLO-30",
+      "kind": "DSM",
+      "resolutionM": 30,
+      "license": "Copernicus (open)",
+      "description": "30 m Digital Surface Model (includes buildings & tree canopy; TanDEM-X 2011\u20132015)."
+    },
+    "fabdem": {
+      "id": "fabdem",
+      "label": "FABDEM v1-2",
+      "shortLabel": "FABDEM",
+      "kind": "DTM",
+      "resolutionM": 30,
+      "license": "CC BY-NC-SA 4.0",
+      "description": "30 m bare-earth DTM: Copernicus GLO-30 with forest canopy and buildings removed via ML (Univ. of Bristol).",
+      "terrarium": {
+        "tiles_template": "data/_region/dem/fabdem/terrarium/{z}/{x}/{y}.png",
+        "minzoom": 10,
+        "maxzoom": 12,
+        "bounds": [
+          122.3,
+          9.35,
+          123.65,
+          11.1
+        ],
+        "tile_count": 481
+      },
+      "relief": {
+        "file": "data/_region/dem/fabdem/relief.png",
+        "coordinates": [
+          [
+            122.3,
+            11.100000000000009
+          ],
+          [
+            123.64998522663944,
+            11.100000000000009
+          ],
+          [
+            123.64998522663944,
+            9.350083553230784
+          ],
+          [
+            122.3,
+            9.350083553230784
+          ]
+        ]
+      },
+      "slope": {
+        "file": "data/_region/dem/fabdem/slope.png",
+        "coordinates": [
+          [
+            122.2961574615735,
+            11.100813097702344
+          ],
+          [
+            123.65370705877463,
+            11.100813097702344
+          ],
+          [
+            123.65370705877463,
+            9.349255481222615
+          ],
+          [
+            122.2961574615735,
+            9.349255481222615
+          ]
+        ]
+      },
+      "grid": {
+        "file": "data/_region/dem/fabdem/dem_grid.bin",
+        "width": 720,
+        "height": 933,
+        "bbox": [
+          122.3,
+          9.35,
+          123.65,
+          11.1
+        ],
+        "scale": 0.1,
+        "nodata": -32768
+      },
+      "stats": {
+        "min_m": -5.5,
+        "max_m": 2461.33,
+        "mean_m": 137.8,
+        "p95_m": 629.85
+      }
+    },
+    "gedtm30": {
+      "id": "gedtm30",
+      "label": "GEDTM-30",
+      "shortLabel": "GEDTM-30",
+      "kind": "DTM",
+      "resolutionM": 30,
+      "license": "CC BY 4.0",
+      "description": "30 m bare-earth ensemble DTM calibrated with ICESat-2 & GEDI lidar (OpenGeoHub / OpenLandMap).",
+      "terrarium": {
+        "tiles_template": "data/_region/dem/gedtm30/terrarium/{z}/{x}/{y}.png",
+        "minzoom": 10,
+        "maxzoom": 12,
+        "bounds": [
+          122.3,
+          9.35,
+          123.65,
+          11.1
+        ],
+        "tile_count": 481
+      },
+      "relief": {
+        "file": "data/_region/dem/gedtm30/relief.png",
+        "coordinates": [
+          [
+            122.3,
+            11.100000000000009
+          ],
+          [
+            123.64998522663944,
+            11.100000000000009
+          ],
+          [
+            123.64998522663944,
+            9.350083553230784
+          ],
+          [
+            122.3,
+            9.350083553230784
+          ]
+        ]
+      },
+      "slope": {
+        "file": "data/_region/dem/gedtm30/slope.png",
+        "coordinates": [
+          [
+            122.2961574615735,
+            11.100813097702344
+          ],
+          [
+            123.65370705877463,
+            11.100813097702344
+          ],
+          [
+            123.65370705877463,
+            9.349255481222615
+          ],
+          [
+            122.2961574615735,
+            9.349255481222615
+          ]
+        ]
+      },
+      "grid": {
+        "file": "data/_region/dem/gedtm30/dem_grid.bin",
+        "width": 720,
+        "height": 933,
+        "bbox": [
+          122.3,
+          9.35,
+          123.65,
+          11.1
+        ],
+        "scale": 0.1,
+        "nodata": -32768
+      },
+      "stats": {
+        "min_m": -5.13,
+        "max_m": 2459.99,
+        "mean_m": 214.91,
+        "p95_m": 714.66
+      }
+    }
+  }
+}

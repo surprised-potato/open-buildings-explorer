@@ -1,0 +1,119 @@
+{
+ "rules": [
+  "measured_floors",
+  "measured_height",
+  "name_single",
+  "poi_single",
+  "class_single",
+  "tiny_shop",
+  "shophouse",
+  "big_box",
+  "school",
+  "civic",
+  "health",
+  "higher_ed",
+  "fast_food",
+  "legacy",
+  "mall_keep",
+  "commercial"
+ ],
+ "ruleCounts": {
+  "measured_floors": 10,
+  "name_single": 21,
+  "poi_single": 6,
+  "class_single": 4192,
+  "tiny_shop": 25,
+  "shophouse": 157,
+  "big_box": 2,
+  "school": 499,
+  "civic": 228,
+  "health": 7,
+  "higher_ed": 12,
+  "fast_food": 1,
+  "legacy": 23699,
+  "mall_keep": 1,
+  "commercial": 19
+ },
+ "groups": {
+  "civic and health": {
+   "buildings": 245,
+   "avgFloorsBefore": 3.09,
+   "avgFloorsAfter": 1.31,
+   "floorAreaM2Before": 83545,
+   "floorAreaM2After": 41272
+  },
+  "hotels": {
+   "buildings": 12,
+   "avgFloorsBefore": 3.25,
+   "avgFloorsAfter": 2.0,
+   "floorAreaM2Before": 5077,
+   "floorAreaM2After": 2833
+  },
+  "industrial": {
+   "buildings": 18,
+   "avgFloorsBefore": 3.0,
+   "avgFloorsAfter": 1.0,
+   "floorAreaM2Before": 71687,
+   "floorAreaM2After": 23896
+  },
+  "religious": {
+   "buildings": 18,
+   "avgFloorsBefore": 3.0,
+   "avgFloorsAfter": 1.0,
+   "floorAreaM2Before": 9335,
+   "floorAreaM2After": 3112
+  },
+  "residential and other": {
+   "buildings": 27855,
+   "avgFloorsBefore": 1.2,
+   "avgFloorsAfter": 1.2,
+   "floorAreaM2Before": 2394405,
+   "floorAreaM2After": 2382728
+  },
+  "schools": {
+   "buildings": 512,
+   "avgFloorsBefore": 3.3,
+   "avgFloorsAfter": 1.38,
+   "floorAreaM2Before": 331948,
+   "floorAreaM2After": 177268
+  },
+  "shops": {
+   "buildings": 219,
+   "avgFloorsBefore": 3.21,
+   "avgFloorsAfter": 1.92,
+   "floorAreaM2Before": 156572,
+   "floorAreaM2After": 90781
+  }
+ },
+ "validation": {
+  "residential and other": {
+   "buildings": 5,
+   "meanErrorBefore": 0.8,
+   "meanErrorAfter": 0.8,
+   "meanAbsErrorBefore": 0.8,
+   "meanAbsErrorAfter": 0.8,
+   "exactBefore": 0.2,
+   "exactAfter": 0.2
+  },
+  "shops": {
+   "buildings": 2,
+   "meanErrorBefore": 2.0,
+   "meanErrorAfter": 1.0,
+   "meanAbsErrorBefore": 2.0,
+   "meanAbsErrorAfter": 1.0,
+   "exactBefore": 0.0,
+   "exactAfter": 0.0
+  },
+  "civic and health": {
+   "buildings": 3,
+   "meanErrorBefore": 1.67,
+   "meanErrorAfter": 1.67,
+   "meanAbsErrorBefore": 1.67,
+   "meanAbsErrorAfter": 1.67,
+   "exactBefore": 0.0,
+   "exactAfter": 0.0
+  }
+ },
+ "n": 28879,
+ "note": "Estimated floors per building from class, footprint, name and place-of-interest rules; mapped OSM / Overture floor counts and measured heights are kept as they are. Heights are not changed."
+}

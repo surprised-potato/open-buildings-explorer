@@ -1,0 +1,15 @@
+{
+  "width": 1620,
+  "height": 2100,
+  "bbox": [
+    122.3,
+    9.35,
+    123.65,
+    11.1
+  ],
+  "scale": 0.1,
+  "nodata": -32768,
+  "cell_m": 92.8,
+  "fabdem_file": "data/_region/watershed/fabdem_90m.bin",
+  "gedtm30_file": "data/_region/watershed/gedtm30_90m.bin"
+}

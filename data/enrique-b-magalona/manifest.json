@@ -1,0 +1,68 @@
+{
+  "city": "Enrique B. Magalona",
+  "region": "Negros Occidental, Philippines",
+  "overture_release": "2026-11-18.0",
+  "generated_at": "2026-11-29T08:02:03.887241+00:00",
+  "bbox": [
+    122.8615,
+    10.6817,
+    123.2732,
+    11.0061
+  ],
+  "center": [
+    122.9887,
+    10.8438
+  ],
+  "counts": {
+    "buildings": 18831,
+    "buildings_measured": 0,
+    "buildings_floors": 0,
+    "buildings_estimated": 18831,
+    "roads": 2349,
+    "base_features": 997,
+    "barangays": 23,
+    "pois_total": 3129,
+    "pois_matched": 126,
+    "poi_sources": {
+      "osm": 63,
+      "overture": 63
+    },
+    "osm_pois": 1255,
+    "osm_pois_matched": 63,
+    "buildings_with_pois": 116,
+    "buildings_classified": 18744,
+    "buildings_commercial": 35,
+    "buildings_mixed_use": 16,
+    "class_sources": {
+      "morph_ancillary": 1430,
+      "morph_residential": 5314,
+      "morph_rural": 1299,
+      "osm_landuse": 10267,
+      "unknown": 88,
+      "overture": 172,
+      "ml_class": 45,
+      "osm_compound": 149,
+      "osm_poi_nearest": 9,
+      "morph_industrial": 14,
+      "overture_poi_inside": 14,
+      "overture_poi_nearest": 18,
+      "osm_poi_inside": 12
+    },
+    "class_confidence": {
+      "inferred": 8102,
+      "medium": 10296,
+      "unknown": 88,
+      "verified": 345
+    }
+  },
+  "files": {
+    "buildings": "data/enrique-b-magalona/enrique-b-magalona_buildings.pmtiles",
+    "roads": "data/enrique-b-magalona/enrique-b-magalona_roads.pmtiles",
+    "base": "data/enrique-b-magalona/enrique-b-magalona_base.pmtiles",
+    "boundaries": "data/enrique-b-magalona/boundaries.geojson",
+    "building_pois": "data/enrique-b-magalona/building_pois.json",
+    "building_labels": "data/enrique-b-magalona/building_labels.geojson",
+    "barangay_analytics": "data/enrique-b-magalona/barangay_analytics.json",
+    "catchment_grid": "data/enrique-b-magalona/catchment_grid.json"
+  }
+}

@@ -1,0 +1,598 @@
+{
+ "region": "negros-occidental",
+ "files": {
+  "buildings": "buildings_0.pmtiles",
+  "mass": "mass.pmtiles",
+  "roads": "roads.pmtiles",
+  "base": "base.pmtiles",
+  "overlays": "overlays.pmtiles",
+  "boundaries": "boundaries.geojson"
+ },
+ "buildingShards": [
+  "buildings_0.pmtiles",
+  "buildings_1.pmtiles"
+ ],
+ "layers": {
+  "buildings": {
+   "minzoom": 14,
+   "maxzoom": 15
+  },
+  "labels": {
+   "minzoom": 15,
+   "maxzoom": 15
+  },
+  "mass": {
+   "minzoom": 11,
+   "maxzoom": 13
+  },
+  "mass_lo": {
+   "minzoom": 8,
+   "maxzoom": 10
+  },
+  "heat": {
+   "minzoom": 12,
+   "maxzoom": 14
+  },
+  "heat_lo": {
+   "minzoom": 8,
+   "maxzoom": 11
+  },
+  "roads": {
+   "minzoom": 12,
+   "maxzoom": 16
+  },
+  "roads_major": {
+   "minzoom": 8,
+   "maxzoom": 11
+  },
+  "base": {
+   "minzoom": 10,
+   "maxzoom": 15
+  },
+  "new_sites": {
+   "minzoom": 10,
+   "maxzoom": 16
+  },
+  "hazards": {
+   "minzoom": 10,
+   "maxzoom": 16
+  },
+  "transit": {
+   "minzoom": 10,
+   "maxzoom": 16
+  },
+  "campuses": {
+   "minzoom": 10,
+   "maxzoom": 16
+  }
+ },
+ "places": [
+  {
+   "slug": "bacolod",
+   "name": "Bacolod City",
+   "bbox": [
+    122.89,
+    10.58,
+    123.14,
+    10.74
+   ],
+   "center": [
+    122.9509,
+    10.6765
+   ]
+  },
+  {
+   "slug": "kabankalan",
+   "name": "Kabankalan City",
+   "bbox": [
+    122.7125,
+    9.5717,
+    122.986,
+    10.127
+   ],
+   "center": [
+    122.82807,
+    9.83176
+   ]
+  },
+  {
+   "slug": "bago",
+   "name": "Bago City",
+   "bbox": [
+    122.7852,
+    10.4064,
+    123.1609,
+    10.6539
+   ],
+   "center": [
+    122.95953,
+    10.5303
+   ]
+  },
+  {
+   "slug": "cadiz",
+   "name": "Cadiz City",
+   "bbox": [
+    123.1193,
+    10.6817,
+    123.3798,
+    11.1428
+   ],
+   "center": [
+    123.26359,
+    10.91086
+   ]
+  },
+  {
+   "slug": "sagay",
+   "name": "Sagay City",
+   "bbox": [
+    123.2538,
+    10.6552,
+    123.7146,
+    11.0956
+   ],
+   "center": [
+    123.4243,
+    10.87494
+   ]
+  },
+  {
+   "slug": "san-carlos",
+   "name": "San Carlos City",
+   "bbox": [
+    123.1275,
+    10.3117,
+    123.5628,
+    10.6075
+   ],
+   "center": [
+    123.35589,
+    10.46331
+   ]
+  },
+  {
+   "slug": "silay",
+   "name": "Silay City",
+   "bbox": [
+    122.8559,
+    10.6537,
+    123.2732,
+    10.8772
+   ],
+   "center": [
+    123.08906,
+    10.7654
+   ]
+  },
+  {
+   "slug": "himamaylan",
+   "name": "Himamaylan City",
+   "bbox": [
+    122.7869,
+    9.9111,
+    123.033,
+    10.2075
+   ],
+   "center": [
+    122.91368,
+    10.05928
+   ]
+  },
+  {
+   "slug": "talisay",
+   "name": "Talisay City",
+   "bbox": [
+    122.8327,
+    10.6322,
+    123.2638,
+    10.7888
+   ],
+   "center": [
+    123.05712,
+    10.71146
+   ]
+  },
+  {
+   "slug": "cauayan",
+   "name": "Cauayan",
+   "bbox": [
+    122.2313,
+    9.8235,
+    122.7175,
+    10.1263
+   ],
+   "center": [
+    122.49376,
+    9.97363
+   ]
+  },
+  {
+   "slug": "escalante",
+   "name": "Escalante City",
+   "bbox": [
+    123.3455,
+    10.6866,
+    123.7092,
+    10.9169
+   ],
+   "center": [
+    123.55701,
+    10.80824
+   ]
+  },
+  {
+   "slug": "victorias",
+   "name": "Victorias City",
+   "bbox": [
+    123.0256,
+    10.7245,
+    123.2273,
+    11.0097
+   ],
+   "center": [
+    123.08772,
+    10.86724
+   ]
+  },
+  {
+   "slug": "hinigaran",
+   "name": "Hinigaran",
+   "bbox": [
+    122.697,
+    10.1972,
+    123.0,
+    10.3669
+   ],
+   "center": [
+    122.84967,
+    10.28205
+   ]
+  },
+  {
+   "slug": "murcia",
+   "name": "Murcia",
+   "bbox": [
+    122.972,
+    10.4534,
+    123.2408,
+    10.6618
+   ],
+   "center": [
+    123.1066,
+    10.55779
+   ]
+  },
+  {
+   "slug": "calatrava",
+   "name": "Calatrava",
+   "bbox": [
+    123.2308,
+    10.4632,
+    123.6203,
+    10.728
+   ],
+   "center": [
+    123.48725,
+    10.59561
+   ]
+  },
+  {
+   "slug": "la-castellana",
+   "name": "La Castellana",
+   "bbox": [
+    122.9415,
+    10.2658,
+    123.1926,
+    10.4164
+   ],
+   "center": [
+    123.08907,
+    10.33984
+   ]
+  },
+  {
+   "slug": "sipalay",
+   "name": "Sipalay City",
+   "bbox": [
+    122.2229,
+    9.5474,
+    122.5942,
+    9.8835
+   ],
+   "center": [
+    122.4153,
+    9.71613
+   ]
+  },
+  {
+   "slug": "binalbagan",
+   "name": "Binalbagan",
+   "bbox": [
+    122.6959,
+    10.0155,
+    123.1108,
+    10.2567
+   ],
+   "center": [
+    123.02174,
+    10.13666
+   ]
+  },
+  {
+   "slug": "la-carlota",
+   "name": "La Carlota City",
+   "bbox": [
+    122.8923,
+    10.3631,
+    123.1375,
+    10.4713
+   ],
+   "center": [
+    123.00399,
+    10.41825
+   ]
+  },
+  {
+   "slug": "isabela",
+   "name": "Isabela",
+   "bbox": [
+    122.9214,
+    10.1433,
+    123.1476,
+    10.278
+   ],
+   "center": [
+    123.03468,
+    10.21064
+   ]
+  },
+  {
+   "slug": "enrique-b-magalona",
+   "name": "Enrique B. Magalona",
+   "bbox": [
+    122.8615,
+    10.6817,
+    123.2732,
+    11.0061
+   ],
+   "center": [
+    122.9887,
+    10.8438
+   ]
+  },
+  {
+   "slug": "hinoba-an",
+   "name": "Hinoba-an",
+   "bbox": [
+    122.3201,
+    9.327,
+    122.682,
+    9.6693
+   ],
+   "center": [
+    122.50893,
+    9.49685
+   ]
+  },
+  {
+   "slug": "ilog",
+   "name": "Ilog",
+   "bbox": [
+    122.6184,
+    9.4936,
+    122.819,
+    10.1898
+   ],
+   "center": [
+    122.71779,
+    9.82101
+   ]
+  },
+  {
+   "slug": "manapla",
+   "name": "Manapla",
+   "bbox": [
+    123.0357,
+    10.8148,
+    123.187,
+    11.044
+   ],
+   "center": [
+    123.12224,
+    10.92318
+   ]
+  },
+  {
+   "slug": "pontevedra",
+   "name": "Pontevedra",
+   "bbox": [
+    122.7509,
+    10.3083,
+    123.0237,
+    10.4016
+   ],
+   "center": [
+    122.88464,
+    10.35631
+   ]
+  },
+  {
+   "slug": "moises-padilla",
+   "name": "Moises Padilla",
+   "bbox": [
+    123.0065,
+    10.1979,
+    123.2001,
+    10.3254
+   ],
+   "center": [
+    123.10227,
+    10.26119
+   ]
+  },
+  {
+   "slug": "toboso",
+   "name": "Toboso",
+   "bbox": [
+    123.3211,
+    10.6333,
+    123.647,
+    10.774
+   ],
+   "center": [
+    123.51454,
+    10.70298
+   ]
+  },
+  {
+   "slug": "valladolid",
+   "name": "Valladolid",
+   "bbox": [
+    122.7642,
+    10.4117,
+    122.9031,
+    10.5129
+   ],
+   "center": [
+    122.82871,
+    10.46198
+   ]
+  },
+  {
+   "slug": "pulupandan",
+   "name": "Pulupandan",
+   "bbox": [
+    122.752,
+    10.4647,
+    122.842,
+    10.6193
+   ],
+   "center": [
+    122.7961,
+    10.54088
+   ]
+  },
+  {
+   "slug": "salvador-benedicto",
+   "name": "Salvador Benedicto",
+   "bbox": [
+    123.1399,
+    10.513,
+    123.3505,
+    10.6422
+   ],
+   "center": [
+    123.25279,
+    10.57728
+   ]
+  },
+  {
+   "slug": "san-enrique",
+   "name": "San Enrique",
+   "bbox": [
+    122.7509,
+    10.3569,
+    122.9076,
+    10.4448
+   ],
+   "center": [
+    122.83346,
+    10.40172
+   ]
+  },
+  {
+   "slug": "candoni",
+   "name": "Candoni",
+   "bbox": [
+    122.5787,
+    9.6589,
+    122.7059,
+    9.8635
+   ],
+   "center": [
+    122.63684,
+    9.74762
+   ]
+  }
+ ],
+ "attributes": {
+  "lgu": "owner LGU slug",
+  "brgy": "barangay name",
+  "res": "residents, census-matched",
+  "res_wp": "residents, WorldPop",
+  "fy": "first-seen code (0 none, 1 by 2016, 2..8 = 2017..2023)",
+  "el": "electricity class (0 no data, 1 after 2020, 2 lit, 3 uncertain, 4 dark, 5 dark remote, 6 remote unscored)",
+  "dark": "residents if the building is dark (el 4-6)",
+  "bed": "hospital beds",
+  "zv": "BIR zonal value PHP/m2",
+  "zt": "zonal match tier",
+  "hz": "bits 0-2 surge advisory, bit 3 low-lying"
+ },
+ "stats": {
+  "overlays": {
+   "new_sites": 32057,
+   "hazards": 100,
+   "transit": 1282,
+   "campuses": 1519
+  },
+  "boundaries": {
+   "features": 694
+  },
+  "roads": {
+   "features": 79262
+  },
+  "base": {
+   "features": 9291
+  },
+  "buildings": {
+   "buildings": 861702,
+   "droppedAtMinZoom": 4,
+   "shards": [
+    "buildings_0.pmtiles",
+    "buildings_1.pmtiles"
+   ],
+   "bands": [
+    10.54861
+   ],
+   "unowned": 6527,
+   "byLgu": {
+    "bacolod": 164397,
+    "kabankalan": 55146,
+    "none": 2932,
+    "bago": 59117,
+    "cadiz": 31786,
+    "sagay": 28065,
+    "san-carlos": 43828,
+    "silay": 32975,
+    "himamaylan": 28548,
+    "talisay": 30112,
+    "cauayan": 29257,
+    "escalante": 22386,
+    "victorias": 21925,
+    "hinigaran": 26973,
+    "murcia": 29239,
+    "calatrava": 17798,
+    "la-castellana": 22966,
+    "sipalay": 18370,
+    "binalbagan": 17916,
+    "la-carlota": 17909,
+    "isabela": 15195,
+    "enrique-b-magalona": 16273,
+    "hinoba-an": 12868,
+    "ilog": 18588,
+    "manapla": 11016,
+    "pontevedra": 16002,
+    "moises-padilla": 15249,
+    "toboso": 10247,
+    "valladolid": 13010,
+    "pulupandan": 7669,
+    "salvador-benedicto": 9458,
+    "san-enrique": 7841,
+    "candoni": 6641
+   },
+   "massCells": 166873,
+   "labels": 9632
+  }
+ }
+}

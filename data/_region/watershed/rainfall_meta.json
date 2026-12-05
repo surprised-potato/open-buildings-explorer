@@ -1,0 +1,61 @@
+{
+  "source": "Copernicus ERA5-Land daily precipitation (via Open-Meteo Archive, 2005-2024)",
+  "license": "CC BY 4.0 (Copernicus / Open-Meteo)",
+  "years": [
+    2005,
+    2024
+  ],
+  "bbox": [
+    122.3,
+    9.35,
+    123.65,
+    11.1
+  ],
+  "shape": [
+    6,
+    5
+  ],
+  "province_annual_mean_mm": 2690.0,
+  "province_monthly_mean_mm": [
+    186.5,
+    134.8,
+    107.5,
+    112.1,
+    203.6,
+    291.6,
+    338.9,
+    269.2,
+    311.7,
+    299.1,
+    202.2,
+    232.8
+  ],
+  "province_monthly_dry_p10_mm": [
+    57.2,
+    24.0,
+    22.9,
+    34.4,
+    99.6,
+    210.3,
+    231.2,
+    175.6,
+    218.2,
+    175.1,
+    104.2,
+    129.1
+  ],
+  "province_monthly_wet_p90_mm": [
+    332.1,
+    257.7,
+    228.2,
+    231.2,
+    302.0,
+    375.8,
+    445.8,
+    374.3,
+    404.0,
+    431.6,
+    309.3,
+    356.5
+  ]
+}

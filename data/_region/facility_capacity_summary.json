@@ -1,0 +1,476 @@
+{
+ "median_enrolment_ratio": {
+  "kinder": 0.5803814713896458,
+  "elementary": 1.0358957401837892,
+  "jhs": 1.072349243324148,
+  "shs": 0.654586551685239
+ },
+ "lgus": {
+  "bacolod": {
+   "schools": 223,
+   "students": 141501,
+   "hospitals_listed": 6,
+   "hospitals_matched": 6,
+   "hospital_buildings": 45,
+   "beds": 2375,
+   "enrolment_source": {
+    "kinder": "age-based estimate",
+    "elementary": "age-based estimate",
+    "jhs": "age-based estimate",
+    "shs": "age-based estimate"
+   }
+  },
+  "bago": {
+   "schools": 75,
+   "students": 48112,
+   "hospitals_listed": 1,
+   "hospitals_matched": 1,
+   "hospital_buildings": 3,
+   "beds": 100,
+   "enrolment_source": {
+    "kinder": "age-based estimate",
+    "elementary": "nosept",
+    "jhs": "age-based estimate",
+    "shs": "age-based estimate"
+   }
+  },
+  "binalbagan": {
+   "schools": 44,
+   "students": 20405,
+   "hospitals_listed": 1,
+   "hospitals_matched": 1,
+   "hospital_buildings": 3,
+   "beds": 65,
+   "enrolment_source": {
+    "kinder": "age-based estimate",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "cadiz": {
+   "schools": 80,
+   "students": 41823,
+   "hospitals_listed": 2,
+   "hospitals_matched": 2,
+   "hospital_buildings": 3,
+   "beds": 100,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "age-based estimate"
+   }
+  },
+  "calatrava": {
+   "schools": 55,
+   "students": 20783,
+   "hospitals_listed": 1,
+   "hospitals_matched": 1,
+   "hospital_buildings": 1,
+   "beds": 15,
+   "enrolment_source": {
+    "kinder": "age-based estimate",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "candoni": {
+   "schools": 19,
+   "students": 6296,
+   "hospitals_listed": 0,
+   "hospitals_matched": 0,
+   "hospital_buildings": 0,
+   "beds": 0,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "cauayan": {
+   "schools": 83,
+   "students": 29517,
+   "hospitals_listed": 1,
+   "hospitals_matched": 1,
+   "hospital_buildings": 1,
+   "beds": 15,
+   "enrolment_source": {
+    "kinder": "age-based estimate",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "enrique-b-magalona": {
+   "schools": 29,
+   "students": 15654,
+   "hospitals_listed": 0,
+   "hospitals_matched": 0,
+   "hospital_buildings": 0,
+   "beds": 0,
+   "enrolment_source": {
+    "kinder": "age-based estimate",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "escalante": {
+   "schools": 50,
+   "students": 24337,
+   "hospitals_listed": 1,
+   "hospitals_matched": 1,
+   "hospital_buildings": 1,
+   "beds": 50,
+   "enrolment_source": {
+    "kinder": "age-based estimate",
+    "elementary": "age-based estimate",
+    "jhs": "age-based estimate",
+    "shs": "age-based estimate"
+   }
+  },
+  "himamaylan": {
+   "schools": 61,
+   "students": 33280,
+   "hospitals_listed": 1,
+   "hospitals_matched": 1,
+   "hospital_buildings": 2,
+   "beds": 100,
+   "enrolment_source": {
+    "kinder": "age-based estimate",
+    "elementary": "nosept",
+    "jhs": "age-based estimate",
+    "shs": "age-based estimate"
+   }
+  },
+  "hinigaran": {
+   "schools": 46,
+   "students": 23127,
+   "hospitals_listed": 1,
+   "hospitals_matched": 1,
+   "hospital_buildings": 5,
+   "beds": 115,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "hinoba-an": {
+   "schools": 33,
+   "students": 17864,
+   "hospitals_listed": 1,
+   "hospitals_matched": 1,
+   "hospital_buildings": 1,
+   "beds": 10,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "ilog": {
+   "schools": 35,
+   "students": 14765,
+   "hospitals_listed": 0,
+   "hospitals_matched": 0,
+   "hospital_buildings": 0,
+   "beds": 0,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "isabela": {
+   "schools": 34,
+   "students": 16621,
+   "hospitals_listed": 2,
+   "hospitals_matched": 2,
+   "hospital_buildings": 2,
+   "beds": 35,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "kabankalan": {
+   "schools": 106,
+   "students": 56588,
+   "hospitals_listed": 5,
+   "hospitals_matched": 3,
+   "hospital_buildings": 10,
+   "beds": 230,
+   "enrolment_source": {
+    "kinder": "age-based estimate",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "age-based estimate"
+   }
+  },
+  "la-carlota": {
+   "schools": 35,
+   "students": 15076,
+   "hospitals_listed": 1,
+   "hospitals_matched": 1,
+   "hospital_buildings": 3,
+   "beds": 75,
+   "enrolment_source": {
+    "kinder": "age-based estimate",
+    "elementary": "age-based estimate",
+    "jhs": "age-based estimate",
+    "shs": "age-based estimate"
+   }
+  },
+  "la-castellana": {
+   "schools": 44,
+   "students": 22538,
+   "hospitals_listed": 1,
+   "hospitals_matched": 0,
+   "hospital_buildings": 1,
+   "beds": 25,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "manapla": {
+   "schools": 22,
+   "students": 12416,
+   "hospitals_listed": 0,
+   "hospitals_matched": 0,
+   "hospital_buildings": 2,
+   "beds": 50,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "moises-padilla": {
+   "schools": 30,
+   "students": 12024,
+   "hospitals_listed": 0,
+   "hospitals_matched": 0,
+   "hospital_buildings": 0,
+   "beds": 0,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "murcia": {
+   "schools": 43,
+   "students": 26008,
+   "hospitals_listed": 0,
+   "hospitals_matched": 0,
+   "hospital_buildings": 0,
+   "beds": 0,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "age-based estimate",
+    "shs": "nosept"
+   }
+  },
+  "pontevedra": {
+   "schools": 28,
+   "students": 13530,
+   "hospitals_listed": 0,
+   "hospitals_matched": 0,
+   "hospital_buildings": 0,
+   "beds": 0,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "pulupandan": {
+   "schools": 13,
+   "students": 6239,
+   "hospitals_listed": 0,
+   "hospitals_matched": 0,
+   "hospital_buildings": 0,
+   "beds": 0,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "sagay": {
+   "schools": 68,
+   "students": 44651,
+   "hospitals_listed": 2,
+   "hospitals_matched": 2,
+   "hospital_buildings": 5,
+   "beds": 175,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "age-based estimate"
+   }
+  },
+  "salvador-benedicto": {
+   "schools": 15,
+   "students": 7478,
+   "hospitals_listed": 0,
+   "hospitals_matched": 0,
+   "hospital_buildings": 0,
+   "beds": 0,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "age-based estimate"
+   }
+  },
+  "san-carlos": {
+   "schools": 85,
+   "students": 33286,
+   "hospitals_listed": 2,
+   "hospitals_matched": 2,
+   "hospital_buildings": 5,
+   "beds": 175,
+   "enrolment_source": {
+    "kinder": "age-based estimate",
+    "elementary": "nosept",
+    "jhs": "age-based estimate",
+    "shs": "age-based estimate"
+   }
+  },
+  "san-enrique": {
+   "schools": 14,
+   "students": 5161,
+   "hospitals_listed": 0,
+   "hospitals_matched": 0,
+   "hospital_buildings": 0,
+   "beds": 0,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "silay": {
+   "schools": 58,
+   "students": 32741,
+   "hospitals_listed": 1,
+   "hospitals_matched": 1,
+   "hospital_buildings": 6,
+   "beds": 225,
+   "enrolment_source": {
+    "kinder": "age-based estimate",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "age-based estimate"
+   }
+  },
+  "sipalay": {
+   "schools": 54,
+   "students": 20423,
+   "hospitals_listed": 0,
+   "hospitals_matched": 0,
+   "hospital_buildings": 2,
+   "beds": 50,
+   "enrolment_source": {
+    "kinder": "age-based estimate",
+    "elementary": "age-based estimate",
+    "jhs": "age-based estimate",
+    "shs": "age-based estimate"
+   }
+  },
+  "talisay": {
+   "schools": 48,
+   "students": 25827,
+   "hospitals_listed": 0,
+   "hospitals_matched": 0,
+   "hospital_buildings": 0,
+   "beds": 0,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "toboso": {
+   "schools": 28,
+   "students": 11883,
+   "hospitals_listed": 0,
+   "hospitals_matched": 0,
+   "hospital_buildings": 0,
+   "beds": 0,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "valladolid": {
+   "schools": 20,
+   "students": 9355,
+   "hospitals_listed": 1,
+   "hospitals_matched": 1,
+   "hospital_buildings": 2,
+   "beds": 75,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  },
+  "victorias": {
+   "schools": 39,
+   "students": 26195,
+   "hospitals_listed": 1,
+   "hospitals_matched": 0,
+   "hospital_buildings": 2,
+   "beds": 50,
+   "enrolment_source": {
+    "kinder": "nosept",
+    "elementary": "nosept",
+    "jhs": "nosept",
+    "shs": "nosept"
+   }
+  }
+ },
+ "unmatched_hospitals": [
+  {
+   "lgu": "kabankalan",
+   "name": "Inapoy Community Primary Hospital"
+  },
+  {
+   "lgu": "kabankalan",
+   "name": "Southern Negros Doctor's Hospital"
+  },
+  {
+   "lgu": "la-castellana",
+   "name": "Enrico R. Elumba Clinic"
+  },
+  {
+   "lgu": "victorias",
+   "name": "Immaculate Concepcion Primary Health Center"
+  }
+ ]
+}
