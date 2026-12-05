@@ -202,7 +202,7 @@ Only the BIR zonal workbooks remain a manual input. The pipeline lists the missi
 **Automatic LGU setup:** `configure_places.py` sets up each LGU from its OSM outline and the PSA barangay list. `init_place_views.py` adds town-centre views.
 
 **Barangay outlines:** Overture plus OSM give real outlines for 121 of the 601 new barangays.
-- Since 2026-12-04 the rest take the NAMRIA polygon (barangay-boundaries-repository, simplified to about 500 m, matched by PSGC code and name; all 617 matched). Nearest-land cells are only a last fallback and the combined town-centre zone is gone.
+- Since 2026-12-05 the rest take the full-resolution NAMRIA polygon (faeldon/philippines-psgc-shapefiles v1.0.1, assigned to the LGU by location and matched by name; the earlier 500 m simplified version made triangles of town-centre barangays). Overture/OSM polygons and nearest-land cells are fallbacks for names NAMRIA lacks; the combined town-centre zone is gone.
 - Every outline records its `boundary_source`; NAMRIA ones also carry `psgc_code`.
 - Rebuild one LGU: `fetch_bacolod.py --place <slug> --boundaries-only`, then `pipeline.py --place <slug> --offline`.
 

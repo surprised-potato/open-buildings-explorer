@@ -606,8 +606,9 @@ def fetch_osm_boundaries() -> tuple[dict[str, Any] | None, dict[str, tuple[str, 
 def fetch_boundaries_filled(con: duckdb.DuckDBPyConnection) -> int:
     """Boundaries for places configured by configure_places.py (registry "boundary_mode": "fill").
 
-    City outline: the OSM snapshot relation. Barangays (PSA names): an Overture division polygon or an OSM
-    admin_level=10 polygon whose name matches (exact key or a close spelling) and lies inside the city;
+    City outline: the OSM snapshot relation. Barangays (PSA names): the full-resolution NAMRIA polygon lying in the
+    city whose name matches (namria_boundaries.py); else an Overture division polygon or an OSM admin_level=10
+    polygon whose name matches (exact key or a close spelling) and lies inside the city;
     the rest get an approximate outline: the unclaimed land nearest to their Overture division point
     (Voronoi cells clipped to the city). Each barangay records its boundary_source.
     """
@@ -663,8 +664,16 @@ def fetch_boundaries_filled(con: duckdb.DuckDBPyConnection) -> int:
     out: dict[str, tuple[str, Any, str]] = {}
     seeds: dict[str, tuple[float, float]] = {}
     missing: list[str] = []
+    # NAMRIA/PSA survey polygons first (the geography the census uses, complete for the LGU); the Overture/OSM polygon,
+    # then a point-seeded cell, only for names NAMRIA lacks. Each takes only land no earlier barangay claimed.
+    from namria_boundaries import claim_namria, namria_for_city
+
+    placed_nm, claimed = claim_namria(sorted(BARANGAYS), namria_for_city(city, names=sorted(BARANGAYS)), city, claimed)
+    out.update(placed_nm)
     pending: list[str] = []
     for name in sorted(BARANGAYS):
+        if name in out:
+            continue
         key = match_key(name)
         k_area = best_match(key, set(areas))
         k_osm = best_match(key, set(osm_polys))
@@ -678,15 +687,7 @@ def fetch_boundaries_filled(con: duckdb.DuckDBPyConnection) -> int:
                 claimed = g if claimed is None else claimed.union(g)
                 continue
         pending.append(name)
-    # NAMRIA polygons (coarse, 500 m simplified) after all the finer ones, so they only take unclaimed land.
-    from namria_boundaries import claim_namria, load_namria
-
-    namria = load_namria().get(PLACE.psgc[:9], {})
-    placed_nm, claimed = claim_namria(pending, namria, city, claimed)
-    out.update(placed_nm)
     for name in pending:
-        if name in placed_nm:
-            continue
         key = match_key(name)
         k_pt = best_match(key, set(points))
         if k_pt:
