@@ -2,8 +2,9 @@ import { ChevronDown, ChevronUp, ListTree } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { getBuildingLegend, getRoadInventoryLegend, getSocioBuildingLegend, getSocioHeatmapLegend } from '../layers/builtins';
 import { getChoroplethLegend } from '../layers/builtins/boundariesLayer';
-import { getLensMapLegend } from '../layers/builtins/lensMapLayer';
-import { lensMapData, useLensMapProvince } from '../indicators/lensMap';
+import { getLensMapLegend, getPartyMapLegend } from '../layers/builtins/lensMapLayer';
+import { useElections } from './inspector/ElectionPanels';
+import { lensMapData, parsePartyChoice, useLensMapProvince } from '../indicators/lensMap';
 import { CAT, POI_COLORS } from '../theme/palette';
 import { useTwinStore } from '../layers/registry';
 import type { LegendItem } from '../layers/types';
@@ -22,6 +23,7 @@ export function LegendBar() {
     theme,
   } = useTwinStore();
   const lensProvince = useLensMapProvince();
+  const elections = useElections();
 
   const groups = useMemo<Array<{ title: string; items: LegendItem[] }>>(() => {
     const result: Array<{ title: string; items: LegendItem[] }> = [];
@@ -59,7 +61,12 @@ export function LegendBar() {
       if (layer.id === 'road-inventory') {
         add(layer.name, getRoadInventoryLegend(roadInventoryColorBy, theme));
       } else if (layer.id === 'lens-map') {
-        add(layer.name, getLensMapLegend(lensMapData(lensMapIndicator, lensProvince), theme));
+        add(
+          layer.name,
+          parsePartyChoice(lensMapIndicator)
+            ? getPartyMapLegend(lensMapIndicator, elections, theme)
+            : getLensMapLegend(lensMapData(lensMapIndicator, lensProvince), theme)
+        );
       } else if (layer.id === 'socio-heatmap') {
         add(layer.name, getSocioHeatmapLegend(socioHeatmapMetric, theme));
       } else if (layer.category === 'custom') {
@@ -81,6 +88,7 @@ export function LegendBar() {
     socioHeatmapMetric,
     lensMapIndicator,
     lensProvince,
+    elections,
     theme,
   ]);
 

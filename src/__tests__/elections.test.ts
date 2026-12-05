@@ -4,7 +4,9 @@ import type { BarangayBundle } from '../utils/barangayData';
 import { buildProvince, regionalInputs, resolveScope } from '../reports/units';
 import { ELECTION_VIEWS, electionsReport } from '../reports/electionsReport';
 import { reportToCsv } from '../reports/export';
-import { lguElectionFacts, ranked, sumElections, type ElectionsFile } from '../reports/elections';
+import { PARTY_MAP_RACES, lguElectionFacts, leadingParty, partyBucket, partyColor, partyMap, partyVotes, raceYears, ranked, sumElections, type ElectionsFile } from '../reports/elections';
+import { isElectionChoice, parsePartyChoice, partyChoice } from '../indicators/lensMap';
+import { getPartyMapLegend } from '../layers/builtins/lensMapLayer';
 import { INDICATORS, INDICATOR_BY_ID, contextFor, lensIndicators, rankIndicator } from '../indicators/registry';
 
 const readPath = <T,>(p: string): T | null => (existsSync(p) ? (JSON.parse(readFileSync(p, 'utf8')) as T) : null);
@@ -118,5 +120,43 @@ describe.skipIf(!file)('election roll-ups', () => {
     const parties = electionsReport(resolveScope(province, { level: 'province' }), 'parties');
     const won = parties.sections[0].table!.rows.reduce((a, r) => a + Number(r[r.length - 1]), 0);
     expect(won).toBe(32);
+  });
+
+  it('party map: the leading party per LGU, fixed colours, a legend that counts every LGU', () => {
+    const f = file!;
+    const m = partyMap(f, '2025', 'mayor');
+    expect(m.size).toBe(32);
+    expect(m.get('bacolod')).toBe('NPC');
+    expect(partyMap(f, '2025', 'governor').has('bacolod')).toBe(false);
+    for (const race of PARTY_MAP_RACES) expect(raceYears(f, race).length, race).toBeGreaterThan(0);
+    expect(raceYears(f, 'president')).toEqual(['2010', '2016', '2022']);
+    // Multi-seat: the party with the most votes summed over its candidates.
+    const council = f.lgus.hinigaran['2025'].councilor!;
+    const pv = partyVotes(council);
+    expect(pv.reduce((a, p) => a + p.votes, 0)).toBe(council.total);
+    expect(leadingParty(council)).toBe(pv[0].party);
+    // Legend rows (minus "not counted") add up to the LGUs with the race.
+    const rows = getPartyMapLegend(partyChoice('2025', 'mayor'), f, 'dark');
+    const n = rows.slice(0, -1).reduce((a, r) => a + Number(/\((\d+) LGU/.exec(r.label)![1]), 0);
+    expect(n).toBe(32);
+  });
+});
+
+describe('party colours and the election lock', () => {
+  it('a party keeps one colour; unlisted parties share "Other"', () => {
+    expect(partyColor('NPC')).not.toBe(partyColor('NUP'));
+    expect(partyColor('ATUN')).toBe(partyColor('PDDS'));
+    expect(partyBucket('ATUN')).toBe('Other');
+    expect(partyColor('IND')).not.toBe(partyColor('ATUN'));
+  });
+
+  it('parses party choices and knows which lens-map choices lock the map to LGUs', () => {
+    expect(parsePartyChoice('party:2022:house')).toEqual({ year: '2022', race: 'house' });
+    expect(parsePartyChoice('party:2022:party-list')).toBeNull();
+    expect(parsePartyChoice('poverty')).toBeNull();
+    expect(isElectionChoice('party:2025:mayor')).toBe(true);
+    expect(isElectionChoice('votes-cast@district')).toBe(true);
+    expect(isElectionChoice('vote-2022-president-x')).toBe(true);
+    expect(isElectionChoice('poverty@barangay')).toBe(false);
   });
 });

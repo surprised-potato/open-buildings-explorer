@@ -7,6 +7,8 @@
  * up: votes cast, the winner's margin in votes, contested races, offices won and votes by party.
  */
 
+import { CAT_ORDER, NEUTRAL } from '../theme/palette';
+
 export type RaceId =
   | 'president' | 'vice-president' | 'senator' | 'party-list'
   | 'governor' | 'vice-governor' | 'board-member' | 'house'
@@ -188,6 +190,7 @@ let filePromise: Promise<ElectionsFile | null> | null = null;
 export function loadElections(base: string): Promise<ElectionsFile | null> {
   filePromise ??= fetch(`${base}data/_region/elections.json`)
     .then((r) => (r.ok ? (r.json() as Promise<ElectionsFile>) : null))
+    .then(rememberElections)
     .catch(() => {
       filePromise = null;
       return null;
@@ -240,3 +243,74 @@ export const partyText = (c: Candidate) => {
   const name = c[1] === 'IND' ? 'Independent' : c[1] || 'No party recorded';
   return c[2] ? `${name} with ${c[2]}` : name;
 };
+
+// ------------------------------------------------------------ parties on the map and in the LGU election inspector
+
+/** Races an LGU can be coloured by. Party-list has no parties; for multi-seat races the party is the one with the most
+ *  votes. */
+export const PARTY_MAP_RACES: RaceId[] = ['mayor', 'vice-mayor', 'councilor', 'governor', 'vice-governor', 'board-member', 'house', 'president', 'vice-president', 'senator'];
+export const MULTI_SEAT: ReadonlySet<RaceId> = new Set(['councilor', 'board-member', 'senator', 'party-list']);
+
+/**
+ * Fixed party colours, the app's 8 categorical hues in order (src/theme/palette.ts CAT_ORDER), given once to the
+ * parties that lead the most LGU races 2010-2025, so a party keeps its colour in every race and year. Independents and
+ * every other party share two neutrals and are always labelled. These are not the parties' own colours.
+ */
+export const PARTY_ORDER = ['NPC', 'NUP', 'LP', 'LAKAS', 'PDPLBN', 'UNA', 'PFP', 'UNEGA'] as const;
+export const PARTY_INDEPENDENT = 'IND';
+export const PARTY_OTHER = 'Other';
+
+let latestFile: ElectionsFile | null = null;
+/** The results file once loaded, else null (for map painting, which cannot wait). */
+export const loadedElections = () => latestFile;
+export function rememberElections(f: ElectionsFile | null) {
+  if (f) latestFile = f;
+  return f;
+}
+
+/** Short party name for legends: "NPC", "Independent", "Not recorded". */
+export function partyName(code: string): string {
+  if (code === PARTY_INDEPENDENT) return 'Independent';
+  if (code === 'NOT RECORDED' || code === '') return 'Not recorded';
+  if (code === 'PDPLBN') return 'PDP–Laban';
+  return code;
+}
+
+/** Bucket a party falls in for colour: itself when it has a fixed colour, else IND or Other. */
+export const partyBucket = (code: string) =>
+  (PARTY_ORDER as readonly string[]).includes(code) ? code : code === PARTY_INDEPENDENT ? PARTY_INDEPENDENT : PARTY_OTHER;
+
+/** Votes by party in one race record, largest first. Party-list "Others" (no party) is left out. */
+export function partyVotes(rec: RaceRecord | undefined): Array<{ party: string; votes: number; share: number }> {
+  if (!rec || rec.total <= 0) return [];
+  const m = new Map<string, number>();
+  for (const [name, party, , v] of rec.c) if (name !== 'Others') m.set(party, (m.get(party) ?? 0) + v);
+  return [...m.entries()].map(([party, votes]) => ({ party, votes, share: (100 * votes) / rec.total })).sort((a, b) => b.votes - a.votes);
+}
+
+/** The party with the most votes in an LGU's race: the winner's (or local leader's) party in single-seat races. */
+export const leadingParty = (rec: RaceRecord | undefined): string | null => partyVotes(rec)[0]?.party ?? null;
+
+/** Years in which a race was counted per LGU, oldest first. */
+export function raceYears(f: ElectionsFile, race: RaceId): string[] {
+  const ys = new Set<string>();
+  for (const years of Object.values(f.lgus)) for (const [y, races] of Object.entries(years)) if (races[race]?.c.length) ys.add(y);
+  return [...ys].sort();
+}
+
+/** Leading party per LGU for one race and year (LGUs without the race are absent). */
+export function partyMap(f: ElectionsFile, year: string, race: RaceId): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [slug, years] of Object.entries(f.lgus)) {
+    const p = leadingParty(years[year]?.[race]);
+    if (p) out.set(slug, p);
+  }
+  return out;
+}
+
+/** Colour of a party (see PARTY_ORDER). */
+export function partyColor(code: string): string {
+  const b = partyBucket(code);
+  const i = (PARTY_ORDER as readonly string[]).indexOf(b);
+  return i >= 0 ? CAT_ORDER[i] : b === PARTY_INDEPENDENT ? NEUTRAL.other : NEUTRAL.outside;
+}

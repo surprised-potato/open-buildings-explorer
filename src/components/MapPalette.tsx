@@ -47,7 +47,8 @@ import {
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { LensMapPicker } from './LensMapPicker';
-import { LENS_MAP_LEVEL_LABELS, parseLensMapChoice } from '../indicators/lensMap';
+import { LENS_MAP_LEVEL_LABELS, parseLensMapChoice, parsePartyChoice } from '../indicators/lensMap';
+import { partyRaceLabel } from '../layers/builtins/lensMapLayer';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTwinStore } from '../layers/registry';
 import type { BasemapTheme, LayerCategory, TwinLayerDefinition } from '../layers/types';
@@ -529,6 +530,8 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
                     'Lens map',
                     layerState['lens-map']?.visible
                       ? (() => {
+                          const pc = parsePartyChoice(lensMapIndicator);
+                          if (pc) return `Showing each LGU's leading party, ${partyRaceLabel(pc.race).toLowerCase()} ${pc.year}.`;
                           const c = parseLensMapChoice(lensMapIndicator);
                           return `Showing ${c.indicator.label.toLowerCase()} by ${LENS_MAP_LEVEL_LABELS[c.level].toLowerCase()}.`;
                         })()

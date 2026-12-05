@@ -37,6 +37,8 @@ import { TrackRecordForm } from './inspector/TrackRecordForm';
 import { BarangayInspector } from './inspector/BarangayInspector';
 import { LguInspector } from './inspector/LguInspector';
 import { LensPanel } from './inspector/LensPanel';
+import { ElectionInspector } from './inspector/ElectionInspector';
+import { isElectionChoice } from '../indicators/lensMap';
 import { useShowLensMap } from './LensMapPicker';
 import { RoadInspector } from './inspector/RoadInspector';
 import { CampusInspector } from './inspector/CampusInspector';
@@ -180,6 +182,16 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
   };
   const barangayName = typeof props.name === 'string' ? props.name.trim() : '';
   const barangayPlace = typeof props.lgu === 'string' && props.lgu ? props.lgu : PLACE_SLUG;
+  // Election results are per LGU: while the lens map shows them, the inspector is locked to LGUs.
+  const electionLock = lensMapOn && isElectionChoice(lensMapIndicator);
+  const lockToLgu = electionLock && isBarangay ? barangayPlace : null;
+  useEffect(() => {
+    if (lockToLgu) {
+      setSelectedBarangayName(null);
+      selectLgu(lockToLgu);
+    }
+    // selectLgu is rebuilt every render; the lock only needs to fire when a barangay is selected under it.
+  }, [lockToLgu]);
 
   const hostRecord =
     selectedFeature?.layerId === 'buildings' && gersId
@@ -554,7 +566,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
       </header>
 
       <div className="hud-inspector-body scrollable-panel">
-        {(isBarangay || isLgu) && lguLayerOn && (
+        {(isBarangay || isLgu) && lguLayerOn && !electionLock && (
           <div className="insp-tabs segmented-control" role="tablist" aria-label="Inspect the LGU or a barangay">
             <button
               type="button"
@@ -580,7 +592,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
             </Tooltip>
           </div>
         )}
-        {(isBuildingFeature || isBarangay || isLgu || isBuildingRecord) && (
+        {(isBuildingFeature || isBarangay || isLgu || isBuildingRecord) && !(electionLock && (isLgu || isBarangay)) && (
           <div className="insp-tabs segmented-control" role="tablist" aria-label="Inspector view">
             {((isBarangay || isLgu) ? (['overview', 'lenses', 'details'] as const) : (['overview', 'details'] as const)).map((m) => (
               <button
@@ -677,16 +689,24 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
             highlightedPoiId={selectedFeature.highlightedPoiId}
           />
         )}
-        {isBarangay && barangayName && inspectorMode === 'lenses' && (
+        {isLgu && lguLayerOn && electionLock && (
+          <ElectionInspector
+            slug={lguPlace}
+            name={typeof props.name === 'string' && props.name ? props.name : lguPlace}
+            choice={lensMapIndicator}
+            onPick={(c) => showLensMap(c)}
+          />
+        )}
+        {isBarangay && barangayName && !electionLock && inspectorMode === 'lenses' && (
           <LensPanel scope={{ level: 'barangay', lgu: barangayPlace, barangay: barangayName }} onShowOnMap={showLensMap} mapped={lensMapOn ? lensMapIndicator.split('@')[0] : null} />
         )}
-        {isBarangay && barangayName && inspectorMode !== 'lenses' && (
+        {isBarangay && barangayName && !electionLock && inspectorMode !== 'lenses' && (
           <BarangayInspector mode={inspectorMode} name={barangayName} place={barangayPlace} onFitBounds={onFitBounds} />
         )}
-        {isLgu && lguLayerOn && inspectorMode === 'lenses' && (
+        {isLgu && lguLayerOn && !electionLock && inspectorMode === 'lenses' && (
           <LensPanel scope={{ level: 'lgu', lgu: lguPlace }} onShowOnMap={showLensMap} mapped={lensMapOn ? lensMapIndicator.split('@')[0] : null} />
         )}
-        {isLgu && lguLayerOn && inspectorMode !== 'lenses' && (
+        {isLgu && lguLayerOn && !electionLock && inspectorMode !== 'lenses' && (
           <LguInspector
             mode={inspectorMode}
             place={lguPlace}

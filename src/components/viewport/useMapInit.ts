@@ -2,7 +2,8 @@
 import { MapLibreOverlay } from '@deck.gl/maplibre';
 import maplibregl, {} from 'maplibre-gl';
 import { useEffect } from 'react';
-import { BOUNDARIES_FILL_ID } from '../../layers/builtins/boundariesLayer';
+import { BOUNDARIES_CITY_FILL_ID, BOUNDARIES_FILL_ID } from '../../layers/builtins/boundariesLayer';
+import { isElectionChoice } from '../../indicators/lensMap';
 import { TERRAIN_SOURCE_ID } from '../../layers/builtins/terrainLayer';
 import {
   BUILDINGS_LABELS_LAYER_ID,
@@ -674,6 +675,23 @@ export function useMapInit(ctx: MapInitContext): void {
         return;
       }
 
+      // Election results exist per LGU only: while the lens map shows them, any click inside an LGU opens that LGU
+      // (roads, buildings and barangays included).
+      const snapL = latestRef.current;
+      if (snapL.layerState['lens-map']?.visible && isElectionChoice(snapL.lensMapIndicator) && map.getLayer(BOUNDARIES_CITY_FILL_ID)) {
+        const city = map.queryRenderedFeatures(e.point, { layers: [BOUNDARIES_CITY_FILL_ID] })[0]?.properties;
+        if (city && typeof city.lgu === 'string') {
+          setSelectedBarangayName(null);
+          setSelectedFeature({
+            layerId: 'lgu-boundary',
+            layerName: 'City / Municipal Boundary',
+            coordinates: [e.lngLat.lng, e.lngLat.lat],
+            properties: { name: typeof city.name === 'string' ? city.name : city.lgu, level: 'city', lgu: city.lgu },
+          });
+          return;
+        }
+      }
+
       // Nearby roads, junctions, streams and points win over the area under the cursor; the barangay
       // fill is chosen only when nothing else is within reach (see utils/mapPick.ts).
       const preferred = pickMapFeature(map, e.point, activeLayerIds, BACKGROUND_PICK_LAYERS);
@@ -696,6 +714,7 @@ export function useMapInit(ctx: MapInitContext): void {
         (typeof props.id === 'string' || typeof props.id === 'number'
           ? props.id
           : undefined) ?? preferred.id;
+
 
       if (
         preferred.layer?.id === BOUNDARIES_FILL_ID &&

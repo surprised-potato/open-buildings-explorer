@@ -11,6 +11,7 @@ import { INDICATORS, INDICATOR_BY_ID, formatIndicator, type Indicator, type Leve
 import { classOf, quantileBreaks } from './rankings';
 import { loadProvince, type ProvinceData } from '../reports/units';
 import { DATA_BASE } from '../utils/appBase';
+import { LATEST_YEAR, PARTY_MAP_RACES, type RaceId } from '../reports/elections';
 
 export const DEFAULT_LENS_MAP_INDICATOR = 'poverty';
 
@@ -37,6 +38,24 @@ export function parseLensMapChoice(choice: string | null | undefined): { indicat
 }
 
 export const lensMapChoice = (id: string, level?: Level) => (level ? `${id}@${level}` : id);
+
+// ------------------------------------------------------------ party map: LGUs coloured by the leading party in a race
+/** "party:2025:mayor" → year and race, else null. */
+export function parsePartyChoice(choice: string | null | undefined): { year: string; race: RaceId } | null {
+  const m = /^party:(\d{4}):([a-z-]+)$/.exec(choice ?? '');
+  return m && (PARTY_MAP_RACES as string[]).includes(m[2]) ? { year: m[1], race: m[2] as RaceId } : null;
+}
+export const partyChoice = (year: string, race: RaceId) => `party:${year}:${race}`;
+export const DEFAULT_PARTY_CHOICE = partyChoice(LATEST_YEAR, 'mayor');
+
+/** True when the lens map shows election results (a party map, or an indicator from the two election lenses). While it
+ *  does, the map is locked to LGUs: barangay borders go off and a click opens the LGU's election inspector. */
+export function isElectionChoice(choice: string | null | undefined): boolean {
+  if (parsePartyChoice(choice)) return true;
+  const id = (choice ?? '').split('@')[0];
+  const ind = INDICATOR_BY_ID.get(id);
+  return ind ? ind.lens === 'elections' || ind.lens === 'national-vote' : /^(vote-|mayor-party-|mayors-won-)/.test(id);
+}
 
 export interface LensMapData {
   indicator: Indicator;
