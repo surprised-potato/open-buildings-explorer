@@ -408,7 +408,16 @@ export interface Barangays2025File {
 export interface Lgu2025File {
   source: string;
   barangays: Record<string, { precincts: number; registered: number | null; voted: number | null; races: Partial<Record<RaceId, RaceRecord>> }>;
-  precincts: Array<{ id: string; barangay: string; center: string; cluster: string | null; registered: number | null; voted: number | null }>;
+  precincts: Array<{
+    id: string;
+    barangay: string;
+    center: string;
+    cluster: string | null;
+    registered: number | null;
+    voted: number | null;
+    /** Single-seat races in this clustered precinct: [name, party, votes], most votes first. */
+    r?: Partial<Record<RaceId, Array<[string, string, number]>>>;
+  }>;
 }
 
 /** Races mapped by barangay (2025 only): the single-seat races and the councilors and board by party. */

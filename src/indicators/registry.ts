@@ -30,6 +30,7 @@ export type LensId =
   | 'water'
   | 'hazards'
   | 'elections'
+  | 'elections-barangay'
   | 'national-vote';
 
 export interface Lens {
@@ -52,6 +53,10 @@ export const LENSES: Lens[] = [
   {
     id: 'elections', label: 'Elections: local',
     description: 'Votes cast, how close the mayor races were, and votes and offices by party (counted per city or municipality, 2010–2025).',
+  },
+  {
+    id: 'elections-barangay', label: 'Elections 2025: barangays',
+    description: 'Turnout and who led in each barangay in 2025, from the clustered precincts\' election returns. The map is drawn by barangay and a click opens the barangay.',
   },
   {
     id: 'national-vote', label: 'Elections: national',
@@ -493,16 +498,22 @@ for (const ind of ELECTION_DEFS.map(finish)) {
 const ER_SOURCE = 'COMELEC 2025 election returns per clustered precinct (via klescosia/ph-elections2025)';
 const ELECTION_2025_DEFS: Def[] = [
   {
-    id: 'turnout-2025', lens: 'elections', label: 'Voter turnout (2025)', format: 'pct', kind: 'N', rollup: 'ratio',
+    id: 'turnout-2025', lens: 'elections-barangay', label: 'Voter turnout (2025)', format: 'pct', kind: 'N', rollup: 'ratio',
     levels: BOTH, rankAt: BOTH, groups: DISTRICTS_ONLY, direction: 0, tier: 'A', source: ER_SOURCE,
     note: 'Voters ÷ registered voters, from each clustered precinct\'s election return; summed before dividing.',
     get: (u) => (u.vote25 && u.vote25.registered > 0 ? (100 * u.vote25.voted) / u.vote25.registered : null),
   },
   {
-    id: 'mayor-winner-share-2025', lens: 'elections', label: 'Votes for the elected mayor (2025)', format: 'pct', kind: 'N',
+    id: 'mayor-winner-share-2025', lens: 'elections-barangay', label: 'Votes for the elected mayor (2025)', format: 'pct', kind: 'N',
     rollup: 'ratio', levels: BOTH, rankAt: BOTH, groups: DISTRICTS_ONLY, direction: 0, tier: 'A', source: ER_SOURCE,
     note: "Share of this area's mayor votes that went to the candidate who won the LGU: strongholds and weak spots.",
     get: (u) => (u.vote25 && u.vote25.mayorVotes > 0 ? (100 * u.vote25.mayorWinnerVotes) / u.vote25.mayorVotes : null),
+  },
+  {
+    id: 'registered-2025', lens: 'elections-barangay', label: 'Registered voters (2025)', format: 'count', kind: 'A', rollup: 'sum',
+    levels: BOTH, rankAt: BOTH, groups: DISTRICTS_ONLY, direction: 0, tier: 'A', source: ER_SOURCE,
+    note: 'From the clustered precincts\' election returns; areas where a return lacks its header are left out.',
+    get: (u) => (u.vote25 && u.vote25.registered > 0 ? u.vote25.registered : null),
   },
   {
     id: 'mayor-lost-barangays-2025', lens: 'elections', label: 'Barangays the elected mayor did not carry (2025)', format: 'count',

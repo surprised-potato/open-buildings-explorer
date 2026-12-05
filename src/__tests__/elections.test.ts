@@ -221,7 +221,9 @@ describe.skipIf(!file || !brgy)('2025 by barangay (precinct returns)', () => {
     expect(parsePartyChoice('share:2025:councilor')!.mode).toBe('party');
     expect(electionLockLevel('party:2025:mayor@barangay')).toBe('barangay');
     expect(electionLockLevel('turnout-2025@barangay')).toBe('barangay');
-    expect(electionLockLevel('turnout-2025@lgu')).toBe('lgu');
+    expect(electionLockLevel('turnout-2025@lgu')).toBe('barangay'); // the barangay lens is always drawn by barangay
+    expect(INDICATOR_BY_ID.get('turnout-2025')!.lens).toBe('elections-barangay');
+    expect(lensIndicators('elections-barangay', 'barangay').map((i) => i.id)).toEqual(expect.arrayContaining(['turnout-2025', 'mayor-winner-share-2025', 'registered-2025']));
     expect(electionLockLevel('votes-cast')).toBe('lgu');
     expect(electionLockLevel('poverty@barangay')).toBeNull();
     expect(partyChoice('2025', 'mayor', 'share', 'barangay')).toBe('share:2025:mayor@barangay');

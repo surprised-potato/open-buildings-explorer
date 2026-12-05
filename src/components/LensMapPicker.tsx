@@ -5,7 +5,7 @@
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTwinStore } from '../layers/registry';
-import { LENSES, type Level, type LensId } from '../indicators/registry';
+import { INDICATOR_BY_ID, LENSES, type Level, type LensId } from '../indicators/registry';
 import {
   DEFAULT_PARTY_CHOICE,
   LENS_MAP_LEVEL_LABELS,
@@ -22,7 +22,7 @@ import {
   type PartyLevel,
 } from '../indicators/lensMap';
 import { PARTY_MODE_LABELS, PARTY_MODE_TIPS, barangayLevelAvailable, nextPartyChoice } from '../indicators/partyMap';
-import { MULTI_SEAT, PARTY_MAP_RACES, raceYears, type RaceId } from '../reports/elections';
+import { BARANGAY_RACES, BARANGAY_YEAR, MULTI_SEAT, PARTY_MAP_RACES, raceYears, type RaceId } from '../reports/elections';
 import { partyRaceLabel } from '../layers/builtins/lensMapLayer';
 import { useElections } from './inspector/ElectionPanels';
 
@@ -56,7 +56,9 @@ export function useShowLensMap() {
   const { setLensMapIndicator, toggleLayer, barangayChoropleth, setBarangayChoropleth } = useTwinStore();
   const lock = useElectionLock();
   return (id: string, level?: Level) => {
-    const choice = parsePartyChoice(id) ? id : lensMapChoice(id, level);
+    // The barangay elections lens is always drawn by barangay.
+    const barangayLens = INDICATOR_BY_ID.get(id)?.lens === 'elections-barangay';
+    const choice = parsePartyChoice(id) ? id : lensMapChoice(id, barangayLens ? 'barangay' : level);
     setLensMapIndicator(choice);
     if (barangayChoropleth !== 'off') setBarangayChoropleth('off');
     toggleLayer('lens-map', true);
@@ -65,12 +67,28 @@ export function useShowLensMap() {
 }
 
 /** Party map controls: what to colour by, the level (barangays for 2025), the race and the year. */
-function PartyMapControls({ active, choice, onPick }: { active: boolean; choice: string; onPick: (c: string) => void }) {
+function PartyMapControls({
+  active,
+  choice,
+  onPick,
+  barangayOnly = false,
+}: {
+  active: boolean;
+  choice: string;
+  onPick: (c: string) => void;
+  /** The barangay elections lens: 2025 races by barangay only (no year or level choice). */
+  barangayOnly?: boolean;
+}) {
   const f = useElections();
-  const pc = parsePartyChoice(choice) ?? parsePartyChoice(DEFAULT_PARTY_CHOICE)!;
+  const parsed = parsePartyChoice(choice) ?? parsePartyChoice(DEFAULT_PARTY_CHOICE)!;
+  const pc: PartyChoice = barangayOnly
+    ? { ...parsed, year: BARANGAY_YEAR, level: 'barangay', race: (BARANGAY_RACES as string[]).includes(parsed.race) ? parsed.race : 'mayor' }
+    : parsed;
   if (!f) return <p className="insp-chart-note">Loading election results…</p>;
   const years = raceYears(f, pc.race);
-  const pick = (patch: Partial<PartyChoice>) => onPick(nextPartyChoice(f, pc, patch));
+  const pick = (patch: Partial<PartyChoice>) =>
+    onPick(nextPartyChoice(f, pc, barangayOnly ? { ...patch, year: BARANGAY_YEAR, level: 'barangay' } : patch));
+  const races = barangayOnly ? BARANGAY_RACES : PARTY_MAP_RACES.filter((r) => raceYears(f, r).length);
   return (
     <div className={`lens-map-party ${active ? 'active' : ''}`} role="group" aria-label="Colour by election result">
       <button type="button" className={`lens-map-item ${active ? 'active' : ''}`} aria-pressed={active} onClick={() => pick({})}>
@@ -95,21 +113,23 @@ function PartyMapControls({ active, choice, onPick }: { active: boolean; choice:
       </div>
       <div className="lens-map-party-pickers">
         <select className="text-input" aria-label="Race" value={pc.race} onChange={(e) => pick({ race: e.target.value as RaceId })}>
-          {PARTY_MAP_RACES.filter((r) => raceYears(f, r).length).map((r) => (
+          {races.map((r) => (
             <option key={r} value={r}>
               {partyRaceLabel(r)}
             </option>
           ))}
         </select>
-        <select className="text-input" aria-label="Year" value={pc.year} onChange={(e) => pick({ year: e.target.value })}>
-          {years.map((y) => (
-            <option key={y} value={y}>
-              {y}
-            </option>
-          ))}
-        </select>
+        {!barangayOnly && (
+          <select className="text-input" aria-label="Year" value={pc.year} onChange={(e) => pick({ year: e.target.value })}>
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
-      {barangayLevelAvailable(pc) && (
+      {!barangayOnly && barangayLevelAvailable(pc) && (
         <div className="lens-map-levels" role="radiogroup" aria-label="Draw at">
           {(['lgu', 'barangay'] as const).map((l) => (
             <button key={l} type="button" role="radio" aria-checked={pc.level === l} className={`lens-chip ${pc.level === l ? 'active' : ''}`} onClick={() => pick({ level: l })}>
@@ -129,12 +149,12 @@ export function LensMapPicker() {
   const on = Boolean(layerState['lens-map']?.visible);
   const party = parsePartyChoice(lensMapIndicator);
   const { indicator: current, level: currentLevel } = parseLensMapChoice(party ? null : lensMapIndicator);
-  const [lens, setLens] = useState<LensId>(party ? 'elections' : current.lens);
+  const [lens, setLens] = useState<LensId>(party ? (party.level === 'barangay' ? 'elections-barangay' : 'elections') : current.lens);
   // Candidate and party indicators are named from the results, so they appear once the province has loaded.
   const loaded = useLensMapProvince();
   const items = mapIndicators().filter((i) => i.lens === lens);
   useEffect(() => {
-    if (!loaded && (lens === 'elections' || lens === 'national-vote')) void ensureLensMapProvince().catch(() => undefined);
+    if (!loaded && (lens === 'elections' || lens === 'elections-barangay' || lens === 'national-vote')) void ensureLensMapProvince().catch(() => undefined);
   }, [lens, loaded]);
 
   return (
@@ -161,7 +181,10 @@ export function LensMapPicker() {
           <X size={14} aria-hidden="true" />
         </button>
       </div>
-      {lens === 'elections' && <PartyMapControls active={on && Boolean(party)} choice={lensMapIndicator} onPick={(c) => show(c)} />}
+      {lens === 'elections' && <PartyMapControls active={on && Boolean(party) && party!.level === 'lgu'} choice={lensMapIndicator} onPick={(c) => show(c)} />}
+      {lens === 'elections-barangay' && (
+        <PartyMapControls active={on && party?.level === 'barangay'} choice={lensMapIndicator} onPick={(c) => show(c)} barangayOnly />
+      )}
       <div className="lens-map-picker-list" role="group" aria-label="Indicators">
         {!items.length && <p className="insp-chart-note">Loading every LGU…</p>}
         {items.map((i) => {
@@ -181,7 +204,7 @@ export function LensMapPicker() {
           );
         })}
       </div>
-      {on && !party && current.lens === lens && lensMapLevels(current).length > 1 && (
+      {on && !party && current.lens === lens && lens !== 'elections-barangay' && lensMapLevels(current).length > 1 && (
         <div className="lens-map-levels" role="radiogroup" aria-label="Draw at">
           {lensMapLevels(current).map((l) => (
             <button

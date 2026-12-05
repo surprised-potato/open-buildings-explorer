@@ -301,6 +301,12 @@ export function RankingsView({ province, onOpenLgu, shapes: givenShapes }: Ranki
             races here are this province&apos;s partial counts. Neither direction is better, so 1 is the largest.
           </li>
         )}
+        {activeLens === 'elections-barangay' && (
+          <li>
+            2025 figures from COMELEC&apos;s clustered-precinct election returns, summed to barangays, LGUs and districts:
+            turnout is voters ÷ registered voters of the summed precincts. Neither direction is better, so 1 is the largest.
+          </li>
+        )}
         {level !== 'lgu' && <li>Districts and utility areas are sums of their LGUs: counts add up, rates are ratios of the sums, and shares are weighted by households or residents.</li>}
         <li>Figures published only for a larger area are not split up and are not columns here: vehicle registrations (province), electricity sales (utility areas{level === 'utility' ? ', ranked above' : ''}).</li>
         {unranked.map((c) => (

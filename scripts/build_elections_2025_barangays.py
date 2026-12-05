@@ -146,6 +146,7 @@ def build() -> dict[str, Any]:
             for f in sorted(bdir.glob("*.csv")):
                 checks["precincts"] += 1
                 center = ""
+                prec_votes: dict = defaultdict(Counter)  # single-seat race -> (name, party) -> votes, this precinct
                 with f.open(encoding="utf-8") as fh:
                     for r in csv.DictReader(fh):
                         center = r["voting_center"]
@@ -161,11 +162,14 @@ def build() -> dict[str, Any]:
                         contest_votes[r["contest_name"]][(name, party)] += v
                         if race in SINGLE_SEAT:
                             contest_of[slug][race] = r["contest_name"]
+                            prec_votes[race][(name, party)] += v
                 i = info.get(f.stem, {})
                 precincts[slug].append({
                     "id": f.stem, "barangay": brgy, "center": center,
                     "cluster": i.get("precinctInCluster"),
                     "registered": i.get("numberOfRegisteredVoters"), "voted": i.get("numberOfActuallyVoters"),
+                    # Single-seat races in this clustered precinct: [name, party, votes], most votes first.
+                    "r": {race: [[n, p, v] for (n, p), v in cnt.most_common()] for race, cnt in prec_votes.items()},
                 })
     checks["unknown_contests"] = dict(checks["unknown_contests"])
     winners = {c: max(cv.items(), key=lambda kv: kv[1])[0] for c, cv in contest_votes.items()}

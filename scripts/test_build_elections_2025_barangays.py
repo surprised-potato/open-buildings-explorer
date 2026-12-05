@@ -49,6 +49,15 @@ class RealDataTests(unittest.TestCase):
                 if race in b["r"]:
                     self.assertLessEqual(b["r"][race]["t"], b["voted"], f"{key} {race}")
 
+    def test_precincts_add_up_to_their_barangay(self):
+        for slug, data in self.out["full"].items():
+            for brgy, b in data["barangays"].items():
+                ps = [p for p in data["precincts"] if p["barangay"] == brgy]
+                self.assertEqual(len(ps), b["precincts"])
+                for race in ("mayor", "vice-mayor"):
+                    if race in b["races"]:
+                        self.assertEqual(sum(v for p in ps for _, _, v in p["r"].get(race, [])), b["races"][race]["total"], f"{slug}/{brgy} {race}")
+
     def test_winner_is_the_contest_winner(self):
         # Bacolod 2025 mayor: Greg Gasataya won the city; every Bacolod barangay names him as the winner.
         for key, b in self.out["light"].items():

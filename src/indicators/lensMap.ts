@@ -76,6 +76,7 @@ export function electionLockLevel(choice: string | null | undefined): PartyLevel
   if (pc) return pc.level;
   const [id, lv] = (choice ?? '').split('@');
   const ind = INDICATOR_BY_ID.get(id);
+  if (ind?.lens === 'elections-barangay') return 'barangay';
   const election = ind ? ind.lens === 'elections' || ind.lens === 'national-vote' : /^(vote-|mayor-party-|mayors-won-)/.test(id);
   if (!election) return null;
   return ind && parseLensMapChoice(choice).level === 'barangay' ? 'barangay' : lv === 'barangay' && !ind ? 'barangay' : 'lgu';

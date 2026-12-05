@@ -33,12 +33,13 @@ import {
   partyVotes,
   raceYears,
   type ElectionsFile,
+  type Lgu2025File,
   type RaceId,
   type RaceRecord,
 } from '../../reports/elections';
 import { NEUTRAL } from '../../theme/palette';
 import { useTwinStore } from '../../layers/registry';
-import { ChartCard, Columns, CompareBars, KvTable, StatTile, compact } from './charts';
+import { ChartCard, Columns, CompareBars, KvTable, StackBar, StatTile, compact } from './charts';
 import { LguElectionDetails, useElections, useLgu2025, usePlaceName } from './ElectionPanels';
 
 const p1 = (v: number) => `${v.toFixed(1)}%`;
@@ -543,6 +544,38 @@ function WhereVotes({ slug, race, onSelectBarangay }: { slug: string; race: Race
   );
 }
 
+/** Each clustered precinct's result for a single-seat race: one 100% bar per precinct, candidates in party colours. */
+function PrecinctRace({ race, precincts }: { race: RaceId; precincts: Lgu2025File['precincts'] }) {
+  // Candidates in order of their votes over the barangay, the top 5 by name and the rest as one series.
+  const tot = new Map<string, { party: string; votes: number }>();
+  for (const p of precincts) for (const [n, party, v] of p.r?.[race] ?? []) tot.set(n, { party, votes: (tot.get(n)?.votes ?? 0) + v });
+  const order = [...tot.entries()].sort((a, b) => b[1].votes - a[1].votes);
+  const shown = order.slice(0, 5);
+  const rest = order.length > shown.length;
+  const series = [...shown.map(([n]) => displayName(n)), ...(rest ? ['Others'] : [])];
+  const colors = [...shown.map(([, c]) => partyColor(c.party)), ...(rest ? [partyColor(PARTY_OTHER)] : [])];
+  const rows = precincts.map((p) => {
+    const m = new Map((p.r?.[race] ?? []).map(([n, , v]) => [n, v]));
+    const own = shown.map(([n]) => m.get(n) ?? 0);
+    const others = [...m.entries()].filter(([n]) => !shown.some(([s]) => s === n)).reduce((a, [, v]) => a + v, 0);
+    // Short label (the stack's label column is narrow; many precincts share a voting centre): precinct number and turnout.
+    const turnout = p.registered ? ` ${Math.round((100 * (p.voted ?? 0)) / p.registered)}%` : '';
+    return { label: `#${p.id.slice(-3)}${turnout}`, values: rest ? [...own, others] : own };
+  });
+  // First row: the whole barangay, so the legend's shares are the barangay's.
+  const all = shown.map(([, c]) => c.votes);
+  const allRest = order.slice(shown.length).reduce((a, [, c]) => a + c.votes, 0);
+  rows.unshift({ label: 'All', values: rest ? [...all, allRest] : all });
+  return (
+    <ChartCard
+      title={`${partyRaceLabel(race)} 2025 by clustered precinct`}
+      note="Each bar is 100% of one clustered precinct's votes, labelled with its number (last 3 digits, as in the table below) and turnout; the All bar and the legend are the whole barangay. Party colours: two candidates of one party share a colour, so read the names."
+    >
+      <StackBar series={series} rows={rows} colors={colors} ariaLabel={`${partyRaceLabel(race)} by clustered precinct`} />
+    </ChartCard>
+  );
+}
+
 /**
  * Barangay election inspector (2025): the barangay's own results from its clustered precincts' election returns,
  * compared with the whole LGU, with turnout and the precinct list.
@@ -669,11 +702,13 @@ export function BarangayElectionInspector({
         </ChartCard>
       )}
 
+      {!multi && precincts.some((p) => p.r?.[race]?.length) && <PrecinctRace race={race} precincts={precincts} />}
+
       <ChartCard title="Clustered precincts" note="One row per clustered precinct (hover for its id); registered voters and voters from its election return.">
         <KvTable
           columns={['Voting centre', 'Registered', 'Voted', 'Turnout']}
           rows={precincts.map((p) => [
-            <span key="c" title={`Clustered precinct ${p.id}${p.cluster ? ` (precincts ${p.cluster})` : ''}`}>{displayName(p.center)}</span>,
+            <span key="c" title={`Clustered precinct ${p.id}${p.cluster ? ` (precincts ${p.cluster})` : ''}`}>#{p.id.slice(-3)} {displayName(p.center)}</span>,
             p.registered?.toLocaleString('en-PH') ?? '–',
             p.voted?.toLocaleString('en-PH') ?? '–',
             p.registered ? p1((100 * (p.voted ?? 0)) / p.registered) : '–',
