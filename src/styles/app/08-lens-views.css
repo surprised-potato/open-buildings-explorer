@@ -1,0 +1,4 @@
+/* Lens views (palette lenses): a slightly crisper map while a lens is on, so its colours stand out. */
+.lens-view-active .maplibregl-canvas {
+  filter: contrast(1.06) saturate(1.12);
+}

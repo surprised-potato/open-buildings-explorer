@@ -1,9 +1,8 @@
 /**
- * Map palette: a slim, icon-only tool strip for Spectral Views and map layers. Every name and
+ * Map palette: a slim, icon-only tool strip for the lenses and map layers. Every name and
  * description lives in a hover tooltip; detailed layer and scene settings open in a flyout.
  */
 import {
-  ChartColumn,
   BedDouble,
   Building2,
   ClipboardList,
@@ -47,13 +46,13 @@ import {
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { LensMapPicker } from './LensMapPicker';
-import { LENS_MAP_LEVEL_LABELS, parseLensMapChoice, parsePartyChoice } from '../indicators/lensMap';
-import { partyRaceLabel } from '../layers/builtins/lensMapLayer';
+import { LENSES, type LensId } from '../indicators/registry';
+import { LENS_VIEWS } from '../indicators/lensViews';
+import { toggleLensPalette, useLensViewState } from '../indicators/lensViewStore';
+import { useLensViewActions } from './useLensViews';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTwinStore } from '../layers/registry';
 import type { BasemapTheme, LayerCategory, TwinLayerDefinition } from '../layers/types';
-import { SPECTRAL_LENSES } from '../spectral/catalog';
-import { toggleSpectralDock, useSpectralState } from '../spectral/store';
 import { SOCIO_HEATMAP_METRICS } from '../layers/builtins/heatMetrics';
 import type { SocioHeatmapMetric } from '../layers/types';
 import { ROAD_INVENTORY_COLOR_OPTIONS } from '../layers/builtins/roadInventoryLayer';
@@ -61,7 +60,6 @@ import type { RoadInventoryColorBy } from '../layers/types';
 import { loadRoadInventory } from '../utils/roadInventory';
 import { BUILDING_TOOLS, useBuildingTools } from './BuildingDrawToolbar';
 import { LayerDock } from './LayerDock';
-import { LENS_ICONS, useSpectralLensActions } from './SpectralViewsDock';
 import { Tooltip } from './Tooltip';
 
 const LAYER_ICONS: Record<string, LucideIcon> = {
@@ -140,7 +138,7 @@ interface PaletteButtonProps {
   accent?: string;
   pressed?: boolean;
   expanded?: boolean;
-  /** A section header (Spectral, Layers): takes a whole row of the two-column palette. */
+  /** A section header (Lenses, Layers): takes a whole row of the two-column palette. */
   wide?: boolean;
   onClick: () => void;
 }
@@ -185,12 +183,24 @@ interface PalettePopupProps {
   label: string;
   tip: ReactNode;
   active?: boolean;
+  accent?: string;
   children: ReactNode;
+  /** Controlled: the popup is open (with onOpenChange). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Replaces the plain open/close toggle on click (the popup is still placed beside the icon). */
+  onActivate?: () => void;
 }
 
 /** A palette icon that opens a small popup beside it (above it on phones). Rendered in a portal because the palette scrolls. */
-function PalettePopup({ icon, label, tip, active, children }: PalettePopupProps) {
-  const [open, setOpen] = useState(false);
+function PalettePopup({ icon, label, tip, active, accent, children, open: openProp, onOpenChange, onActivate }: PalettePopupProps) {
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = openProp ?? ownOpen;
+  const setOpen = (v: boolean | ((o: boolean) => boolean)) => {
+    const next = typeof v === 'function' ? v(open) : v;
+    if (onOpenChange) onOpenChange(next);
+    else setOwnOpen(next);
+  };
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const ref = useRef<HTMLDivElement | null>(null);
 
@@ -216,6 +226,8 @@ function PalettePopup({ icon, label, tip, active, children }: PalettePopupProps)
         label={label}
         tip={open ? null : tip}
         active={active || open}
+        accent={accent}
+        pressed={accent ? Boolean(active) : undefined}
         expanded={open}
         onClick={() => {
           const r = ref.current?.getBoundingClientRect();
@@ -225,7 +237,8 @@ function PalettePopup({ icon, label, tip, active, children }: PalettePopupProps)
               phone ? { left: r.left + r.width / 2, top: r.top } : { left: r.right + 10, top: r.top + r.height / 2 }
             );
           }
-          setOpen((v) => !v);
+          if (onActivate) onActivate();
+          else setOpen((v) => !v);
         }}
       />
       {open &&
@@ -260,7 +273,6 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
     setRoadInventoryColorBy,
     socioHeatmapMetric,
     setSocioHeatmapMetric,
-    lensMapIndicator,
   } = useTwinStore();
   const [hasInventory, setHasInventory] = useState(false);
   useEffect(() => {
@@ -274,8 +286,9 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
   }, []);
   const { activeView } = useTwinStore();
   const buildingTools = useBuildingTools();
-  const { activeLensId, dockOpen: spectralOpen } = useSpectralState();
-  const { applyLens, handleExit } = useSpectralLensActions(onNotify);
+  const { activeLensId, paletteOpen: lensPaletteOpen } = useLensViewState();
+  const { enterLens, exitLens } = useLensViewActions(onNotify);
+  const [flyoutLens, setFlyoutLens] = useState<LensId | null>(null);
   const [layersOpen, setLayersOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -350,42 +363,60 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
   return (
     <div ref={wrapRef} className={`map-palette-wrap ${mobileOpen ? 'mobile-open' : ''}`}>
       <nav className="map-palette glass-panel" aria-label="Map palette">
-        {/* Spectral Views */}
+        {/* Lenses */}
         <PaletteButton
           wide
           icon={Eye}
-          label="Spectral Views"
+          label="Lenses"
           tip={tipText(
-            'Spectral Views (I)',
-            'Pick a lens to highlight one urban system across the 3D map. Your previous layers come back on exit.'
+            'Lenses (I)',
+            'Pick a lens to colour the map by one of its indicators, with the buildings and layers that go with it. Normal view brings your earlier layers back.'
           )}
-          active={spectralOpen}
-          expanded={spectralOpen}
-          onClick={toggleSpectralDock}
+          active={lensPaletteOpen}
+          expanded={lensPaletteOpen}
+          onClick={toggleLensPalette}
         />
-        {spectralOpen && (
-          <div className="palette-group" role="group" aria-label="Spectral lenses">
-            {SPECTRAL_LENSES.map((lens) => {
+        {lensPaletteOpen && (
+          <div className="palette-group" role="group" aria-label="Lenses">
+            {LENSES.map((lens) => {
               const on = activeLensId === lens.id;
+              const view = LENS_VIEWS[lens.id];
               return (
-                <PaletteButton
+                <PalettePopup
                   key={lens.id}
-                  icon={LENS_ICONS[lens.id]}
+                  icon={view.icon}
                   label={lens.label}
                   tip={tipText(lens.label, lens.description)}
-                  accent={lens.accent}
+                  accent={view.accent}
                   active={on}
-                  pressed={on}
-                  onClick={() => (on ? handleExit() : applyLens(lens))}
-                />
+                  open={flyoutLens === lens.id}
+                  onOpenChange={(v) => setFlyoutLens(v ? lens.id : null)}
+                  onActivate={() => {
+                    if (!on) {
+                      void enterLens(lens.id);
+                      setFlyoutLens(lens.id);
+                    } else setFlyoutLens(flyoutLens === lens.id ? null : lens.id);
+                  }}
+                >
+                  <LensMapPicker
+                    lens={lens.id}
+                    onClose={() => {
+                      setFlyoutLens(null);
+                      exitLens();
+                    }}
+                  />
+                </PalettePopup>
               );
             })}
             {activeLensId && (
               <PaletteButton
                 icon={RotateCcw}
                 label="Normal view"
-                tip={tipText('Normal view', 'Leave Spectral Vision and restore your previous layers.')}
-                onClick={handleExit}
+                tip={tipText('Normal view', 'Leave the lens and bring back your earlier layers and building colours.')}
+                onClick={() => {
+                  setFlyoutLens(null);
+                  exitLens();
+                }}
               />
             )}
           </div>
@@ -520,26 +551,6 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
                       </Tooltip>
                     );
                   })}
-                </PalettePopup>
-              )}
-              {layerById.has('lens-map') && (
-                <PalettePopup
-                  icon={ChartColumn}
-                  label="Lens map"
-                  tip={tipText(
-                    'Lens map',
-                    layerState['lens-map']?.visible
-                      ? (() => {
-                          const pc = parsePartyChoice(lensMapIndicator);
-                          if (pc) return `Showing each LGU's ${pc.mode === 'alliance' ? 'local alliance' : 'leading party'}, ${partyRaceLabel(pc.race).toLowerCase()} ${pc.year}.`;
-                          const c = parseLensMapChoice(lensMapIndicator);
-                          return `Showing ${c.indicator.label.toLowerCase()} by ${LENS_MAP_LEVEL_LABELS[c.level].toLowerCase()}.`;
-                        })()
-                      : 'Colour barangays or LGUs by any lens indicator: poverty, growth, roads, beds, electricity and more.'
-                  )}
-                  active={Boolean(layerState['lens-map']?.visible)}
-                >
-                  <LensMapPicker />
                 </PalettePopup>
               )}
             </div>

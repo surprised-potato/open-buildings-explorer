@@ -2,7 +2,7 @@
  * Picker for the lens map layer (palette popup): a lens, one of its indicators, and the level to draw it at
  * (barangays, LGUs, districts or utility areas, never below the indicator's native unit; see src/indicators/lensMap.ts).
  */
-import { X } from 'lucide-react';
+import { ArrowRight, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTwinStore } from '../layers/registry';
 import { INDICATOR_BY_ID, LENSES, type Level, type LensId } from '../indicators/registry';
@@ -25,6 +25,8 @@ import { PARTY_MODE_LABELS, PARTY_MODE_TIPS, barangayLevelAvailable, nextPartyCh
 import { BARANGAY_RACES, BARANGAY_YEAR, MULTI_SEAT, PARTY_MAP_RACES, raceYears, type RaceId } from '../reports/elections';
 import { partyRaceLabel } from '../layers/builtins/lensMapLayer';
 import { useElections } from './inspector/ElectionPanels';
+import { LENS_VIEWS } from '../indicators/lensViews';
+import { setActiveQuestionId } from '../records/store';
 
 /** Barangay borders hidden by the election lock, to be shown again when it ends. */
 let hidBarangays = false;
@@ -142,14 +144,20 @@ function PartyMapControls({
   );
 }
 
-export function LensMapPicker() {
-  const { lensMapIndicator, layerState, toggleLayer } = useTwinStore();
+/**
+ * With `lens` the picker is that lens's flyout in the palette (no lens dropdown; X leaves the lens view through
+ * `onClose`); without it, a free-standing picker with its own lens dropdown.
+ */
+export function LensMapPicker({ lens: fixedLens, onClose }: { lens?: LensId; onClose?: () => void } = {}) {
+  const { lensMapIndicator, layerState, toggleLayer, setActiveView } = useTwinStore();
   const show = useShowLensMap();
   const lock = useElectionLock();
   const on = Boolean(layerState['lens-map']?.visible);
   const party = parsePartyChoice(lensMapIndicator);
   const { indicator: current, level: currentLevel } = parseLensMapChoice(party ? null : lensMapIndicator);
-  const [lens, setLens] = useState<LensId>(party ? (party.level === 'barangay' ? 'elections-barangay' : 'elections') : current.lens);
+  const [ownLens, setLens] = useState<LensId>(party ? (party.level === 'barangay' ? 'elections-barangay' : 'elections') : current.lens);
+  const lens = fixedLens ?? ownLens;
+  const question = fixedLens ? LENS_VIEWS[fixedLens].question : undefined;
   // Candidate and party indicators are named from the results, so they appear once the province has loaded.
   const loaded = useLensMapProvince();
   const items = mapIndicators().filter((i) => i.lens === lens);
@@ -160,20 +168,25 @@ export function LensMapPicker() {
   return (
     <div className="lens-map-picker">
       <div className="lens-map-picker-head">
-        <select className="text-input" aria-label="Lens" value={lens} onChange={(e) => setLens(e.target.value as LensId)}>
-          {LENSES.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.label}
-            </option>
-          ))}
-        </select>
+        {fixedLens ? (
+          <strong className="lens-map-picker-title">{LENSES.find((l) => l.id === fixedLens)?.label}</strong>
+        ) : (
+          <select className="text-input" aria-label="Lens" value={lens} onChange={(e) => setLens(e.target.value as LensId)}>
+            {LENSES.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           type="button"
           className={`btn btn-icon ${!on ? 'active' : ''}`}
-          aria-label="Lens map off"
+          aria-label={onClose ? 'Leave the lens view' : 'Lens map off'}
           aria-pressed={!on}
-          title="Hide the lens map"
+          title={onClose ? 'Back to the normal view: your earlier layers come back' : 'Hide the lens map'}
           onClick={() => {
+            if (onClose) return onClose();
             toggleLayer('lens-map', false);
             lock(null);
           }}
@@ -219,6 +232,19 @@ export function LensMapPicker() {
             </button>
           ))}
         </div>
+      )}
+      {question && (
+        <button
+          type="button"
+          className="lens-map-question"
+          onClick={() => {
+            setActiveView('questions');
+            setActiveQuestionId(question.id);
+          }}
+        >
+          <span>{question.label}</span>
+          <ArrowRight size={12} aria-hidden="true" />
+        </button>
       )}
     </div>
   );

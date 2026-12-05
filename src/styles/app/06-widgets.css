@@ -328,6 +328,13 @@
 .lens-map-picker { width: 250px; display: flex; flex-direction: column; gap: 6px; }
 .lens-map-picker-head { display: flex; gap: 6px; }
 .lens-map-picker-head .text-input { flex: 1; min-width: 0; }
+.lens-map-picker-title { flex: 1; min-width: 0; align-self: center; font-size: 13px; color: var(--text-primary); }
+.lens-map-question {
+  all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  margin-top: 2px; padding: 5px 8px; border-top: 1px solid var(--border-subtle); font-size: 11.5px; color: var(--text-secondary);
+}
+.lens-map-question:hover { color: var(--text-primary); background: var(--bg-hover); }
+.lens-map-question:focus-visible { outline: 2px solid var(--accent-focus); }
 .lens-map-picker-list { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow-y: auto; }
 .lens-map-item {
   all: unset; box-sizing: border-box; cursor: pointer; display: flex; justify-content: space-between; gap: 8px;

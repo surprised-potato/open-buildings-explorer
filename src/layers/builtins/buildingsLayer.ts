@@ -106,8 +106,8 @@ export function getBuildingLegend(mode: BuildingColorMode, theme: BasemapTheme =
 
 
 /**
- * Population mode has its own ramp (indigo, violet, pink, orange, yellow: the same hues as the Population
- * spectral legend) so it can't be confused with the slate "nothing here" greys or the blue height/vehicle
+ * Population mode has its own ramp (indigo, violet, pink, orange, yellow)
+ * so it can't be confused with the slate "nothing here" greys or the blue height/vehicle
  * ramps. Buildings with no residents (non-residential or none estimated) share one warm grey; buildings
  * outside this LGU stay slate.
  */

@@ -14,11 +14,11 @@ import { QuestionsPanel } from './components/QuestionsPanel';
 import { RecordsDrawer } from './components/RecordsDrawer';
 import { ReportsPanel } from './components/ReportsPanel';
 import { ScenarioPanel } from './components/ScenarioPanel';
-import { SpectralViewsDock } from './components/SpectralViewsDock';
 import { WaterPanel } from './components/WaterPanel';
 import { cancelBuildingDraw, loadRecordsForPlace, setPlaceBuildingMode } from './records/store';
-import { getSpectralLens } from './spectral/catalog';
-import { toggleSpectralDock, useSpectralState } from './spectral/store';
+import { LENS_VIEWS } from './indicators/lensViews';
+import { toggleLensPalette, useLensViewState } from './indicators/lensViewStore';
+import { useLensViewSync } from './components/useLensViews';
 import { getPlanState, setLive, setPlanViewActive, setTool } from './scenario/store';
 import { PlanToolbar } from './components/plan/PlanToolbar';
 import { setDamDrawMode, setHydroPickMode } from './watershed/store';
@@ -31,8 +31,8 @@ import { setLaneDetailPlanView } from './layers/builtins/laneDetailLayer';
 function TwinWorkspace() {
   const { theme, layerState, activeView, setActiveView, toggleLayer, setMobilityPlaying, setSelectedFeature } =
     useTwinStore();
-  const { activeLensId } = useSpectralState();
-  const activeSpectralLens = getSpectralLens(activeLensId);
+  const { activeLensId } = useLensViewState();
+  useLensViewSync();
   const mobilityVisible = Boolean(layerState.mobility?.visible);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -114,7 +114,7 @@ function TwinWorkspace() {
     if (activeView !== 'analyze') setSitePickMode(false);
   }, [activeView]);
 
-  // Esc closes the building / barangay inspector; 'I' toggles Spectral Vision Info Views.
+  // Esc closes the building / barangay inspector; 'I' opens or closes the lens icons in the palette.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -127,7 +127,7 @@ function TwinWorkspace() {
         return;
       }
       if (e.key === 'i' || e.key === 'I') {
-        toggleSpectralDock();
+        toggleLensPalette();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -238,7 +238,7 @@ function TwinWorkspace() {
   return (
     <main
       className={`twin-shell ${mobilityVisible ? 'has-mobility-bar' : ''} ${
-        activeSpectralLens?.dimBasemap ? 'spectral-active' : ''
+        activeLensId && LENS_VIEWS[activeLensId].dimBasemap ? 'lens-view-active' : ''
       }`}
     >
       <TwinViewport
@@ -262,7 +262,7 @@ function TwinWorkspace() {
         onNotify={notify}
       />
 
-      {/* Left column: the icon-only map palette (Spectral + Layers) */}
+      {/* Left column: the icon-only map palette (Lenses + Layers) */}
       {activeView !== 'reports' && (
         <div className="hud-left-stack">
           <MapPalette
@@ -401,11 +401,7 @@ function TwinWorkspace() {
         onSelectView={() => setLayersOpen(false)}
       />
 
-      {activeSpectralLens ? (
-        <SpectralViewsDock onNotify={notify} />
-      ) : (
-        <LegendBar />
-      )}
+      <LegendBar />
 
       <MobilityPlaybackBar />
 

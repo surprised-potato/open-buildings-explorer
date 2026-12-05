@@ -73,8 +73,7 @@
   overflow: hidden;
 }
 
-.questions-panel.questions-panel-embedded,
-.spectral-panel-embedded {
+.questions-panel.questions-panel-embedded {
   position: relative;
   top: auto;
   left: auto;
@@ -88,19 +87,6 @@
   flex-direction: column;
   overflow: hidden;
   z-index: auto;
-}
-
-.spectral-panel-embedded {
-  padding: 10px 12px 14px;
-  overflow-y: auto;
-  gap: 8px;
-}
-
-.spectral-panel-hint {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.35;
-  color: var(--text-muted, #94a3b8);
 }
 
 /* LayerDock Search & Collapsible Category Accordions */
@@ -208,64 +194,6 @@
   z-index: 3;
 }
 
-/* Bottom-Row Spectral Legend & Health Strip (Row 3, never overlaps Right Rail!) */
-.spectral-hud-strip {
-  grid-column: 1 / 4;
-  grid-row: 3;
-  position: relative;
-  align-self: end;
-  justify-self: start;
-  max-width: min(980px, 100%);
-  z-index: 22;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 14px;
-  padding: 8px 12px;
-  border-radius: 12px;
-  border-left: 3px solid var(--lens-accent, #38bdf8);
-}
-
-.spectral-strip-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.spectral-strip-gradient {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
-  color: var(--text-muted, #94a3b8);
-}
-
-.spectral-strip-gradient .spectral-gradient-bar {
-  width: 110px;
-  height: 7px;
-}
-
-.spectral-strip-kpis {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  font-size: 11px;
-}
-
-.spectral-strip-kpi {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.spectral-strip-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-}
-
 @media (max-width: 900px) {
   .hud-left-rail {
     display: none;
@@ -284,12 +212,6 @@
   }
   .hud-center-stage {
     grid-column: 1 / 4;
-  }
-  .spectral-hud-strip {
-    grid-column: 1;
-    max-width: 100%;
-    padding: 6px 9px;
-    gap: 6px;
   }
 }
 
@@ -320,7 +242,7 @@
 
 
 /* ═══════════════════════════════════════════════════════════════════════════
- * Left column: two-column icon-only map palette (Spectral + Layers); Questions lives in the right rail
+ * Left column: two-column icon-only map palette (Lenses + Layers); Questions lives in the right rail
  * ═══════════════════════════════════════════════════════════════════════════ */
 .hud-left-stack {
   grid-column: 1;

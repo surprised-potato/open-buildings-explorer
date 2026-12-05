@@ -9,5 +9,5 @@
 @import './app/05-phones.css'; /* Phones (<= 720px): bottom tab bar, bottom-sheet panels, slim top bar */
 @import './app/06-widgets.css'; /* Touch targets, place switcher, tooltip, inspector charts, road segment table */
 @import './app/07-records.css'; /* Questions hub, records drawer, building CRUD forms, 3D draw toolbar */
-@import './app/08-spectral.css'; /* Spectral views dock and legend HUD */
+@import './app/08-lens-views.css'; /* Lens views: map emphasis while a lens is on */
 @import './app/09-rails.css'; /* Three-column HUD rail layout and left map palette */
