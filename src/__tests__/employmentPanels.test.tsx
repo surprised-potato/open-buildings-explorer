@@ -32,7 +32,8 @@ describe('employment inspector panels', () => {
   it('LGU details list every sector and the most-jobs barangays', () => {
     render(createElement(LguJobsDetails, { bundle }));
     for (const label of ['Agriculture & forestry', 'Fishing', 'Industry', 'Services', 'Total']) expect(screen.getAllByText(label).length).toBeGreaterThan(0);
-    expect(screen.getByText('Barangay III')).toBeTruthy();
+    const top = Object.entries(employment.barangays).sort((a, b) => b[1].jobs.total - a[1].jobs.total)[0][0];
+    expect(screen.getAllByText(top).length).toBeGreaterThan(0);
     expect(screen.getByText(/Modelled, not counted/)).toBeTruthy();
   });
 

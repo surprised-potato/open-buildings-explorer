@@ -663,6 +663,7 @@ def fetch_boundaries_filled(con: duckdb.DuckDBPyConnection) -> int:
     out: dict[str, tuple[str, Any, str]] = {}
     seeds: dict[str, tuple[float, float]] = {}
     missing: list[str] = []
+    pending: list[str] = []
     for name in sorted(BARANGAYS):
         key = match_key(name)
         k_area = best_match(key, set(areas))
@@ -676,6 +677,17 @@ def fetch_boundaries_filled(con: duckdb.DuckDBPyConnection) -> int:
                 out[name] = (bid, g, src)
                 claimed = g if claimed is None else claimed.union(g)
                 continue
+        pending.append(name)
+    # NAMRIA polygons (coarse, 500 m simplified) after all the finer ones, so they only take unclaimed land.
+    from namria_boundaries import claim_namria, load_namria
+
+    namria = load_namria().get(PLACE.psgc[:9], {})
+    placed_nm, claimed = claim_namria(pending, namria, city, claimed)
+    out.update(placed_nm)
+    for name in pending:
+        if name in placed_nm:
+            continue
+        key = match_key(name)
         k_pt = best_match(key, set(points))
         if k_pt:
             seeds[name] = points[k_pt]
@@ -769,6 +781,8 @@ def fetch_boundaries_filled(con: duckdb.DuckDBPyConnection) -> int:
         blon, blat, bbbox = compute_centroid_and_bbox(gd)
         props_ = {"id": bid, "name": name, "level": "barangay", "boundary_source": src,
                   "centroid_lon": blon, "centroid_lat": blat, "bbox": bbbox}
+        if bid.startswith("namria-"):
+            props_["psgc_code"] = bid[len("namria-"):]
         if name in members:
             props_["members"] = members[name]
             if name != combined_name:
@@ -904,9 +918,19 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     add_place_argument(ap)
     ap.add_argument("--no-enrich", action="store_true", help="skip the POI matching (the pipeline's osm stage runs it)")
+    ap.add_argument("--boundaries-only", action="store_true",
+                    help="rebuild boundaries.geojson only (buildings, roads and base tiles stay as they are); rerun the downstream stages after")
     args = ap.parse_args()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     con = create_duckdb_connection()
+    if args.boundaries_only:
+        n = fetch_boundaries(con)
+        mpath = OUT_DIR / "manifest.json"
+        if mpath.exists():
+            m = json.loads(mpath.read_text(encoding="utf-8"))
+            m.setdefault("counts", {})["barangays"] = n
+            mpath.write_text(json.dumps(m, indent=2) + "\n", encoding="utf-8")
+        return 0
 
     with tempfile.TemporaryDirectory(prefix=f"{PLACE.slug}_fetch_") as tmp:
         tmp_dir = Path(tmp)

@@ -202,10 +202,9 @@ Only the BIR zonal workbooks remain a manual input. The pipeline lists the missi
 **Automatic LGU setup:** `configure_places.py` sets up each LGU from its OSM outline and the PSA barangay list. `init_place_views.py` adds town-centre views.
 
 **Barangay outlines:** Overture plus OSM give real outlines for 121 of the 601 new barangays.
-- Most of the rest get an approximate outline: the land nearest their Overture or OSM point.
-- Barangays with no location at all join a combined town-centre zone, so their residents stay in the model.
-- Every outline records its `boundary_source`.
-- Victorias is the weakest: 20 of its 26 barangays are in the combined zone.
+- Since 2026-12-04 the rest take the NAMRIA polygon (barangay-boundaries-repository, simplified to about 500 m, matched by PSGC code and name; all 617 matched). Nearest-land cells are only a last fallback and the combined town-centre zone is gone.
+- Every outline records its `boundary_source`; NAMRIA ones also carry `psgc_code`.
+- Rebuild one LGU: `fetch_bacolod.py --place <slug> --boundaries-only`, then `pipeline.py --place <slug> --offline`.
 
 **BIR:** kept as a separate pipeline (`npm run bir`). Only Bacolod has a workbook. The other LGUs have structures, hazards and everything else, but no land values.
 

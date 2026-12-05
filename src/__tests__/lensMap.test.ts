@@ -48,7 +48,7 @@ describe('lens map', () => {
     await ensureLensMapProvince(() => Promise.resolve(province));
     for (const id of ['pop-density', 'poverty', 'road-km']) {
       const data = lensMapData(id)!;
-      expect(data.values.size).toBe(data.level === 'barangay' ? 617 : 32);
+      expect(data.values.size).toBe(data.level === 'barangay' ? 662 : 32);
       for (const k of data.values.keys()) if (boundaryKeys.size) expect(boundaryKeys.has(k)).toBe(true);
       expect(data.breaks).toHaveLength(4);
       expect(lensMapLegendLabels(data)).toHaveLength(5);
