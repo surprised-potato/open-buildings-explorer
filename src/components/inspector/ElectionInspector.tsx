@@ -9,10 +9,16 @@
  */
 import { useMemo, useState } from 'react';
 import { DISTRICTS } from '../../indicators/groupings';
-import { parsePartyChoice, partyChoice } from '../../indicators/lensMap';
+import { parsePartyChoice, partyChoice, type PartyMode } from '../../indicators/lensMap';
 import { partyRaceLabel } from '../../layers/builtins/lensMapLayer';
 import {
   MULTI_SEAT,
+  NO_ALLIANCE,
+  allianceColor,
+  allianceName,
+  allianceOf,
+  allianceVotes,
+  leadingAlliance,
   PARTY_INDEPENDENT,
   PARTY_MAP_RACES,
   PARTY_ORDER,
@@ -27,6 +33,8 @@ import {
   type RaceId,
   type RaceRecord,
 } from '../../reports/elections';
+import { NEUTRAL } from '../../theme/palette';
+import { useTwinStore } from '../../layers/registry';
 import { ChartCard, Columns, compact } from './charts';
 import { LguElectionDetails, useElections } from './ElectionPanels';
 
@@ -73,6 +81,23 @@ function slicesOf(rec: RaceRecord | undefined, race: RaceId): Slice[] {
   }));
   if (rest > 0) out.push({ key: '~rest', label: `${cands.length - shown.length} other candidates`, value: rest, color: partyColor(PARTY_OTHER) });
   return out;
+}
+
+/** Slices coloured by local alliance: candidates (single seat) or alliances plus the rest (multi-seat). */
+function allianceSlicesOf(rec: RaceRecord | undefined, race: RaceId, local: readonly string[], none: string): Slice[] {
+  if (!rec || rec.total <= 0) return [];
+  if (MULTI_SEAT.has(race)) {
+    const al = allianceVotes(rec, local);
+    const rest = rec.total - al.reduce((a, x) => a + x.votes, 0);
+    const out: Slice[] = al.map((a) => ({ key: a.alliance, label: allianceName(a.alliance), value: a.votes, color: allianceColor(a.alliance, none) }));
+    if (rest > 0) out.push({ key: NO_ALLIANCE, label: allianceName(NO_ALLIANCE), value: rest, color: none });
+    return out;
+  }
+  return slicesOf(rec, race).map((s) => {
+    const c = rec.c.find((x) => x[0] !== 'Others' && displayName(x[0]) === s.label);
+    const a = c ? allianceOf(c, local) : null;
+    return { ...s, sub: a ? `${s.sub} · ${a}` : s.sub, color: a ? allianceColor(a, none) : none };
+  });
 }
 
 /** Donut of slices; `hover` dims the others. */
@@ -123,7 +148,17 @@ function Donut({ slices, size, hover, onHover, center }: { slices: Slice[]; size
 }
 
 /** Party vote shares by year, one line per party bucket, with a crosshair readout. */
-function PartyLines({ years, series }: { years: string[]; series: Array<{ bucket: string; values: Array<number | null> }> }) {
+function PartyLines({
+  years,
+  series,
+  colorOf = (b) => partyColor(b),
+  labelOf = bucketLabel,
+}: {
+  years: string[];
+  series: Array<{ bucket: string; values: Array<number | null> }>;
+  colorOf?: (bucket: string) => string;
+  labelOf?: (bucket: string) => string;
+}) {
   const [hover, setHover] = useState<number | null>(null);
   const W = 300;
   const H = 120;
@@ -161,7 +196,7 @@ function PartyLines({ years, series }: { years: string[]; series: Array<{ bucket
         ))}
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={0} y2={H - 12} className="insp-crosshair" />}
         {series.map((s) => {
-          const color = partyColor(s.bucket === PARTY_OTHER ? '~other' : s.bucket);
+          const color = colorOf(s.bucket);
           // Break the line where the party did not run.
           const segs: string[][] = [[]];
           s.values.forEach((v, i) => (v === null ? segs.push([]) : segs[segs.length - 1].push(`${x(i)},${y(v)}`)));
@@ -185,7 +220,7 @@ function PartyLines({ years, series }: { years: string[]; series: Array<{ bucket
             .sort((a, b) => (b.values[hover] ?? 0) - (a.values[hover] ?? 0))
             .map((s) => (
               <span key={s.bucket}>
-                {bucketLabel(s.bucket)} {p1(s.values[hover]!)}
+                {labelOf(s.bucket)} {p1(s.values[hover]!)}
               </span>
             ))}
         </div>
@@ -193,8 +228,8 @@ function PartyLines({ years, series }: { years: string[]; series: Array<{ bucket
       <div className="insp-legend">
         {series.map((s) => (
           <span key={s.bucket} className="insp-legend-item">
-            <span className="insp-legend-swatch" style={{ background: partyColor(s.bucket === PARTY_OTHER ? '~other' : s.bucket) }} />
-            {bucketLabel(s.bucket)}
+            <span className="insp-legend-swatch" style={{ background: colorOf(s.bucket) }} />
+            {labelOf(s.bucket)}
           </span>
         ))}
       </div>
@@ -213,22 +248,30 @@ function Body({ f, slug, name, choice, onPick }: { f: ElectionsFile; slug: strin
   const [hover, setHover] = useState<string | null>(null);
   const races = PARTY_MAP_RACES.filter((r) => raceYears(f, r).some((y) => f.lgus[slug]?.[y]?.[r]?.c.length));
   const pc = parsePartyChoice(choice);
+  const mode: PartyMode = pc?.mode ?? 'party';
+  const local = f.localParties;
+  const { theme } = useTwinStore();
+  const none = NEUTRAL.none(theme);
   const race: RaceId = pc && races.includes(pc.race) ? pc.race : 'mayor';
   const years = raceYears(f, race).filter((y) => f.lgus[slug]?.[y]?.[race]?.c.length);
   const year = pc && years.includes(pc.year) ? pc.year : years[years.length - 1];
-  const pick = (r: RaceId, y: string) => {
+  const pick = (r: RaceId, y: string, m: PartyMode = mode) => {
     const ys = raceYears(f, r).filter((yy) => f.lgus[slug]?.[yy]?.[r]?.c.length);
-    onPick(partyChoice(ys.includes(y) ? y : ys[ys.length - 1], r));
+    onPick(partyChoice(ys.includes(y) ? y : ys[ys.length - 1], r, m));
   };
   const rec = year ? f.lgus[slug]?.[year]?.[race] : undefined;
-  const slices = useMemo(() => slicesOf(rec, race), [rec, race]);
+  const slices = useMemo(() => (mode === 'alliance' ? allianceSlicesOf(rec, race, local, none) : slicesOf(rec, race)), [rec, race, mode, local, none]);
   const multi = MULTI_SEAT.has(race);
   const district = DISTRICTS.find((g) => g.lgus.includes(slug));
 
   const lineSeries = useMemo(() => {
+    if (mode === 'alliance') {
+      const per = years.map((y) => new Map(allianceVotes(f.lgus[slug]?.[y]?.[race], local).map((a) => [a.alliance, a.share])));
+      return [...new Set(per.flatMap((m) => [...m.keys()]))].map((a) => ({ bucket: a, values: per.map((m) => m.get(a) ?? 0) }));
+    }
     const per = years.map((y) => bucketShares(f.lgus[slug]?.[y]?.[race]));
     return BUCKETS.filter((b) => per.some((m) => (m.get(b) ?? 0) >= 1)).map((b) => ({ bucket: b, values: per.map((m) => m.get(b) ?? null) }));
-  }, [f, slug, race, years]);
+  }, [f, slug, race, years, mode, local]);
 
   if (!races.length) return <p className="insp-chart-note">No election results for {name}.</p>;
   const note = scopeNote(race);
@@ -236,8 +279,10 @@ function Body({ f, slug, name, choice, onPick }: { f: ElectionsFile; slug: strin
     const r = f.lgus[slug]?.[y]?.[race];
     const top = r && !multi ? r.c[0] : null;
     const party = partyVotes(r)[0]?.party ?? '';
-    return { year: y, party, who: top ? displayName(top[0]) : partyName(party) };
+    const alliance = leadingAlliance(r, race, local) ?? NO_ALLIANCE;
+    return { year: y, party, alliance, who: top ? displayName(top[0]) : partyName(party) };
   });
+  const anyAlliance = leaders.some((l) => l.alliance !== NO_ALLIANCE) || lineSeries.length > 0;
 
   return (
     <>
@@ -257,8 +302,18 @@ function Body({ f, slug, name, choice, onPick }: { f: ElectionsFile; slug: strin
           ))}
         </select>
       </div>
+      <div className="insp-tabs segmented-control" role="radiogroup" aria-label="Colour by">
+        {(['party', 'alliance'] as const).map((m) => (
+          <button key={m} type="button" role="radio" aria-checked={mode === m} className={`segmented-btn ${mode === m ? 'active' : ''}`} onClick={() => pick(race, year, m)}>
+            {m === 'party' ? 'Party' : 'Local alliance'}
+          </button>
+        ))}
+      </div>
       <p className="elx-lock-note">
-        The map shows each LGU&apos;s leading party in this race; click another LGU to compare. Barangay borders are off
+        {mode === 'alliance'
+          ? 'Local alliance: UNEGA or ATUN, filed alone or as the local partner on a ticket (LP/UNEGA counts here as UNEGA). Grey: no local alliance.'
+          : 'Party: a ticket such as LP/UNEGA counts under its national party (LP); switch to Local alliance to see UNEGA.'}{' '}
+        The map shows each LGU&apos;s {mode === 'alliance' ? 'local alliance' : 'leading party'} in this race; click another LGU to compare. Barangay borders are off
         while election results are shown: votes are counted per city or municipality.
       </p>
 
@@ -294,11 +349,14 @@ function Body({ f, slug, name, choice, onPick }: { f: ElectionsFile; slug: strin
       </ChartCard>
 
       {years.length > 1 && (
-        <ChartCard title={`${partyRaceLabel(race)} by year, votes by party`} note="Click a year to show it here and on the map.">
+        <ChartCard title={`${partyRaceLabel(race)} by year, votes by ${mode === 'alliance' ? 'local alliance' : 'party'}`} note="Click a year to show it here and on the map.">
           <div className="elx-multiples" role="group" aria-label="Pick a year">
             {years.map((y) => {
               const r = f.lgus[slug]?.[y]?.[race];
-              const sl = partyVotes(r).map((p) => ({ key: p.party, label: partyName(p.party), value: p.votes, color: partyColor(p.party) }));
+              const sl =
+                mode === 'alliance'
+                  ? allianceSlicesOf(r, race, local, none)
+                  : partyVotes(r).map((p) => ({ key: p.party, label: partyName(p.party), value: p.votes, color: partyColor(p.party) }));
               return (
                 <button key={y} type="button" className={`elx-multiple ${y === year ? 'active' : ''}`} aria-pressed={y === year} onClick={() => pick(race, y)}>
                   <Donut slices={sl} size={52} />
@@ -311,21 +369,47 @@ function Body({ f, slug, name, choice, onPick }: { f: ElectionsFile; slug: strin
       )}
 
       {years.length > 1 && lineSeries.length > 0 && (
-        <ChartCard title={`${partyRaceLabel(race)}: share of votes by party`} note={multi ? 'Multi-seat race: every vote for a party\'s candidates counts, so these are shares of votes, not of voters.' : undefined}>
-          <PartyLines years={years} series={lineSeries} />
+        <ChartCard
+          title={`${partyRaceLabel(race)}: share of votes by ${mode === 'alliance' ? 'local alliance' : 'party'}`}
+          note={
+            mode === 'alliance'
+              ? 'Votes for each alliance\'s candidates, ticket partners included; 0 where it fielded none.'
+              : multi
+                ? 'Multi-seat race: every vote for a party\'s candidates counts, so these are shares of votes, not of voters.'
+                : undefined
+          }
+        >
+          <PartyLines
+            years={years}
+            series={lineSeries}
+            colorOf={mode === 'alliance' ? (b) => allianceColor(b, none) : undefined}
+            labelOf={mode === 'alliance' ? allianceName : undefined}
+          />
         </ChartCard>
       )}
 
-      {years.length > 1 && (
-        <ChartCard title={multi ? `${partyRaceLabel(race)}: party with the most votes` : `${partyRaceLabel(race)}: winner in ${name}`}>
+      {years.length > 1 && (mode === 'party' || anyAlliance) && (
+        <ChartCard
+          title={
+            mode === 'alliance'
+              ? `${partyRaceLabel(race)}: local alliance by year`
+              : multi
+                ? `${partyRaceLabel(race)}: party with the most votes`
+                : `${partyRaceLabel(race)}: winner in ${name}`
+          }
+        >
           <div className="elx-strip" role="list">
-            {leaders.map((l) => (
-              <div key={l.year} role="listitem" className="elx-strip-cell" title={`${l.year}: ${l.who} (${partyName(l.party)})`}>
-                <span className="elx-strip-bar" style={{ background: partyColor(l.party), outline: l.year === year ? '2px solid var(--text-primary)' : undefined }} />
-                <b>{partyName(l.party)}</b>
-                {l.year}
-              </div>
-            ))}
+            {leaders.map((l) => {
+              const label = mode === 'alliance' ? (l.alliance === NO_ALLIANCE ? 'None' : l.alliance) : partyName(l.party);
+              const color = mode === 'alliance' ? allianceColor(l.alliance, none) : partyColor(l.party);
+              return (
+                <div key={l.year} role="listitem" className="elx-strip-cell" title={`${l.year}: ${l.who} (${partyName(l.party)}${l.alliance !== NO_ALLIANCE ? `, ${l.alliance}` : ''})`}>
+                  <span className="elx-strip-bar" style={{ background: color, outline: l.year === year ? '2px solid var(--text-primary)' : undefined }} />
+                  <b>{label}</b>
+                  {l.year}
+                </div>
+              );
+            })}
           </div>
         </ChartCard>
       )}

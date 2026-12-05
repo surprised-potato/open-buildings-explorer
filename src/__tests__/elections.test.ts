@@ -4,7 +4,7 @@ import type { BarangayBundle } from '../utils/barangayData';
 import { buildProvince, regionalInputs, resolveScope } from '../reports/units';
 import { ELECTION_VIEWS, electionsReport } from '../reports/electionsReport';
 import { reportToCsv } from '../reports/export';
-import { PARTY_MAP_RACES, lguElectionFacts, leadingParty, partyBucket, partyColor, partyMap, partyVotes, raceYears, ranked, sumElections, type ElectionsFile } from '../reports/elections';
+import { NO_ALLIANCE, allianceMap, allianceOf, PARTY_MAP_RACES, lguElectionFacts, leadingParty, partyBucket, partyColor, partyMap, partyVotes, raceYears, ranked, sumElections, type ElectionsFile } from '../reports/elections';
 import { isElectionChoice, parsePartyChoice, partyChoice } from '../indicators/lensMap';
 import { getPartyMapLegend } from '../layers/builtins/lensMapLayer';
 import { INDICATORS, INDICATOR_BY_ID, contextFor, lensIndicators, rankIndicator } from '../indicators/registry';
@@ -142,6 +142,25 @@ describe.skipIf(!file)('election roll-ups', () => {
   });
 });
 
+describe.skipIf(!file)('local alliances', () => {
+  it('counts UNEGA tickets as UNEGA: 11 mayors in 2013, of whom 6 ran on a national ticket', () => {
+    const f = file!;
+    const m = allianceMap(f, '2013', 'mayor');
+    expect([...m.values()].filter((a) => a === 'UNEGA')).toHaveLength(11);
+    expect([...partyMap(f, '2013', 'mayor').values()].filter((p) => p === 'UNEGA')).toHaveLength(5);
+    expect([...allianceMap(f, '2025', 'mayor').values()].filter((a) => a !== NO_ALLIANCE)).toHaveLength(2);
+    expect([...allianceMap(f, '2010', 'governor').values()].filter((a) => a === 'ATUN').length).toBeGreaterThan(0);
+  });
+  it('reads the alliance from a ticket or a local party alone', () => {
+    const L = ['ATUN', 'UNEGA'];
+    expect(allianceOf(['A', 'LP', 'UNEGA', 1], L)).toBe('UNEGA');
+    expect(allianceOf(['A', 'UNEGA', null, 1], L)).toBe('UNEGA');
+    expect(allianceOf(['A', 'NPC', null, 1], L)).toBeNull();
+    expect(parsePartyChoice('alliance:2013:mayor')).toEqual({ year: '2013', race: 'mayor', mode: 'alliance' });
+    expect(isElectionChoice('alliance:2013:mayor')).toBe(true);
+  });
+});
+
 describe('party colours and the election lock', () => {
   it('a party keeps one colour; unlisted parties share "Other"', () => {
     expect(partyColor('NPC')).not.toBe(partyColor('NUP'));
@@ -151,7 +170,7 @@ describe('party colours and the election lock', () => {
   });
 
   it('parses party choices and knows which lens-map choices lock the map to LGUs', () => {
-    expect(parsePartyChoice('party:2022:house')).toEqual({ year: '2022', race: 'house' });
+    expect(parsePartyChoice('party:2022:house')).toEqual({ year: '2022', race: 'house', mode: 'party' });
     expect(parsePartyChoice('party:2022:party-list')).toBeNull();
     expect(parsePartyChoice('poverty')).toBeNull();
     expect(isElectionChoice('party:2025:mayor')).toBe(true);

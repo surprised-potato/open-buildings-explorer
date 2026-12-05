@@ -531,7 +531,7 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
                     layerState['lens-map']?.visible
                       ? (() => {
                           const pc = parsePartyChoice(lensMapIndicator);
-                          if (pc) return `Showing each LGU's leading party, ${partyRaceLabel(pc.race).toLowerCase()} ${pc.year}.`;
+                          if (pc) return `Showing each LGU's ${pc.mode === 'alliance' ? 'local alliance' : 'leading party'}, ${partyRaceLabel(pc.race).toLowerCase()} ${pc.year}.`;
                           const c = parseLensMapChoice(lensMapIndicator);
                           return `Showing ${c.indicator.label.toLowerCase()} by ${LENS_MAP_LEVEL_LABELS[c.level].toLowerCase()}.`;
                         })()

@@ -40,12 +40,14 @@ export function parseLensMapChoice(choice: string | null | undefined): { indicat
 export const lensMapChoice = (id: string, level?: Level) => (level ? `${id}@${level}` : id);
 
 // ------------------------------------------------------------ party map: LGUs coloured by the leading party in a race
-/** "party:2025:mayor" → year and race, else null. */
-export function parsePartyChoice(choice: string | null | undefined): { year: string; race: RaceId } | null {
-  const m = /^party:(\d{4}):([a-z-]+)$/.exec(choice ?? '');
-  return m && (PARTY_MAP_RACES as string[]).includes(m[2]) ? { year: m[1], race: m[2] as RaceId } : null;
+/** Colour LGUs by national party, or by local alliance (UNEGA, ATUN: alone or on a ticket). */
+export type PartyMode = 'party' | 'alliance';
+/** "party:2025:mayor" or "alliance:2025:mayor" → year, race and mode, else null. */
+export function parsePartyChoice(choice: string | null | undefined): { year: string; race: RaceId; mode: PartyMode } | null {
+  const m = /^(party|alliance):(\d{4}):([a-z-]+)$/.exec(choice ?? '');
+  return m && (PARTY_MAP_RACES as string[]).includes(m[3]) ? { year: m[2], race: m[3] as RaceId, mode: m[1] as PartyMode } : null;
 }
-export const partyChoice = (year: string, race: RaceId) => `party:${year}:${race}`;
+export const partyChoice = (year: string, race: RaceId, mode: PartyMode = 'party') => `${mode}:${year}:${race}`;
 export const DEFAULT_PARTY_CHOICE = partyChoice(LATEST_YEAR, 'mayor');
 
 /** True when the lens map shows election results (a party map, or an indicator from the two election lenses). While it

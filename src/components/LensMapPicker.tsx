@@ -19,6 +19,7 @@ import {
   parseLensMapChoice,
   parsePartyChoice,
   partyChoice,
+  type PartyMode,
 } from '../indicators/lensMap';
 import { PARTY_MAP_RACES, raceYears, type RaceId } from '../reports/elections';
 import { partyRaceLabel } from '../layers/builtins/lensMapLayer';
@@ -67,16 +68,31 @@ function PartyMapControls({ active, choice, onPick }: { active: boolean; choice:
   const pc = parsePartyChoice(choice) ?? parsePartyChoice(DEFAULT_PARTY_CHOICE)!;
   if (!f) return <p className="insp-chart-note">Loading election results…</p>;
   const years = raceYears(f, pc.race);
-  const pick = (race: RaceId, year: string) => {
+  const pick = (race: RaceId, year: string, mode: PartyMode = pc.mode) => {
     const ys = raceYears(f, race);
-    onPick(partyChoice(ys.includes(year) ? year : ys[ys.length - 1], race));
+    onPick(partyChoice(ys.includes(year) ? year : ys[ys.length - 1], race, mode));
   };
   return (
     <div className={`lens-map-party ${active ? 'active' : ''}`} role="group" aria-label="Colour LGUs by party">
       <button type="button" className={`lens-map-item ${active ? 'active' : ''}`} aria-pressed={active} onClick={() => pick(pc.race, pc.year)}>
-        <span>Leading party in each LGU</span>
+        <span>Party or local alliance in each LGU</span>
         <span className="lens-map-item-level">lgus</span>
       </button>
+      <div className="lens-map-levels" role="radiogroup" aria-label="Colour by">
+        {(['party', 'alliance'] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="radio"
+            aria-checked={pc.mode === m}
+            className={`lens-chip ${pc.mode === m ? 'active' : ''}`}
+            title={m === 'alliance' ? 'UNEGA or ATUN, filed alone or as the local partner on a ticket (LP/UNEGA)' : 'National party; a ticket counts under its national party'}
+            onClick={() => pick(pc.race, pc.year, m)}
+          >
+            {m === 'party' ? 'Party' : 'Local alliance'}
+          </button>
+        ))}
+      </div>
       <div className="lens-map-party-pickers">
         <select className="text-input" aria-label="Race" value={pc.race} onChange={(e) => pick(e.target.value as RaceId, pc.year)}>
           {PARTY_MAP_RACES.filter((r) => raceYears(f, r).length).map((r) => (

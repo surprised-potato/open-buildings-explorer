@@ -10,7 +10,7 @@ import {
   parsePartyChoice,
   type LensMapData,
 } from '../../indicators/lensMap';
-import { loadElections, loadedElections, partyBucket, partyColor, partyMap, partyName, PARTY_INDEPENDENT, PARTY_ORDER, PARTY_OTHER, type ElectionsFile } from '../../reports/elections';
+import { NO_ALLIANCE, allianceColor, allianceMap, allianceName, loadElections, loadedElections, partyBucket, partyColor, partyMap, partyName, PARTY_INDEPENDENT, PARTY_ORDER, PARTY_OTHER, type ElectionsFile } from '../../reports/elections';
 import { DATA_BASE } from '../../utils/appBase';
 import { BOUNDARIES_BARANGAY_CASING_ID, BOUNDARIES_SOURCE_ID, getBoundariesUrl } from './boundariesLayer';
 
@@ -46,6 +46,19 @@ export function getPartyMapLegend(choice: string | undefined, f: ElectionsFile |
   const pc = parsePartyChoice(choice);
   if (!pc) return [];
   if (!f) return [{ label: 'Loading election results…', color: NEUTRAL.none(theme), shape: 'swatch' }];
+  if (pc.mode === 'alliance') {
+    const counts = new Map<string, number>();
+    for (const a of allianceMap(f, pc.year, pc.race).values()) counts.set(a, (counts.get(a) ?? 0) + 1);
+    const order = [...counts.keys()].sort((a, b) => (a === NO_ALLIANCE ? 1 : b === NO_ALLIANCE ? -1 : (counts.get(b) ?? 0) - (counts.get(a) ?? 0)));
+    const head = `${partyRaceLabel(pc.race)} ${pc.year}, local alliance (alone or on a ticket)`;
+    return [
+      ...order.map((a, i) => {
+        const n = counts.get(a)!;
+        return { label: `${i === 0 ? `${head}: ` : ''}${allianceName(a)} (${n} LGU${n === 1 ? '' : 's'})`, color: allianceColor(a, NEUTRAL.none(theme)), shape: 'swatch' as const };
+      }),
+      { label: 'Not counted here', color: NEUTRAL.noData(theme), shape: 'swatch' },
+    ];
+  }
   const counts = new Map<string, number>();
   for (const p of partyMap(f, pc.year, pc.race).values()) counts.set(partyBucket(p), (counts.get(partyBucket(p)) ?? 0) + 1);
   const order = [...PARTY_ORDER, PARTY_INDEPENDENT, PARTY_OTHER].filter((b) => counts.has(b));
@@ -60,12 +73,13 @@ export function getPartyMapLegend(choice: string | undefined, f: ElectionsFile |
   ];
 }
 
-function partyColorExpression(choice: string | undefined, none: string): unknown {
+function partyColorExpression(choice: string | undefined, none: string, theme: BasemapTheme): unknown {
   const pc = parsePartyChoice(choice);
   const f = loadedElections();
   if (!pc || !f) return none;
   const pairs: unknown[] = [];
-  for (const [slug, p] of partyMap(f, pc.year, pc.race)) pairs.push(slug, partyColor(p));
+  if (pc.mode === 'alliance') for (const [slug, a] of allianceMap(f, pc.year, pc.race)) pairs.push(slug, allianceColor(a, NEUTRAL.none(theme)));
+  else for (const [slug, p] of partyMap(f, pc.year, pc.race)) pairs.push(slug, partyColor(p));
   return pairs.length ? ['match', ['get', 'lgu'], ...pairs, none] : none;
 }
 
@@ -81,7 +95,7 @@ let latest: (Paint & { map: maplibregl.Map }) | null = null;
 function paint({ map, visible, opacity, theme, indicator }: Paint & { map: maplibregl.Map }) {
   const none = NEUTRAL.noData(theme);
   if (parsePartyChoice(indicator)) {
-    const color = partyColorExpression(indicator, none) as ExpressionSpecification | string;
+    const color = partyColorExpression(indicator, none, theme) as ExpressionSpecification | string;
     for (const id of [LENS_MAP_BARANGAY_FILL_ID, LENS_MAP_LGU_FILL_ID]) {
       if (!map.getLayer(id)) continue;
       const on = visible && id === LENS_MAP_LGU_FILL_ID && Boolean(loadedElections());

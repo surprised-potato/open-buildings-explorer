@@ -314,3 +314,61 @@ export function partyColor(code: string): string {
   const i = (PARTY_ORDER as readonly string[]).indexOf(b);
   return i >= 0 ? CAT_ORDER[i] : b === PARTY_INDEPENDENT ? NEUTRAL.other : NEUTRAL.outside;
 }
+
+// ------------------------------------------------------------ local alliances (Negros parties, alone or on a ticket)
+
+/**
+ * Local alliances and their colours. A candidate belongs to one when filed under it alone ("UNEGA") or as the local
+ * partner of a national party ("LP/UNEGA" -> LP with UNEGA). Colours: UNEGA keeps its party-map colour; ATUN (2010 only)
+ * borrows a hue that only means ATUN on the alliance map, where no national party is drawn. An alliance that COMELEC does
+ * not record as a party (a campaign slate) needs its candidates tagged in scripts/build_elections.py first.
+ */
+export const ALLIANCE_COLORS: Record<string, string> = { UNEGA: partyColor('UNEGA'), ATUN: CAT_ORDER[6] };
+export const NO_ALLIANCE = 'NONE';
+
+/** The local alliance a candidate ran with, or null. */
+export function allianceOf(c: Candidate, localParties: readonly string[]): string | null {
+  if (c[2] && localParties.includes(c[2])) return c[2];
+  return localParties.includes(c[1]) ? c[1] : null;
+}
+
+export const allianceColor = (a: string, none: string) => ALLIANCE_COLORS[a] ?? (a === NO_ALLIANCE ? none : NEUTRAL.outside);
+export const allianceName = (a: string) => (a === NO_ALLIANCE ? 'No local alliance' : a === 'ATUN' ? 'ATUN (Aton Tandon Utod Negrosanon)' : a === 'UNEGA' ? 'UNEGA (United Negros Alliance)' : a);
+
+/** Votes for each alliance in a race record (ticket votes included), and the share of the race. */
+export function allianceVotes(rec: RaceRecord | undefined, localParties: readonly string[]): Array<{ alliance: string; votes: number; share: number }> {
+  if (!rec || rec.total <= 0) return [];
+  const m = new Map<string, number>();
+  for (const c of rec.c) {
+    const a = allianceOf(c, localParties);
+    if (a) m.set(a, (m.get(a) ?? 0) + c[3]);
+  }
+  return [...m.entries()].map(([alliance, votes]) => ({ alliance, votes, share: (100 * votes) / rec.total })).sort((a, b) => b.votes - a.votes);
+}
+
+/**
+ * An LGU's local alliance in a race: in single-seat races the winner's (or the local leader's); in multi-seat races
+ * the alliance whose candidates drew more votes than any one other party's. NO_ALLIANCE otherwise.
+ */
+export function leadingAlliance(rec: RaceRecord | undefined, race: RaceId, localParties: readonly string[]): string | null {
+  if (!rec || !rec.c.length) return null;
+  if (!MULTI_SEAT.has(race)) return allianceOf(rec.c[0], localParties) ?? NO_ALLIANCE;
+  const m = new Map<string, number>();
+  for (const c of rec.c) {
+    if (c[0] === 'Others') continue;
+    const key = allianceOf(c, localParties) ?? `party:${c[1]}`;
+    m.set(key, (m.get(key) ?? 0) + c[3]);
+  }
+  const top = [...m.entries()].sort((a, b) => b[1] - a[1])[0];
+  return top && !top[0].startsWith('party:') ? top[0] : NO_ALLIANCE;
+}
+
+/** Alliance per LGU for one race and year. */
+export function allianceMap(f: ElectionsFile, year: string, race: RaceId): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [slug, years] of Object.entries(f.lgus)) {
+    const a = leadingAlliance(years[year]?.[race], race, f.localParties);
+    if (a) out.set(slug, a);
+  }
+  return out;
+}
