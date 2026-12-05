@@ -400,3 +400,17 @@
 .elx-where-val small { color: var(--text-muted); }
 .elx-where-turnout { color: var(--text-muted); font-variant-numeric: tabular-nums; text-align: right; }
 .elx-pickers .btn { flex: 0 0 auto; white-space: nowrap; }
+
+/* ---------- Seats won (src/components/inspector/SeatChart.tsx) ---------- */
+.seat-years { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.seat-hemicycle { width: 100%; height: auto; display: block; max-height: 170px; }
+.seat-dot { stroke: var(--bg-surface); stroke-width: 0.012; }
+.seat-dot.ring { stroke: var(--text-primary); stroke-width: 0.03; }
+.seat-total { font-size: 0.16px; font-weight: 700; fill: var(--text-primary); }
+.seat-total-sub { font-size: 0.07px; fill: var(--text-muted); }
+.seat-table td:not(:first-child), .seat-table th:not(:first-child) { text-align: right; width: 52px; }
+.seat-members { font-size: 11px; color: var(--text-secondary); margin-top: 4px; }
+.seat-members summary { cursor: pointer; color: var(--text-primary); }
+.seat-members ol { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.seat-members small { color: var(--text-muted); }
+.seat-members b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }

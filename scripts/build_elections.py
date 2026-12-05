@@ -82,6 +82,8 @@ LOCAL_PARTIES = {"UNEGA", "ATUN"}
 # Alliances COMELEC does not record (Love Negros): candidates tagged from cited news reports, 2025 only.
 CURATED_ALLIANCES = Path(__file__).resolve().parent / "curated" / "alliances_2025.json"
 CURATED_YEAR = "2025"
+# Elected seats per council and board district, derived from the 2025 certificates of canvass (fetch_council_seats.py).
+COUNCIL_SEATS = Path(__file__).resolve().parent / "curated" / "council_seats_2025.json"
 
 
 def curated_alliances(path: Path = CURATED_ALLIANCES) -> dict[tuple[str, str, str], str]:
@@ -232,6 +234,7 @@ def build(rows: list[dict[str, str]]) -> dict[str, Any]:
         "races": {k: {kk: v[kk] for kk in ("label", "jurisdiction", "seats")} for k, v in RACES.items()},
         "parties": dict(sorted(parties.items())),
         "localParties": sorted(LOCAL_PARTIES | set(curated_alliances().values())),
+        "seats": json.loads(COUNCIL_SEATS.read_text(encoding="utf-8")) if COUNCIL_SEATS.exists() else None,
         "lgus": dict(sorted(out_lgus.items())),
         "districts": {d: {y: {race: race_record(c, race) for race, c in rs.items()} for y, rs in sorted(ys.items())}
                       for d, ys in sorted(districts.items())},

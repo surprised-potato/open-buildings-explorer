@@ -7,12 +7,17 @@
  * Colours are the fixed party colours (reports/elections.ts partyColor), never by rank, and every slice and line is
  * labelled in a list next to it.
  */
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { SeatChart, type SeatGrouping } from './SeatChart';
 import { DISTRICTS } from '../../indicators/groupings';
 import { DEFAULT_PARTY_CHOICE, parsePartyChoice, type PartyChoice, type PartyMode } from '../../indicators/lensMap';
 import { PARTY_MODE_LABELS, PARTY_MODE_TIPS, barangayLevelAvailable, nextPartyChoice } from '../../indicators/partyMap';
 import { partyRaceLabel } from '../../layers/builtins/lensMapLayer';
 import {
+  boardWinners,
+  boardYears,
+  councilWinners,
+  councilYears,
   BARANGAY_RACES,
   BARANGAY_YEAR,
   MULTI_SEAT,
@@ -348,6 +353,8 @@ function Body({ f, slug, name, choice, onPick, onSelectBarangay }: { f: Election
         </div>
       </ChartCard>
 
+      <Councils f={f} slug={slug} name={name} year={year} grouping={mode === 'alliance' ? 'alliance' : 'party'} none={none} />
+
       {years.length > 1 && (
         <ChartCard title={`${partyRaceLabel(race)} by year, votes by ${mode === 'alliance' ? 'local alliance' : 'party'}`} note="Click a year to show it here and on the map.">
           <div className="elx-multiples" role="group" aria-label="Pick a year">
@@ -455,6 +462,52 @@ export function ElectionInspector({
   if (!f) return <p className="insp-chart-note">Loading election results…</p>;
   if (!f.lgus[slug]) return <p className="insp-chart-note">No election results for {display}.</p>;
   return <Body f={f} slug={slug} name={display} choice={choice} onPick={onPick} onSelectBarangay={onSelectBarangay} />;
+}
+
+/** The LGU's council and the provincial board as seats won (hemicycles), for the year in view or the nearest. */
+function Councils({ f, slug, name, year, grouping, none }: { f: ElectionsFile; slug: string; name: string; year: string; grouping: SeatGrouping; none: string }) {
+  const cYears = useMemo(() => councilYears(f, slug), [f, slug]);
+  const bYears = useMemo(() => boardYears(f), [f]);
+  const council = useCallback((y: string) => councilWinners(f, slug, y), [f, slug]);
+  const board = useCallback((y: string) => boardWinners(f, y)?.winners ?? null, [f]);
+  const district = DISTRICTS.find((d) => d.lgus.includes(slug) && f.seats?.board[d.id]);
+  const body = f.seats?.councils[slug]?.body ?? 'Council';
+  const seats = f.seats?.councils[slug]?.seats ?? 0;
+  if (!f.seats) return null;
+  return (
+    <>
+      {cYears.length > 0 && (
+        <SeatChart
+          key={`c-${slug}-${grouping}`}
+          title={(y) => `${body} of ${name}, ${y}`}
+          years={cYears}
+          initialYear={year}
+          winnersFor={council}
+          grouping={grouping}
+          localParties={f.localParties}
+          none={none}
+          seats={seats}
+          note={`${seats} elected councilors: the ${seats} with the most votes. The vice mayor presides; ex officio members (liga and SK presidents) are not elected on this ballot and are not shown. Seat counts from the 2025 certificates of canvass.`}
+        />
+      )}
+      {bYears.length > 0 && (
+        <SeatChart
+          key={`b-${grouping}`}
+          title={(y) => `Sangguniang Panlalawigan (provincial board), ${y}`}
+          years={bYears}
+          initialYear={year}
+          winnersFor={board}
+          grouping={grouping}
+          localParties={f.localParties}
+          none={none}
+          seats={Object.values(f.seats.board).reduce((a, v) => a + v, 0)}
+          highlight={district ? (w) => w.district === district.id : undefined}
+          highlightLabel={district ? `the ${district.name}'s members, ${name}'s board district` : undefined}
+          note="Two members per board district (the congressional districts outside Bacolod), the two with the most votes in the district. The vice governor presides; ex officio members are not shown."
+        />
+      )}
+    </>
+  );
 }
 
 function modeNote(m: PartyMode): string {

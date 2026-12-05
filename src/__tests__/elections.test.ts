@@ -7,7 +7,8 @@ import { reportToCsv } from '../reports/export';
 import { NO_ALLIANCE, allianceMap, allianceOf, PARTY_MAP_RACES, lguElectionFacts, leadingParty, partyBucket, partyColor, partyMap, partyVotes, raceYears, ranked, sumElections, type ElectionsFile } from '../reports/elections';
 import { electionLockLevel, isElectionChoice, parsePartyChoice, partyChoice } from '../indicators/lensMap';
 import { partyMapData, partyMapLegendRows } from '../indicators/partyMap';
-import { brgyWinnerShare, winnerShareMap, type Barangays2025File } from '../reports/elections';
+import { boardWinners, boardYears, brgyWinnerShare, councilWinners, councilYears, winnerShareMap, type Barangays2025File } from '../reports/elections';
+import { hemicyclePositions } from '../components/inspector/SeatChart';
 import { getPartyMapLegend } from '../layers/builtins/lensMapLayer';
 import { INDICATORS, INDICATOR_BY_ID, contextFor, lensIndicators, rankIndicator } from '../indicators/registry';
 
@@ -254,3 +255,36 @@ describe.skipIf(!file || !brgy)('2025 by barangay (precinct returns)', () => {
     expect(reportToCsv(lgu)).toContain('Turnout');
   });
 });
+
+describe.skipIf(!file)('councils and the provincial board', () => {
+  it('seat counts come from the 2025 canvass: 8 per municipality, 10 per component city, 12 for Bacolod, 2 per board district', () => {
+    const seats = file!.seats!;
+    expect(seats.councils.hinigaran).toEqual({ seats: 8, body: 'Sangguniang Bayan' });
+    expect(seats.councils.bacolod.seats).toBe(12);
+    expect(seats.councils.bago).toEqual({ seats: 10, body: 'Sangguniang Panlungsod' });
+    expect(Object.values(seats.board).reduce((a, v) => a + v, 0)).toBe(12);
+  });
+
+  it('council winners are the top N by votes; the board takes two per district', () => {
+    const w = councilWinners(file!, 'hinigaran', '2025')!;
+    expect(w).toHaveLength(8);
+    const all = file!.lgus.hinigaran['2025'].councilor!.c;
+    expect(w.map((x) => x.candidate[0])).toEqual(all.slice(0, 8).map((c) => c[0]));
+    expect(councilYears(file!, 'hinigaran')).toEqual(expect.arrayContaining(['2013', '2016', '2019', '2022', '2025']));
+    const b = boardWinners(file!, '2025')!;
+    expect(b.winners).toHaveLength(12);
+    expect(b.missing).toEqual([]);
+    expect(boardYears(file!)).toEqual(expect.arrayContaining(['2013', '2016', '2019', '2022', '2025']));
+    expect(boardWinners(file!, '2013')!.winners).toHaveLength(12); // from the district totals
+  });
+
+  it('lays out a hemicycle with one dot per seat, left to right', () => {
+    for (const n of [8, 10, 12, 30]) {
+      const { dots, r } = hemicyclePositions(n);
+      expect(dots).toHaveLength(n);
+      expect(r).toBeGreaterThan(0);
+      for (let i = 1; i < dots.length; i++) expect(dots[i].angle).toBeLessThanOrEqual(dots[i - 1].angle + 1e-9);
+    }
+  });
+});
+

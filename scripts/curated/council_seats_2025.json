@@ -1,0 +1,142 @@
+{
+ "about": "Elected seats per council and per provincial board district, derived from COMELEC 2025 certificates of canvass (2025electionresults.comelec.gov.ph/data/coc/): council validVotes / mayor validVotes, board validVotes / the district's House validVotes. Ex officio members (vice mayor or vice governor presiding, liga and SK presidents, sectoral representatives) are not elected on this ballot and are not counted.",
+ "source": "https://2025electionresults.comelec.gov.ph/data/coc/",
+ "councils": {
+  "bacolod": {
+   "seats": 12,
+   "body": "Sangguniang Panlungsod"
+  },
+  "bago": {
+   "seats": 10,
+   "body": "Sangguniang Panlungsod"
+  },
+  "binalbagan": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "cadiz": {
+   "seats": 10,
+   "body": "Sangguniang Panlungsod"
+  },
+  "calatrava": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "candoni": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "cauayan": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "enrique-b-magalona": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "escalante": {
+   "seats": 10,
+   "body": "Sangguniang Panlungsod"
+  },
+  "himamaylan": {
+   "seats": 10,
+   "body": "Sangguniang Panlungsod"
+  },
+  "hinigaran": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "hinoba-an": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "ilog": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "isabela": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "kabankalan": {
+   "seats": 10,
+   "body": "Sangguniang Panlungsod"
+  },
+  "la-carlota": {
+   "seats": 10,
+   "body": "Sangguniang Panlungsod"
+  },
+  "la-castellana": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "manapla": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "moises-padilla": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "murcia": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "pontevedra": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "pulupandan": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "sagay": {
+   "seats": 10,
+   "body": "Sangguniang Panlungsod"
+  },
+  "salvador-benedicto": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "san-carlos": {
+   "seats": 10,
+   "body": "Sangguniang Panlungsod"
+  },
+  "san-enrique": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "silay": {
+   "seats": 10,
+   "body": "Sangguniang Panlungsod"
+  },
+  "sipalay": {
+   "seats": 10,
+   "body": "Sangguniang Panlungsod"
+  },
+  "talisay": {
+   "seats": 10,
+   "body": "Sangguniang Panlungsod"
+  },
+  "toboso": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "valladolid": {
+   "seats": 8,
+   "body": "Sangguniang Bayan"
+  },
+  "victorias": {
+   "seats": 10,
+   "body": "Sangguniang Panlungsod"
+  }
+ },
+ "board": {
+  "district-1": 2,
+  "district-2": 2,
+  "district-3": 2,
+  "district-4": 2,
+  "district-5": 2,
+  "district-6": 2
+ }
+}

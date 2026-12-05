@@ -34,6 +34,8 @@ export interface ElectionsFile {
   districts: Record<string, Record<string, Partial<Record<RaceId, RaceRecord>>>>;
   province: Record<string, Partial<Record<RaceId, RaceRecord>>>;
   checks: Record<string, unknown>;
+  /** Elected seats per council and board district (2025 certificates of canvass; scripts/curated/council_seats_2025.json). */
+  seats?: { councils: Record<string, { seats: number; body: string }>; board: Record<string, number> } | null;
 }
 
 /** Races whose votes add up across LGUs into one race (candidates are the same everywhere in the jurisdiction). */
@@ -536,3 +538,53 @@ export function winnerShareMap(f: ElectionsFile, year: string, race: RaceId): Ma
   }
   return out;
 }
+
+
+// ------------------------------------------------------------ councils and the provincial board (seats won)
+
+export interface SeatWinner {
+  candidate: Candidate;
+  /** Board district id for the provincial board. */
+  district?: string;
+}
+
+/**
+ * The elected members of an LGU's council (Sangguniang Bayan / Panlungsod) in a year: the top N by votes, N from the
+ * 2025 canvass (council sizes are set by law and did not change 2010-2025). Null where the year has no full record.
+ */
+export function councilWinners(f: ElectionsFile, slug: string, year: string): SeatWinner[] | null {
+  const n = f.seats?.councils[slug]?.seats;
+  const rec = f.lgus[slug]?.[year]?.councilor;
+  if (!n || !rec || rec.c.length < n) return null;
+  return rec.c.filter((c) => c[0] !== 'Others').slice(0, n).map((candidate) => ({ candidate }));
+}
+
+/**
+ * The elected members of the provincial board in a year: the top 2 of each board district (the congressional districts
+ * outside Bacolod), summed over the district's LGUs, or from the district totals where only those were published
+ * (2013). A district whose LGUs are not all in the year's results is left out (`missing`).
+ */
+export function boardWinners(f: ElectionsFile, year: string): { winners: SeatWinner[]; missing: string[]; seats: number } | null {
+  const board = f.seats?.board;
+  if (!board) return null;
+  const winners: SeatWinner[] = [];
+  const missing: string[] = [];
+  for (const d of DISTRICTS) {
+    const n = board[d.id];
+    if (!n) continue;
+    const complete = d.lgus.every((s) => f.lgus[s]?.[year]?.['board-member']);
+    const rec = complete ? sumRace(f, d.lgus, year, 'board-member') : f.districts[d.id]?.[year]?.['board-member'] ?? null;
+    if (!rec || rec.c.length < n) {
+      missing.push(d.id);
+      continue;
+    }
+    for (const candidate of rec.c.slice(0, n)) winners.push({ candidate, district: d.id });
+  }
+  const seats = Object.values(board).reduce((a, v) => a + v, 0);
+  return winners.length ? { winners, missing, seats } : null;
+}
+
+/** Years in which an LGU's council can be shown in full. */
+export const councilYears = (f: ElectionsFile, slug: string) => ELECTION_YEARS.filter((y) => councilWinners(f, slug, y));
+/** Years in which every board district can be shown. */
+export const boardYears = (f: ElectionsFile) => ELECTION_YEARS.filter((y) => boardWinners(f, y)?.missing.length === 0);
