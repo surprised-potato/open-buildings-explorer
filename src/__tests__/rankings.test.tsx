@@ -79,10 +79,13 @@ describe('rankings view', () => {
     expect(rows()).toHaveLength(province.lgus.length);
     expect(rows()[0].textContent).toContain('Bacolod'); // largest population first
 
-    fireEvent.click(screen.getByRole('button', { name: /Residents/ })); // same column again: reverse
+    fireEvent.click(screen.getByRole('button', { name: /^Residents/ })); // same column again: reverse
     expect(rows()[0].textContent).not.toContain('Bacolod');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Health' }));
+    // Hospital beds is one column with two forms.
+    expect(screen.getAllByRole('button', { name: /Hospital beds/ })).toHaveLength(1);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Hospital beds: form' }), { target: { value: 'beds-per-1000' } });
     expect(screen.getByRole('button', { name: /Hospital beds per 1,000/ })).toBeTruthy();
 
     fireEvent.click(within(rows()[0]).getByRole('button'));

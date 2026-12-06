@@ -12,6 +12,9 @@ import type { BarangayChoroplethMetric, BuildingColorMode, RoadInventoryColorBy 
 import type { LensId } from './registry';
 
 export type LensTier = 'lgu' | 'barangay' | 'building';
+/** How lens maps, numeric building colourings and the inspector bars show a value: its percentile among the units
+ *  of its level (5 bands of 20%), or the value itself on a continuous scale. */
+export type ColorBy = 'percentile' | 'value';
 
 export interface PreLensSnapshot {
   layerVisibility: Record<string, boolean>;
@@ -33,9 +36,19 @@ export interface LensViewState {
   savedSnapshot: PreLensSnapshot | null;
   /** Last lens-map choice drawn in each lens, keyed "tier:lens". */
   remembered: Record<string, string>;
+  colorBy: ColorBy;
 }
 
-let state: LensViewState = { tier: 'lgu', activeLensId: null, buildingLens: null, paletteOpen: true, savedSnapshot: null, remembered: {} };
+const COLOR_BY_KEY = 'twin.colorBy';
+function readColorBy(): ColorBy {
+  try {
+    return globalThis.localStorage?.getItem(COLOR_BY_KEY) === 'value' ? 'value' : 'percentile';
+  } catch {
+    return 'percentile';
+  }
+}
+
+let state: LensViewState = { tier: 'lgu', activeLensId: null, buildingLens: null, paletteOpen: true, savedSnapshot: null, remembered: {}, colorBy: readColorBy() };
 const listeners = new Set<() => void>();
 
 function emit(patch: Partial<LensViewState>): void {
@@ -54,6 +67,16 @@ export const useLensViewState = (): LensViewState => useSyncExternalStore(subscr
 
 /** A lens view (sector or building) is on. */
 export const lensViewOn = (s: LensViewState = state): boolean => s.activeLensId !== null || s.buildingLens !== null;
+
+export function setColorBy(colorBy: ColorBy): void {
+  if (state.colorBy === colorBy) return;
+  emit({ colorBy });
+  try {
+    globalThis.localStorage?.setItem(COLOR_BY_KEY, colorBy);
+  } catch {
+    // storage blocked: keep it for this session
+  }
+}
 
 export const toggleLensPalette = (): void => emit({ paletteOpen: !state.paletteOpen });
 

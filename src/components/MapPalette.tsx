@@ -46,6 +46,7 @@ import {
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { BuildingLensPicker, LensMapPicker } from './LensMapPicker';
+import { measureIconComponent, type IconComponent } from '../indicators/icons';
 import type { LensId } from '../indicators/registry';
 import {
   BUILDING_LENSES,
@@ -139,7 +140,7 @@ const GROUPED_LAYERS = new Set([
 ]);
 
 interface PaletteButtonProps {
-  icon: LucideIcon;
+  icon: LucideIcon | IconComponent;
   tip: ReactNode;
   label: string;
   active?: boolean;
@@ -187,7 +188,7 @@ const THEMES: Array<{ value: BasemapTheme; label: string; hint: string; Icon: Lu
 ];
 
 interface PalettePopupProps {
-  icon: LucideIcon;
+  icon: LucideIcon | IconComponent;
   label: string;
   tip: ReactNode;
   active?: boolean;
@@ -451,7 +452,7 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
               return (
                 <PalettePopup
                   key={b.mode}
-                  icon={b.icon}
+                  icon={measureIconComponent(`b-${b.mode}`)}
                   label={`Buildings: ${b.label}`}
                   tip={tipText(`Buildings: ${b.label}`, b.hint)}
                   accent={b.accent}

@@ -9,6 +9,12 @@ import { Download, MapIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { LENSES, type Indicator, type LensId } from '../../indicators/registry';
 import { RankingTableView } from './RankingTable';
+import { INDICATOR_BY_ID } from '../../indicators/registry';
+import { measuresOf, type Measure } from '../../indicators/measures';
+import { MeasureIcon } from '../../indicators/icons';
+import { ColorBySwitch } from '../inspector/LensPanel';
+import { useLensViewState } from '../../indicators/lensViewStore';
+import { rampColor, valueDomain, valuePosition, type ColorBy } from '../../indicators/lensMap';
 import {
   RANKING_LEVELS,
   classOf,
@@ -151,8 +157,25 @@ export function RankingsView({ province, onOpenLgu, onShowOnMap, shapes: givenSh
   const lenses = LENSES.filter((l) => rankingColumns(l.id, level).length > 0);
   const activeLens = lenses.some((l) => l.id === lens) ? lens : lenses[0].id;
   const table = useMemo(() => rankingTable(activeLens, units, level), [activeLens, units, level]);
-  const column = table.columns.find((c) => c.id === columnId) ?? table.columns[0];
+  /** One column per measure, in the form picked for it (Total, Share...); the CSV keeps every form. */
+  const [forms, setForms] = useState<Record<string, string>>({});
+  const measures = useMemo(() => measuresOf(table.columns), [table]);
+  const measureByIndicator = useMemo(() => {
+    const m = new Map<string, Measure>();
+    for (const x of measures) for (const v of x.variants) m.set(v.indicator, x);
+    return m;
+  }, [measures]);
+  const shown = useMemo(
+    () => ({
+      ...table,
+      columns: measures.map((m) => INDICATOR_BY_ID.get(forms[m.id] && m.variants.some((v) => v.indicator === forms[m.id]) ? forms[m.id] : m.variants[0].indicator)!),
+    }),
+    [table, measures, forms]
+  );
+  const column = shown.columns.find((c) => c.id === columnId) ?? shown.columns[0];
   const rows = useMemo(() => sortRows(table, column.id, order), [table, column, order]);
+  const { colorBy } = useLensViewState();
+  const columnMeasure = measureByIndicator.get(column.id);
   const lensInfo = LENSES.find((l) => l.id === activeLens)!;
   const unranked = table.columns.filter((c) => !c.rankAt.includes(level));
   /** Shape key (LGU slug, or "slug/barangay") → the row unit that contains it (itself at LGU and barangay level). */
@@ -267,11 +290,24 @@ export function RankingsView({ province, onOpenLgu, onShowOnMap, shapes: givenSh
         ))}
       </div>
       <p className="report-note">{lensInfo.description}</p>
+      <div className="rankings-sorted">
+        {columnMeasure && <MeasureIcon id={columnMeasure.icon} size={16} />}
+        <span>
+          Sorted by <b>{column.label}</b>
+          {column.unit ? ` (${column.unit})` : ''}
+          {!column.rankAt.includes(level) ? ', not ranked' : ''}. Hover an icon for its name; a dot marks columns that are not ranked.
+        </span>
+      </div>
 
       <div className="rankings-body">
         <RankingTableView
-          table={table}
+          table={shown}
           rows={rows}
+          measureFor={(c) => measureByIndicator.get(c.id) ?? null}
+          onForm={(m, id) => {
+            setForms((f) => ({ ...f, [m.id]: id }));
+            if (columnMeasure?.id === m.id) setColumnId(id);
+          }}
           column={column}
           order={order}
           onSort={sortBy}
@@ -307,6 +343,7 @@ export function RankingsView({ province, onOpenLgu, onShowOnMap, shapes: givenSh
           picked={picked}
           onHover={setHover}
           onPick={setPicked}
+          colorBy={colorBy}
         />
       </div>
 
@@ -359,9 +396,10 @@ interface MapProps {
   picked: string | null;
   onHover: (lgu: string | null) => void;
   onPick: (lgu: string) => void;
+  colorBy: ColorBy;
 }
 
-function ProvinceMap({ shapes, unitOfLgu, byLevel, column, values, ranks, names, hover, picked, onHover, onPick }: MapProps) {
+function ProvinceMap({ shapes, unitOfLgu, byLevel, column, values, ranks, names, hover, picked, onHover, onPick, colorBy }: MapProps) {
   const geo = useMemo(() => {
     if (!shapes?.length) return null;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -383,10 +421,12 @@ function ProvinceMap({ shapes, unitOfLgu, byLevel, column, values, ranks, names,
   }, [shapes]);
 
   const breaks = useMemo(() => quantileBreaks([...values.values()]), [values]);
+  const domain = useMemo(() => valueDomain([...values.values()]), [values]);
   const unitOf = (lgu: string) => unitOfLgu.get(lgu) ?? lgu;
   const fill = (lgu: string) => {
     const v = values.get(unitOf(lgu));
-    return v === null || v === undefined ? 'var(--bg-surface-elevated)' : RAMP[classOf(v, breaks)];
+    if (v === null || v === undefined) return 'var(--bg-surface-elevated)';
+    return colorBy === 'value' && domain ? rampColor(RAMP, valuePosition(v, domain)) : RAMP[classOf(v, breaks)];
   };
   const focus = hover ?? picked;
   const focusValue = focus ? values.get(focus) ?? null : null;
@@ -422,12 +462,27 @@ function ProvinceMap({ shapes, unitOfLgu, byLevel, column, values, ranks, names,
       ) : (
         <p className="report-note">{shapes ? 'No boundaries to draw.' : 'Loading the map…'}</p>
       )}
-      {breaks.length > 0 && (
+      <div className="rankings-colorby">
+        <span>Colour by</span>
+        <ColorBySwitch />
+      </div>
+      {colorBy === 'value' && domain && (
+        <div className="rankings-legend" aria-label="Map scale">
+          {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+            <span key={t} className="rankings-legend-item">
+              <span className="rankings-swatch" style={{ background: rampColor(RAMP, t) }} />
+              {formatCell(column, domain.log ? Math.expm1(Math.log1p(domain.min) + t * (Math.log1p(domain.max) - Math.log1p(domain.min))) : domain.min + t * (domain.max - domain.min))}
+            </span>
+          ))}
+          {domain.log && <span className="rankings-legend-item">log scale</span>}
+        </div>
+      )}
+      {colorBy === 'percentile' && breaks.length > 0 && (
         <div className="rankings-legend" aria-label="Map classes">
           {RAMP.map((c, i) => (
             <span key={c} className="rankings-legend-item">
               <span className="rankings-swatch" style={{ background: c }} />
-              {i === 0 ? `under ${formatCell(column, breaks[0])}` : i === RAMP.length - 1 ? `${formatCell(column, breaks[i - 1])}+` : `${formatCell(column, breaks[i - 1])}–${formatCell(column, breaks[i])}`}
+              {i === 0 ? `bottom 20%: under ${formatCell(column, breaks[0])}` : i === RAMP.length - 1 ? `top 20%: ${formatCell(column, breaks[i - 1])}+` : `${formatCell(column, breaks[i - 1])}–${formatCell(column, breaks[i])}`}
             </span>
           ))}
           <span className="rankings-legend-item">
@@ -437,7 +492,9 @@ function ProvinceMap({ shapes, unitOfLgu, byLevel, column, values, ranks, names,
         </div>
       )}
       <p className="report-note">
-        {values.size >= 10 ? `Five classes with about the same number of ${byLevel === 'LGUs' ? 'LGUs' : byLevel.toLowerCase()} each` : `Five classes over only ${values.size} ${byLevel.toLowerCase()}, so some are empty`}; darker is higher.
+        {colorBy === 'value'
+          ? `Coloured by the value itself${domain?.log ? ' on a log scale (the largest is over 20 times the median)' : ''}; darker is higher.`
+          : `${values.size >= 10 ? `Percentile bands of 20%, about the same number of ${byLevel === 'LGUs' ? 'LGUs' : byLevel.toLowerCase()} each` : `Five classes over only ${values.size} ${byLevel.toLowerCase()}, so some are empty`}; darker is higher.`}
       </p>
     </figure>
   );

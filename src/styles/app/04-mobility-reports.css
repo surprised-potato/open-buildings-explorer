@@ -486,3 +486,13 @@
 .rankings-levels .btn.active { background: var(--accent-soft, rgba(56, 189, 248, 0.15)); border-color: var(--accent, #38bdf8); }
 .rankings-members { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 2px; font-weight: 400; font-size: 11px; color: var(--text-muted); }
 .rankings-members .link-btn { font-size: 11px; }
+/* Icon headers: one column per measure, its form under the icon. */
+.rankings-table thead th.icon-head { min-width: 62px; text-align: center; vertical-align: bottom; }
+.rankings-icon-sort { display: inline-flex !important; align-items: center; justify-content: center; gap: 2px; padding: 4px; border-radius: 6px; color: var(--text-secondary); }
+.rankings-icon-sort:hover { color: var(--text-primary); background: var(--bg-hover); }
+th.active .rankings-icon-sort { color: var(--text-primary); }
+.rankings-unranked { font-size: 16px; line-height: 0; color: var(--text-muted); }
+.rankings-form { display: block; margin: 2px auto 0; max-width: 92px; font-size: 10.5px; padding: 1px 2px; border-radius: 4px; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); }
+.rankings-sorted { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 12px; color: var(--text-secondary); }
+.rankings-sorted b { color: var(--text-primary); }
+.rankings-colorby { display: flex; align-items: center; gap: 8px; margin: 6px 0 4px; font-size: 11.5px; color: var(--text-secondary); }

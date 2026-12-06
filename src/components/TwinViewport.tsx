@@ -1,4 +1,6 @@
 import maplibregl, {} from 'maplibre-gl';
+import { useLensViewState } from '../indicators/lensViewStore';
+import { loadBuildingPercentiles, useBuildingPercentiles } from '../layers/builtins/buildingPercentiles';
 import { Mountain } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { buildingLabelFilter, useLabeledBuildingIds } from '../layers/mapLabels';
@@ -606,6 +608,13 @@ export function TwinViewport({
     theme,
   });
 
+  // Percentile | Value switch and the province-wide building cut points (building colour by percentile).
+  const { colorBy } = useLensViewState();
+  const buildingPct = useBuildingPercentiles();
+  useEffect(() => {
+    void loadBuildingPercentiles();
+  }, []);
+
   // Re-apply MapLibre layer visibility, styles, terrain, sun light, and selection
   useEffect(() => {
     const map = mapRef.current;
@@ -637,6 +646,8 @@ export function TwinViewport({
     demManifest,
     sunHour,
     selectedFeature,
+    colorBy,
+    buildingPct,
     applyMapLibreScene,
     syncUrlHash,
   ]);

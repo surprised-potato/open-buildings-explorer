@@ -9,6 +9,8 @@ import { CAT, POI_COLORS } from '../theme/palette';
 import { useTwinStore } from '../layers/registry';
 import type { LegendItem } from '../layers/types';
 import { SITE_CATEGORIES } from '../utils/siteSelection';
+import { useLensViewState } from '../indicators/lensViewStore';
+import { useBuildingPercentiles } from '../layers/builtins/buildingPercentiles';
 
 export function LegendBar() {
   const {
@@ -21,8 +23,11 @@ export function LegendBar() {
     socioHeatmapMetric,
     lensMapIndicator,
     theme,
+    populationSource,
   } = useTwinStore();
+  const buildingPct = useBuildingPercentiles();
   const lensProvince = useLensMapProvince();
+  const { colorBy } = useLensViewState();
   const partyPc = layerState['lens-map']?.visible ? parsePartyChoice(lensMapIndicator) : null;
   const elections = useElections(Boolean(partyPc));
   const brgy2025 = useBarangays2025(partyPc?.level === 'barangay');
@@ -51,7 +56,7 @@ export function LegendBar() {
       } else if (layerState['socio-heatmap']?.visible) {
         add('Buildings', getSocioBuildingLegend(socioHeatmapMetric, theme));
       } else {
-        add('Buildings', getBuildingLegend(buildingColorMode, theme));
+        add('Buildings', getBuildingLegend(buildingColorMode, theme, populationSource, colorBy));
       }
     }
 
@@ -67,7 +72,7 @@ export function LegendBar() {
           layer.name,
           parsePartyChoice(lensMapIndicator)
             ? getPartyMapLegend(lensMapIndicator, elections, theme, brgy2025)
-            : getLensMapLegend(lensMapData(lensMapIndicator, lensProvince), theme)
+            : getLensMapLegend(lensMapData(lensMapIndicator, lensProvince), theme, colorBy)
         );
       } else if (layer.id === 'socio-heatmap') {
         add(layer.name, getSocioHeatmapLegend(socioHeatmapMetric, theme));
@@ -90,6 +95,9 @@ export function LegendBar() {
     socioHeatmapMetric,
     lensMapIndicator,
     lensProvince,
+    colorBy,
+    populationSource,
+    buildingPct,
     elections,
     brgy2025,
     theme,

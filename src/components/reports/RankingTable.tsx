@@ -9,6 +9,8 @@ import { TIER_LABELS, type Indicator } from '../../indicators/registry';
 import { formatCell, type RankingRow, type RankingTable } from '../../indicators/rankings';
 import type { ReportUnit } from '../../reports/units';
 import { FlowMark } from '../inspector/LensPanel';
+import { MeasureIcon } from '../../indicators/icons';
+import type { Measure } from '../../indicators/measures';
 
 export type RankingCellMode = 'both' | 'rank' | 'total';
 
@@ -31,6 +33,9 @@ export interface RankingTableViewProps {
   onHover?: (id: string | null) => void;
   onPick?: (u: ReportUnit) => void;
   className?: string;
+  /** Icon-only headers: the measure of each column, with a form switch when it has several forms. */
+  measureFor?: (c: Indicator) => Measure | null;
+  onForm?: (m: Measure, indicatorId: string) => void;
 }
 
 export function RankingTableView({
@@ -49,6 +54,8 @@ export function RankingTableView({
   onHover,
   onPick,
   className = '',
+  measureFor,
+  onForm,
 }: RankingTableViewProps) {
   const level = table.level;
   const wrap = useRef<HTMLDivElement | null>(null);
@@ -67,21 +74,46 @@ export function RankingTableView({
             <th scope="col" className="num">#</th>
             <th scope="col">{unitLabel}</th>
             {extra && <th scope="col">{extra.label}</th>}
-            {table.columns.map((c) => (
-              <th
-                key={c.id}
-                scope="col"
-                className={`num ${c.id === column.id ? 'active' : ''}`}
-                aria-sort={c.id === column.id ? ((order === 'best') === (c.direction !== -1) ? 'descending' : 'ascending') : 'none'}
-              >
-                <button type="button" className="rankings-sort" onClick={() => onSort(c)} title={[c.source, `${c.tier}: ${TIER_LABELS[c.tier]}`, c.note].filter(Boolean).join('\n')}>
-                  <FlowMark flow={c.flow} /> {c.label}
-                  {c.unit && mode !== 'rank' ? <span className="rankings-unit"> {c.unit}</span> : null}
-                  {!c.rankAt.includes(level) && <span className="rankings-unit"> (not ranked)</span>}
-                  {c.id === column.id && <ArrowDownUp size={11} aria-hidden="true" />}
-                </button>
-              </th>
-            ))}
+            {table.columns.map((c) => {
+              const m = measureFor?.(c) ?? null;
+              const tip = [m ? `${m.label}${m.variants.length > 1 ? ` (${m.variants.find((v) => v.indicator === c.id)?.label})` : ''}` : c.label, c.unit, c.source, `${c.tier}: ${TIER_LABELS[c.tier]}`, c.note, !c.rankAt.includes(level) ? 'Not ranked at this level' : null]
+                .filter(Boolean)
+                .join('\n');
+              return (
+                <th
+                  key={c.id}
+                  scope="col"
+                  className={`num ${c.id === column.id ? 'active' : ''} ${m ? 'icon-head' : ''}`}
+                  aria-sort={c.id === column.id ? ((order === 'best') === (c.direction !== -1) ? 'descending' : 'ascending') : 'none'}
+                >
+                  {m ? (
+                    <>
+                      <button type="button" className="rankings-sort rankings-icon-sort" onClick={() => onSort(c)} title={tip} aria-label={c.label}>
+                        <MeasureIcon id={m.icon} size={18} />
+                        {!c.rankAt.includes(level) && <span className="rankings-unranked" aria-hidden="true">·</span>}
+                        {c.id === column.id && <ArrowDownUp size={10} aria-hidden="true" />}
+                      </button>
+                      {m.variants.length > 1 && !m.family && onForm && (
+                        <select className="rankings-form" aria-label={`${m.label}: form`} value={c.id} onChange={(e) => onForm(m, e.target.value)}>
+                          {m.variants.map((v) => (
+                            <option key={v.indicator} value={v.indicator}>
+                              {v.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </>
+                  ) : (
+                    <button type="button" className="rankings-sort" onClick={() => onSort(c)} title={tip}>
+                      <FlowMark flow={c.flow} /> {c.label}
+                      {c.unit && mode !== 'rank' ? <span className="rankings-unit"> {c.unit}</span> : null}
+                      {!c.rankAt.includes(level) && <span className="rankings-unit"> (not ranked)</span>}
+                      {c.id === column.id && <ArrowDownUp size={11} aria-hidden="true" />}
+                    </button>
+                  )}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>

@@ -29,6 +29,10 @@ import { BUILDING_LENSES, LENS_VIEWS, TIER_LEVELS, lensTierLabel, tierChoice, ti
 import { getLensViewState, type LensTier } from '../indicators/lensViewStore';
 import { setActiveQuestionId } from '../records/store';
 import type { BuildingColorMode } from '../layers/types';
+import { measuresOf } from '../indicators/measures';
+import { MeasureIcon } from '../indicators/icons';
+import { ColorBySwitch } from './inspector/LensPanel';
+import { buildingPctAttr } from '../layers/builtins/buildingPercentiles';
 
 /** Barangay borders hidden by the election lock, to be shown again when it ends. */
 let hidBarangays = false;
@@ -227,22 +231,46 @@ export function LensMapPicker({
       )}
       <div className="lens-map-picker-list" role="group" aria-label="Indicators">
         {!items.length && <p className="insp-chart-note">Loading every LGU…</p>}
-        {items.map((i) => {
-          const active = on && !party && i.id === current.id;
+        {measuresOf(items).map((m) => {
+          const activeVariant = on && !party ? m.variants.find((v) => v.indicator === current.id) : undefined;
+          const active = Boolean(activeVariant);
+          const first = INDICATOR_BY_ID.get(m.variants[0].indicator)!;
+          const levelOf = (id: string) => {
+            const ind = INDICATOR_BY_ID.get(id)!;
+            return (tier ? (tierChoice(id, tier)?.split('@')[1] as Level | undefined) : undefined) ?? lensMapLevel(ind);
+          };
           return (
-            <button
-              key={i.id}
-              type="button"
-              className={`lens-map-item ${active ? 'active' : ''}`}
-              aria-pressed={active}
-              onClick={() => draw(i.id)}
-              title={[i.source, i.note].filter(Boolean).join('\n')}
-            >
-              <span>{i.label}</span>
-              <span className="lens-map-item-level">
-                {(active ? LENS_MAP_LEVEL_LABELS[currentLevel] : LENS_MAP_LEVEL_LABELS[(tier ? tierChoice(i.id, tier)?.split('@')[1] as Level : null) ?? lensMapLevel(i)]).toLowerCase()}
-              </span>
-            </button>
+            <div key={m.id} className={`lens-measure ${active ? 'active' : ''}`}>
+              <button
+                type="button"
+                className={`lens-map-item ${active ? 'active' : ''}`}
+                aria-pressed={active}
+                onClick={() => draw((activeVariant ?? m.variants[0]).indicator)}
+                title={[first.source, first.note].filter(Boolean).join('\n')}
+              >
+                <MeasureIcon id={m.icon} size={15} />
+                <span className="lens-map-item-label">{m.label}</span>
+                <span className="lens-map-item-level">{LENS_MAP_LEVEL_LABELS[active ? currentLevel : levelOf(m.variants[0].indicator)].toLowerCase()}</span>
+              </button>
+              {active && m.variants.length > 1 && !m.family && (
+                <div className="lens-map-levels measure-forms" role="radiogroup" aria-label={`${m.label}: form`}>
+                  {m.variants.map((v) => (
+                    <button key={v.indicator} type="button" role="radio" aria-checked={v.indicator === current.id} className={`lens-chip ${v.indicator === current.id ? 'active' : ''}`} onClick={() => draw(v.indicator)}>
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {active && m.family && m.variants.length > 1 && (
+                <select className="text-input measure-family" aria-label={m.label} value={current.id} onChange={(e) => draw(e.target.value)}>
+                  {m.variants.map((v) => (
+                    <option key={v.indicator} value={v.indicator}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
           );
         })}
       </div>
@@ -260,6 +288,12 @@ export function LensMapPicker({
               {LENS_MAP_LEVEL_LABELS[l]}
             </button>
           ))}
+        </div>
+      )}
+      {on && (
+        <div className="lens-map-colorby">
+          <span>Colour by</span>
+          <ColorBySwitch disabled={Boolean(party)} note={party ? 'Election results are coloured by party or alliance.' : undefined} />
         </div>
       )}
       {question && (
@@ -295,6 +329,13 @@ export function BuildingLensPicker({ mode, onPick, onClose }: { mode: BuildingCo
         </button>
       </div>
       <p className="insp-chart-note">{bl.hint} A click on the map opens buildings only.</p>
+      <div className="lens-map-colorby">
+        <span>Colour by</span>
+        <ColorBySwitch
+          disabled={!buildingPctAttr(mode)}
+          note={buildingPctAttr(mode) ? 'Percentile: each building against every building in the province.' : 'This colouring is by category: no percentile.'}
+        />
+      </div>
       {mode === 'population' && (
         <div className="lens-map-levels" role="radiogroup" aria-label="Population estimate">
           {(
@@ -312,7 +353,8 @@ export function BuildingLensPicker({ mode, onPick, onClose }: { mode: BuildingCo
       <div className="lens-map-picker-list" role="group" aria-label="Building colourings">
         {BUILDING_LENSES.map((b) => (
           <button key={b.mode} type="button" className={`lens-map-item ${b.mode === mode ? 'active' : ''}`} aria-pressed={b.mode === mode} title={b.hint} onClick={() => onPick(b.mode)}>
-            <span>{b.label}</span>
+            <MeasureIcon id={`b-${b.mode}`} size={15} />
+            <span className="lens-map-item-label">{b.label}</span>
             <span className="lens-map-item-level">buildings</span>
           </button>
         ))}

@@ -1,4 +1,6 @@
 import { buildingLabelFilter } from '../mapLabels';
+import { bandColor, bandLabel, buildingPctAttr, buildingPercentiles, percentileBands, percentileStepExpression } from './buildingPercentiles';
+import { getLensViewState } from '../../indicators/lensViewStore';
 import type { ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl';
 import type {
   BasemapTheme,
@@ -28,8 +30,45 @@ import { buildSocioBuildingColor } from './heatMetrics';
 
 const getOriginAndBase = dataOriginAndBase;
 
-export function getBuildingLegend(mode: BuildingColorMode, theme: BasemapTheme = 'dark'): LegendItem[] {
+/** Colours each numeric colouring uses for its percentile bands, low to high. */
+const pctRamp = (mode: BuildingColorMode, theme: BasemapTheme): string[] =>
+  mode === 'population' ? POPULATION_RAMP : mode === 'landValue' ? LAND_VALUE_RAMP : seqSteps(5, theme);
+
+const PCT_UNIT: Record<string, (v: number) => string> = {
+  height: (v) => `${v.toLocaleString('en-PH', { maximumFractionDigits: 1 })} m`,
+  res: (v) => `${v.toLocaleString('en-PH', { maximumFractionDigits: 1 })} residents`,
+  res_wp: (v) => `${v.toLocaleString('en-PH', { maximumFractionDigits: 1 })} residents`,
+  zv: (v) => `₱${v.toLocaleString('en-PH', { maximumFractionDigits: 0 })} / m²`,
+};
+
+/** Deciles to colour a mode by percentile, when the Percentile switch is on and the mode is numeric. */
+export function buildingPctDeciles(mode: BuildingColorMode, populationSource: PopulationSource = 'worldpop', colorBy = getLensViewState().colorBy): number[] | null {
+  const attr = buildingPctAttr(mode, populationSource);
+  if (colorBy !== 'percentile' || !attr) return null;
+  return buildingPercentiles()?.[attr]?.deciles ?? null;
+}
+
+export function getBuildingLegend(
+  mode: BuildingColorMode,
+  theme: BasemapTheme = 'dark',
+  populationSource: PopulationSource = 'worldpop',
+  colorBy = getLensViewState().colorBy
+): LegendItem[] {
   const sw = (label: string, color: string): LegendItem => ({ label, color, shape: 'swatch' });
+  const deciles = buildingPctDeciles(mode, populationSource, colorBy);
+  if (deciles) {
+    const attr = buildingPctAttr(mode, populationSource)!;
+    const f = PCT_UNIT[attr];
+    const ramp = pctRamp(mode, theme);
+    const rows = percentileBands(deciles).map((b, i) =>
+      sw(
+        `${i === 0 ? 'Province-wide percentile: ' : ''}${bandLabel(b)} (${b.from === null ? `under ${f(b.to!)}` : b.to === null ? `${f(b.from)} or more` : `${f(b.from)} to ${f(b.to)}`})`,
+        bandColor(b, ramp)
+      )
+    );
+    if (mode === 'population') rows.unshift(sw('No residents (est.)', POPULATION_NONE(theme)));
+    return rows;
+  }
   switch (mode) {
     case 'source':
       return [
@@ -112,6 +151,7 @@ export function getBuildingLegend(mode: BuildingColorMode, theme: BasemapTheme =
  * outside this LGU stay slate.
  */
 export const POPULATION_RAMP = ['#6366f1', '#a855f7', '#ec4899', '#f97316', '#fde047'];
+const LAND_VALUE_RAMP = ['#1e3a5f', '#0d9488', '#10b981', '#eab308', '#f97316', '#ef4444'];
 export const POPULATION_GRADIENT_CSS = `linear-gradient(90deg, ${POPULATION_RAMP.join(', ')})`;
 const POPULATION_NONE = (theme: BasemapTheme) => (theme === 'light' ? '#b5aca4' : '#79716b');
 
@@ -160,7 +200,9 @@ function buildBuildingColorExpression(
   theme: BasemapTheme,
   poiCategoryFilter?: string,
   confidenceFilter?: BuildingClassConfidenceFilter,
-  populationSource: PopulationSource = 'worldpop'
+  populationSource: PopulationSource = 'worldpop',
+  /** Province-wide deciles: colour the numeric modes by percentile band (null = by value). */
+  deciles: number[] | null = null
 ): ExpressionSpecification {
   if (poiCategoryFilter && poiCategoryFilter !== 'all') {
     const matchColor = POI_COLORS[poiCategoryFilter] ?? CAT.orange;
@@ -168,7 +210,23 @@ function buildBuildingColorExpression(
   }
 
   let baseExpr: unknown;
-  if (mode === 'source') {
+  if (deciles && mode === 'height') {
+    baseExpr = percentileStepExpression(['coalesce', ['get', 'effective_height'], ['get', 'height'], 5], deciles, pctRamp(mode, theme), NEUTRAL.other);
+  } else if (deciles && mode === 'landValue') {
+    baseExpr = percentileStepExpression(bakedOrState('zv', 'zv'), deciles, pctRamp(mode, theme), NEUTRAL.clay(theme));
+  } else if (deciles && mode === 'population') {
+    const value = bakedOrState(populationSource === 'worldpop' ? 'res_wp' : 'res', 'res');
+    baseExpr = [
+      'case',
+      ['in', ['downcase', ['coalesce', ['get', 'bclass'], 'unknown']], ['literal', NON_RESIDENTIAL_CLASSES]],
+      POPULATION_NONE(theme),
+      ['<', value, 0],
+      NEUTRAL.outside,
+      ['<=', value, 0],
+      POPULATION_NONE(theme),
+      percentileStepExpression(value, deciles, pctRamp(mode, theme), NEUTRAL.outside),
+    ];
+  } else if (mode === 'source') {
     baseExpr = [
       'match',
       ['get', 'height_source'],
@@ -414,7 +472,8 @@ export const buildingsLayer: TwinLayerDefinition = {
           theme,
           poiCategoryFilter,
           buildingConfidenceFilter,
-          populationSource
+          populationSource,
+          buildingPctDeciles(buildingColorMode, populationSource)
         );
     const visibility = visible ? 'visible' : 'none';
     const labelColor = theme === 'light' ? '#0f172a' : '#f8fafc';

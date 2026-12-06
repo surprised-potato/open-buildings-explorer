@@ -8,8 +8,11 @@ import {
   lensMapData,
   lensMapLegendLabels,
   parsePartyChoice,
+  rampColor,
+  type ColorBy,
   type LensMapData,
 } from '../../indicators/lensMap';
+import { getLensViewState, subscribeLensView } from '../../indicators/lensViewStore';
 import { loadBarangays2025, loadElections, loadedBarangays2025, loadedElections, type Barangays2025File, type ElectionsFile } from '../../reports/elections';
 import { partyMapColorExpression, partyMapData, partyMapLegendRows } from '../../indicators/partyMap';
 import { DATA_BASE } from '../../utils/appBase';
@@ -25,13 +28,19 @@ export const LENS_MAP_LGU_FILL_ID = 'lens-map-lgu-fill';
 
 export const lensMapRamp = (theme: BasemapTheme) => seqSteps(5, theme);
 
-export function getLensMapLegend(data: LensMapData | null, theme: BasemapTheme): LegendItem[] {
+export function getLensMapLegend(data: LensMapData | null, theme: BasemapTheme, colorBy: ColorBy = getLensViewState().colorBy): LegendItem[] {
   if (!data) return [{ label: 'Loading every LGU…', color: NEUTRAL.none(theme), shape: 'swatch' }];
   const ramp = lensMapRamp(theme);
   const dir = data.indicator.direction === 1 ? ' (higher is better)' : data.indicator.direction === -1 ? ' (higher is worse)' : '';
   const by = data.level === 'district' ? ' by district' : data.level === 'utility' ? ' by utility area' : '';
+  const mode = colorBy === 'value' ? (data.domain?.log ? ', by value (log scale)' : ', by value') : ', by percentile';
+  const colors = colorBy === 'value' ? [0, 0.25, 0.5, 0.75, 1].map((t) => rampColor(ramp, t)) : ramp;
   return [
-    ...lensMapLegendLabels(data).map((label, i) => ({ label: i === 0 ? `${data.indicator.label}${by}${dir}: ${label.toLowerCase()}` : label, color: ramp[i], shape: 'swatch' as const })),
+    ...lensMapLegendLabels(data, colorBy).map((label, i) => ({
+      label: i === 0 ? `${data.indicator.label}${by}${dir}${mode}: ${label}` : label,
+      color: colors[i],
+      shape: 'swatch' as const,
+    })),
     { label: 'No value', color: NEUTRAL.noData(theme), shape: 'swatch' },
   ];
 }
@@ -71,6 +80,14 @@ interface Paint {
 }
 
 let latest: (Paint & { map: maplibregl.Map }) | null = null;
+// Repaint when the Percentile | Value switch changes.
+let lastColorBy = getLensViewState().colorBy;
+subscribeLensView(() => {
+  const c = getLensViewState().colorBy;
+  if (c === lastColorBy) return;
+  lastColorBy = c;
+  if (latest) paint(latest);
+});
 
 function paint({ map, visible, opacity, theme, indicator }: Paint & { map: maplibregl.Map }) {
   const none = NEUTRAL.noData(theme);
@@ -90,7 +107,7 @@ function paint({ map, visible, opacity, theme, indicator }: Paint & { map: mapli
     return;
   }
   const data = lensMapData(indicator);
-  const color = (data ? lensMapColorExpression(data, lensMapRamp(theme), none) : none) as ExpressionSpecification | string;
+  const color = (data ? lensMapColorExpression(data, lensMapRamp(theme), none, getLensViewState().colorBy) : none) as ExpressionSpecification | string;
   for (const [id, level] of [
     [LENS_MAP_BARANGAY_FILL_ID, 'barangay'],
     [LENS_MAP_LGU_FILL_ID, 'lgu'],

@@ -29,17 +29,56 @@ import {
 import { loadProvince, resolveScope, type ProvinceData, type ReportScope, type ReportUnit } from '../../reports/units';
 import { DATA_BASE } from '../../utils/appBase';
 import { rankingTable, sortRows, type RankingLevel } from '../../indicators/rankings';
-import { RankingTableView } from '../reports/RankingTable';
+import { BarRanking } from '../reports/BarRanking';
+import { measureOf, measuresOf, type Measure } from '../../indicators/measures';
+import { MeasureIcon } from '../../indicators/icons';
+import { LENS_VIEWS } from '../../indicators/lensViews';
+import { setColorBy, useLensViewState } from '../../indicators/lensViewStore';
+import { ordinalPercentile, percentileRanks } from '../../indicators/lensMap';
 
 const LENS_KEY = 'twin.inspectorLens';
-const CELL_KEY = 'twin.inspectorRankCells';
 
-function readCells(): 'rank' | 'total' {
-  try {
-    return window.localStorage.getItem(CELL_KEY) === 'total' ? 'total' : 'rank';
-  } catch {
-    return 'rank';
-  }
+/** Percentile | Value switch shared by the lens maps, building colourings and the inspector bars. */
+export function ColorBySwitch({ disabled, note }: { disabled?: boolean; note?: string }) {
+  const { colorBy } = useLensViewState();
+  return (
+    <div className="segmented-control color-by" role="radiogroup" aria-label="Colour by" title={note}>
+      {(['percentile', 'value'] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          role="radio"
+          aria-checked={colorBy === m}
+          disabled={disabled}
+          className={`segmented-btn ${colorBy === m && !disabled ? 'active' : ''}`}
+          onClick={() => setColorBy(m)}
+        >
+          {m === 'percentile' ? 'Percentile' : 'Value'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Icon buttons for the measures of a lens; the active one is pressed. */
+export function MeasureStrip({ measures, active, onPick }: { measures: Measure[]; active: string | null; onPick: (m: Measure) => void }) {
+  return (
+    <div className="measure-strip" role="toolbar" aria-label="Indicators">
+      {measures.map((m) => (
+        <button
+          key={m.id}
+          type="button"
+          className={`measure-btn ${m.id === active ? 'active' : ''}`}
+          aria-pressed={m.id === active}
+          aria-label={m.label}
+          title={m.label}
+          onClick={() => onPick(m)}
+        >
+          <MeasureIcon id={m.icon} size={17} />
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export const FLOW_MARKS: Record<Flow, { mark: string; label: string }> = {
@@ -90,16 +129,8 @@ export function LensPanel({ scope, load, onShowOnMap, mapped, lens: fixedLens, o
   const [failed, setFailed] = useState(false);
   const [ownLens, setLensState] = useState<LensId>(readLens);
   const lens = fixedLens ?? ownLens;
-  const [cells, setCellsState] = useState<'rank' | 'total'>(readCells);
+  const { colorBy } = useLensViewState();
   const [sort, setSort] = useState<{ col: string | null; order: 'best' | 'worst' }>({ col: null, order: 'best' });
-  const setCells = (c: 'rank' | 'total') => {
-    setCellsState(c);
-    try {
-      window.localStorage.setItem(CELL_KEY, c);
-    } catch {
-      // storage blocked
-    }
-  };
 
   useEffect(() => {
     let live = true;
@@ -154,9 +185,17 @@ export function LensPanel({ scope, load, onShowOnMap, mapped, lens: fixedLens, o
   const column = table?.columns.find((c) => c.id === sort.col) ?? table?.columns.find((c) => c.id === mapped) ?? table?.columns[0] ?? null;
   const rows = table && column ? sortRows(table, column.id, sort.order) : [];
   const subjectCell = column ? table?.rows.find((r) => r.unit.id === subject.id)?.cells[column.id] : undefined;
-  const sortBy = (c: Indicator) => {
-    setSort((s) => ({ col: c.id, order: s.col === c.id || (!s.col && c.id === column?.id) ? (s.order === 'best' ? 'worst' : 'best') : 'best' }));
-    if (fixedLens && c.id !== mapped) onShowOnMap?.(c.id);
+  const measures = table ? measuresOf(table.columns) : [];
+  const measure = column ? measures.find((m) => m.variants.some((v) => v.indicator === column.id)) ?? measureOf(column.id) : null;
+  const subjectPct = column && table ? percentileRanks(new Map(table.rows.map((r) => [r.unit.id, r.cells[column.id]?.value ?? null]))).get(subject.id) : undefined;
+  const pick = (id: string) => {
+    setSort({ col: id, order: 'best' });
+    if (fixedLens && id !== mapped) onShowOnMap?.(id);
+  };
+  /** A measure from the strip: the same form as now when it has one (Total, Share...), else its first. */
+  const pickMeasure = (m: Measure) => {
+    const form = measure?.variants.find((v) => v.indicator === column?.id)?.label;
+    pick((m.variants.find((v) => v.label === form) ?? m.variants[0]).indicator);
   };
 
   return (
@@ -184,35 +223,37 @@ export function LensPanel({ scope, load, onShowOnMap, mapped, lens: fixedLens, o
       </p>
       {table && column && table.columns.length > 0 && (
         <section className="lens-rank" aria-label={`${active.label}: ranking of the ${peerLabel}`}>
-          <div className="lens-rank-head">
-            <span className="lens-rank-summary">
-              {column.label}: <b>{formatIndicator(column, subjectCell?.value ?? null)}</b>
-              {subjectCell?.rank ? ` · #${subjectCell.rank} of ${table.rows.filter((r) => r.cells[column.id]?.rank).length}` : column.rankAt.includes(level as Level) ? '' : ' · not ranked'}
-            </span>
-            <div className="segmented-control lens-rank-cells" role="radiogroup" aria-label="Show in the table">
-              {(['rank', 'total'] as const).map((m) => (
-                <button key={m} type="button" role="radio" aria-checked={cells === m} className={`segmented-btn ${cells === m ? 'active' : ''}`} onClick={() => setCells(m)}>
-                  {m === 'rank' ? 'Rank' : 'Totals'}
+          <MeasureStrip measures={measures} active={measure?.id ?? null} onPick={pickMeasure} />
+          {measure && measure.variants.length > 1 && (
+            <div className="lens-map-levels measure-forms" role="radiogroup" aria-label={`${measure.label}: form`}>
+              {measure.variants.map((v) => (
+                <button key={v.indicator} type="button" role="radio" aria-checked={v.indicator === column.id} className={`lens-chip ${v.indicator === column.id ? 'active' : ''}`} onClick={() => pick(v.indicator)}>
+                  {v.label}
                 </button>
               ))}
             </div>
+          )}
+          <div className="lens-rank-head">
+            <span className="lens-rank-summary">
+              <span className="lens-rank-title">{column.label}</span>
+              <b>{formatIndicator(column, subjectCell?.value ?? null)}</b>
+              {subjectCell?.rank ? ` · #${subjectCell.rank} of ${table.rows.filter((r) => r.cells[column.id]?.rank).length}` : column.rankAt.includes(level as Level) ? '' : ' · not ranked'}
+              {subjectPct !== undefined ? ` · ${ordinalPercentile(subjectPct)}` : ''}
+            </span>
+            <ColorBySwitch />
           </div>
-          <RankingTableView
-            className="lens-rank-table"
-            table={table}
-            rows={rows}
+          <BarRanking
             column={column}
-            order={sort.order}
-            onSort={sortBy}
-            mode={cells}
-            unitLabel={level === 'lgu' ? 'LGU' : 'Barangay'}
+            rows={rows}
+            colorBy={colorBy}
             subjectId={subject.id}
+            accent={LENS_VIEWS[active.id].accent}
             onPick={onSelectUnit ? (u) => u.id !== subject.id && onSelectUnit(u) : undefined}
           />
           <p className="insp-chart-note">
-            Among the {peerLabel}, sorted by {column.label.toLowerCase()}
-            {fixedLens ? ' (click a column to sort by it and draw it on the map' : ' (click a column to sort by it'}
-            {onSelectUnit ? '; click a row to open it).' : ').'} 1 is the best, or the largest where neither direction is better.
+            Among the {peerLabel}, best or largest first. Bars show the {colorBy === 'percentile' ? 'percentile (0–100)' : 'value'}; the line marks the
+            median.{fixedLens ? ' Picking an indicator also draws it on the map.' : ''}
+            {onSelectUnit ? ' Click a row to open it.' : ''}
           </p>
         </section>
       )}

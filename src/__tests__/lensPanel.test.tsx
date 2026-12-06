@@ -73,8 +73,8 @@ describe('lens panel', () => {
     expect(screen.queryByText('Road length')).toBeNull();
   });
 
-  it('ranks the peers in a table: the subject highlighted, Rank or Totals, and a row click opens a peer', async () => {
-    window.localStorage.removeItem('twin.inspectorRankCells');
+  it('shows the viewed indicator as ranked bars: icons pick it, forms switch it, percentile or value bars', async () => {
+    window.localStorage.removeItem('twin.colorBy');
     const opened: string[] = [];
     const mapped: string[] = [];
     render(
@@ -87,25 +87,28 @@ describe('lens panel', () => {
         onSelectUnit: (u: { id: string }) => opened.push(u.id),
       })
     );
-    await waitFor(() => expect(screen.getByRole('table')).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('table', { name: /Residents/ })).toBeTruthy());
     expect(screen.queryByRole('tab', { name: 'People & welfare' })).toBeNull(); // fixed lens: no chips
-    const rows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    const rows = () => within(screen.getByRole('table', { name: /bars/ })).getAllByRole('row');
     expect(rows()).toHaveLength(province.lgus.length);
     const subject = rows().find((r) => r.classList.contains('subject'))!;
     expect(subject.textContent).toContain('Bacolod');
-    expect(subject.textContent).toContain('#1'); // largest population, Rank cells by default
+    expect(screen.getByText(/percentile/, { selector: '.lens-rank-summary' })).toBeTruthy();
 
-    const pop = INDICATOR_BY_ID.get('population')!;
-    const bacolod = province.lgus.find((u) => u.lgu === 'bacolod')!;
-    fireEvent.click(screen.getByRole('radio', { name: 'Totals' }));
-    expect(rows().find((r) => r.classList.contains('subject'))!.textContent).toContain(formatIndicator(pop, pop.get(bacolod), false));
-    expect(window.localStorage.getItem('twin.inspectorRankCells')).toBe('total');
+    // Residents has two forms: Total and Per km².
+    fireEvent.click(screen.getByRole('radio', { name: 'Per km²' }));
+    expect(mapped).toEqual(['pop-density']);
+    fireEvent.click(screen.getByRole('button', { name: 'Households in poverty' }));
+    expect(mapped).toEqual(['pop-density', 'poverty']);
 
-    fireEvent.click(rows()[1]);
+    const bar = () => subject.querySelector<HTMLElement>('.bar-rank-bar')!.style.width;
+    const before = rows().find((r) => r.classList.contains('subject'))!.textContent;
+    fireEvent.click(screen.getByRole('radio', { name: 'Value' }));
+    expect(rows().find((r) => r.classList.contains('subject'))!.textContent).not.toBe(before);
+    expect(window.localStorage.getItem('twin.colorBy')).toBe('value');
+    expect(bar()).toBeTruthy();
+
+    fireEvent.click(rows().find((r) => !r.classList.contains('subject'))!);
     expect(opened).toHaveLength(1);
-    expect(opened[0]).not.toBe('bacolod');
-    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: /Population density/ }));
-    expect(mapped).toEqual(['pop-density']); // a column click draws it while a lens view is on
   });
 });
-
