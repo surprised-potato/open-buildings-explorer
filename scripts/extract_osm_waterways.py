@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Extract OSM waterways (rivers, streams, canals, dams, weirs) for Negros Occidental from Geofabrik PBF.
 
+Waterway lines keep `tunnel` (culverts), `layer` and `width` when tagged: the road inventory uses them to tell
+bridges from culverts where roads cross water.
+
 Output:
   data/osm/negros-occidental/waterways.geojson
 
@@ -64,13 +67,14 @@ class WaterwayHandler(osmium.SimpleHandler):
             coords.append([round(lon, 6), round(lat, 6)])
         if not any_in or len(coords) < 2:
             return
+        props = {"osm_id": f"w{w.id}", "waterway": ww, "name": w.tags.get("name")}
+        # culverts (tunnel=culvert, or below ground) and a mapped width tell road crossings apart (bridge inference)
+        for key in ("tunnel", "layer", "width"):
+            if w.tags.get(key):
+                props[key] = w.tags.get(key)
         self.features.append({
             "type": "Feature",
-            "properties": {
-                "osm_id": f"w{w.id}",
-                "waterway": ww,
-                "name": w.tags.get("name"),
-            },
+            "properties": props,
             "geometry": {"type": "LineString", "coordinates": coords},
         })
 

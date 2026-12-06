@@ -1,0 +1,313 @@
+{
+  "source": "NOSEPT 2022 Table 12.8, Inventory of National and Provincial Bridges, Negros Occidental, 2021 (Provincial Engineer's Office and DPWH I-IV)",
+  "note": "Bacolod City is not in the table. Provincial lengths are kept as printed (values below 1 in a column headed ln.m.).",
+  "lgus": {
+    "bacolod": null,
+    "bago": {
+      "national": 12,
+      "national_m": 743.0,
+      "national_m_by_type": {
+        "concrete": 621.0,
+        "steel": 122.0
+      },
+      "provincial_by_type": {}
+    },
+    "binalbagan": {
+      "national": 8,
+      "national_m": 490.52,
+      "national_m_by_type": {
+        "concrete": 490.52
+      },
+      "provincial_by_type": {
+        "concrete": 0.05,
+        "overflow": 0.12
+      }
+    },
+    "cadiz": {
+      "national": 7,
+      "national_m": 258.12,
+      "national_m_by_type": {
+        "concrete": 258.12
+      },
+      "provincial_by_type": {}
+    },
+    "calatrava": {
+      "national": 0,
+      "national_m": 0.0,
+      "national_m_by_type": {},
+      "provincial_by_type": {
+        "concrete": 0.04,
+        "steel": 0.03,
+        "overflow": 0.04
+      }
+    },
+    "candoni": {
+      "national": 10,
+      "national_m": 270.92,
+      "national_m_by_type": {
+        "concrete": 124.92,
+        "steel": 146.0
+      },
+      "provincial_by_type": {
+        "concrete": 0.04,
+        "steel": 0.06,
+        "overflow": 0.03
+      }
+    },
+    "cauayan": {
+      "national": 21,
+      "national_m": 583.46,
+      "national_m_by_type": {
+        "concrete": 451.96,
+        "steel": 131.5
+      },
+      "provincial_by_type": {
+        "concrete": 0.04,
+        "overflow": 0.07
+      }
+    },
+    "enrique-b-magalona": {
+      "national": 4,
+      "national_m": 176.5,
+      "national_m_by_type": {
+        "concrete": 176.5
+      },
+      "provincial_by_type": {}
+    },
+    "escalante": {
+      "national": 1,
+      "national_m": 66.0,
+      "national_m_by_type": {
+        "concrete": 66.0
+      },
+      "provincial_by_type": {}
+    },
+    "himamaylan": {
+      "national": 8,
+      "national_m": 529.8,
+      "national_m_by_type": {
+        "concrete": 529.8
+      },
+      "provincial_by_type": {}
+    },
+    "hinigaran": {
+      "national": 4,
+      "national_m": 270.62,
+      "national_m_by_type": {
+        "concrete": 270.62
+      },
+      "provincial_by_type": {
+        "concrete": 0.07,
+        "steel": 0.01,
+        "overflow": 0.04,
+        "timber": 0.02
+      }
+    },
+    "hinoba-an": {
+      "national": 16,
+      "national_m": 373.6,
+      "national_m_by_type": {
+        "concrete": 300.7,
+        "steel": 72.9
+      },
+      "provincial_by_type": {}
+    },
+    "ilog": {
+      "national": 5,
+      "national_m": 70.3,
+      "national_m_by_type": {
+        "concrete": 70.3
+      },
+      "provincial_by_type": {
+        "concrete": 0.08,
+        "steel": 0.23
+      }
+    },
+    "isabela": {
+      "national": 6,
+      "national_m": 348.3,
+      "national_m_by_type": {
+        "concrete": 8.9,
+        "steel": 339.4
+      },
+      "provincial_by_type": {
+        "concrete": 0.1,
+        "overflow": 0.13
+      }
+    },
+    "kabankalan": {
+      "national": 21,
+      "national_m": 957.4,
+      "national_m_by_type": {
+        "concrete": 758.3,
+        "steel": 199.1
+      },
+      "provincial_by_type": {}
+    },
+    "la-carlota": {
+      "national": 5,
+      "national_m": 85.0,
+      "national_m_by_type": {
+        "concrete": 85.0
+      },
+      "provincial_by_type": {}
+    },
+    "la-castellana": {
+      "national": 10,
+      "national_m": 351.0,
+      "national_m_by_type": {
+        "concrete": 250.1,
+        "steel": 100.9
+      },
+      "provincial_by_type": {
+        "concrete": 0.01,
+        "steel": 0.04,
+        "overflow": 0.19
+      }
+    },
+    "manapla": {
+      "national": 5,
+      "national_m": 115.6,
+      "national_m_by_type": {
+        "concrete": 115.6
+      },
+      "provincial_by_type": {
+        "concrete": 0.04,
+        "steel": 0.02,
+        "overflow": 0.1
+      }
+    },
+    "moises-padilla": {
+      "national": 0,
+      "national_m": 0.0,
+      "national_m_by_type": {},
+      "provincial_by_type": {
+        "concrete": 0.1,
+        "bailey": 0.02
+      }
+    },
+    "murcia": {
+      "national": 13,
+      "national_m": 433.03,
+      "national_m_by_type": {
+        "concrete": 433.03
+      },
+      "provincial_by_type": {
+        "concrete": 0.26,
+        "steel": 0.06,
+        "bailey": 0.02,
+        "overflow": 0.11
+      }
+    },
+    "pontevedra": {
+      "national": 4,
+      "national_m": 347.0,
+      "national_m_by_type": {
+        "concrete": 347.0
+      },
+      "provincial_by_type": {
+        "concrete": 0.03
+      }
+    },
+    "pulupandan": {
+      "national": 0,
+      "national_m": 0.0,
+      "national_m_by_type": {},
+      "provincial_by_type": {
+        "concrete": 0.01,
+        "steel": 0.02
+      }
+    },
+    "sagay": {
+      "national": 6,
+      "national_m": 388.0,
+      "national_m_by_type": {
+        "concrete": 388.0
+      },
+      "provincial_by_type": {
+        "concrete": 0.02,
+        "overflow": 0.1
+      }
+    },
+    "salvador-benedicto": {
+      "national": 10,
+      "national_m": 271.0,
+      "national_m_by_type": {
+        "concrete": 18.0,
+        "steel": 253.0
+      },
+      "provincial_by_type": {}
+    },
+    "san-carlos": {
+      "national": 10,
+      "national_m": 324.0,
+      "national_m_by_type": {
+        "concrete": 270.0,
+        "steel": 54.0
+      },
+      "provincial_by_type": {}
+    },
+    "san-enrique": {
+      "national": 5,
+      "national_m": 270.0,
+      "national_m_by_type": {
+        "concrete": 270.0
+      },
+      "provincial_by_type": {
+        "concrete": 0.02,
+        "overflow": 0.02
+      }
+    },
+    "silay": {
+      "national": 7,
+      "national_m": 189.64,
+      "national_m_by_type": {
+        "concrete": 189.64
+      },
+      "provincial_by_type": {}
+    },
+    "sipalay": {
+      "national": 15,
+      "national_m": 473.1,
+      "national_m_by_type": {
+        "concrete": 320.8,
+        "steel": 152.3
+      },
+      "provincial_by_type": {}
+    },
+    "talisay": {
+      "national": 12,
+      "national_m": 553.92,
+      "national_m_by_type": {
+        "concrete": 488.72,
+        "steel": 65.2
+      },
+      "provincial_by_type": {}
+    },
+    "toboso": {
+      "national": 0,
+      "national_m": 0.0,
+      "national_m_by_type": {},
+      "provincial_by_type": {}
+    },
+    "valladolid": {
+      "national": 3,
+      "national_m": 47.0,
+      "national_m_by_type": {
+        "concrete": 47.0
+      },
+      "provincial_by_type": {
+        "concrete": 0.04,
+        "bailey": 0.02
+      }
+    },
+    "victorias": {
+      "national": 4,
+      "national_m": 113.2,
+      "national_m_by_type": {
+        "concrete": 113.2
+      },
+      "provincial_by_type": {}
+    }
+  }
+}

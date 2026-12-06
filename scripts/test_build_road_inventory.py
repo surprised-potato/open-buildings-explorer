@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Unit tests for the road inventory: tag parsing, source flags, junction splitting, junction control, edge link."""
+"""Unit tests for the road inventory: tag parsing, source flags, junction splitting, junction control, edge link,
+inferred bridges and the NOSEPT bridge table parser."""
 
 from __future__ import annotations
 
@@ -14,7 +15,11 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from build_road_inventory import (  # noqa: E402
+    Waterways,
     attributes,
+    bridge_summary,
+    bridges,
+    infer_bridges,
     columnar,
     jurisdiction,
     junctions,
@@ -139,6 +144,107 @@ class Columnar(unittest.TestCase):
         # halfway point and bounding box for zooming to a segment
         self.assertAlmostEqual(cols["lon"][0], 123.0015, places=6)
         self.assertEqual((cols["x0"][0], cols["x1"][0], cols["y0"][0]), (123.001, 123.002, 10.0))
+
+
+
+def water(kind: str, lon: float, **props: str) -> dict:
+    """A north-south waterway line crossing the test roads (which run east along lat 10.0) at `lon`."""
+    return {"type": "Feature", "properties": {"waterway": kind, "name": props.pop("name", ""), **props},
+            "geometry": {"type": "LineString", "coordinates": [[lon, 9.999], [lon, 10.001]]}}
+
+
+class InferredBridges(unittest.TestCase):
+    def setUp(self):
+        self.lat0 = 10.0
+
+    def infer(self, tags: dict[str, str], features: list[dict], nodes=(0, 3)):
+        segs = split_ways([way(1, list(nodes), tags)])
+        spans, culverts = infer_bridges(segs, Waterways(features, self.lat0))
+        return segs, spans, culverts
+
+    def test_river_crossing_becomes_an_inferred_bridge(self):
+        segs, spans, culverts = self.infer({"highway": "residential"}, [water("river", 123.0015, name="Lupit")])
+        self.assertEqual(len(spans), 1)
+        self.assertEqual((spans[0]["waterway"], spans[0]["waterway_name"]), ("river", "Lupit"))
+        self.assertAlmostEqual(spans[0]["length_m"], 24.0, delta=0.5)
+        self.assertTrue(segs[0].attrs.bridge_inferred)
+        self.assertEqual(culverts, 0)
+        row = segment_row(0, segs[0], "")
+        self.assertEqual((row["bridge"], row["bridge_src"]), (1, "inferred"))
+        b = bridges(segs, [""], spans)
+        self.assertEqual((b[0]["src"], b[0]["name"]), ("inferred", "Lupit bridge"))
+        self.assertEqual(len(b[0]["lines"][0]) >= 2, True)
+
+    def test_mapped_width_sets_the_span(self):
+        _, spans, _ = self.infer({"highway": "primary"}, [water("river", 123.0015, width="40")])
+        self.assertAlmostEqual(spans[0]["length_m"], 48.0, delta=0.5)
+
+    def test_stream_under_a_minor_road_is_a_culvert_under_a_major_road_a_bridge(self):
+        segs, spans, culverts = self.infer({"highway": "residential"}, [water("stream", 123.0015)])
+        self.assertEqual((len(spans), culverts), (0, 1))
+        self.assertTrue(segs[0].attrs.culvert)
+        self.assertEqual(segment_row(0, segs[0], "")["culvert"], 1)
+        _, spans, culverts = self.infer({"highway": "secondary"}, [water("stream", 123.0015)])
+        self.assertEqual((len(spans), culverts), (1, 0))
+
+    def test_culverted_waterway_and_drains_make_no_bridge(self):
+        _, spans, culverts = self.infer({"highway": "primary"}, [water("river", 123.0015, tunnel="culvert"),
+                                                               water("canal", 123.0025, layer="-1"),
+                                                               water("drain", 123.0005)])
+        self.assertEqual((len(spans), culverts), (0, 3))
+
+    def test_tagged_bridges_fords_and_tracks_are_left_alone(self):
+        for tags in ({"highway": "primary", "bridge": "yes"}, {"highway": "residential", "ford": "yes"},
+                     {"highway": "track"}):
+            _, spans, culverts = self.infer(tags, [water("river", 123.0015)])
+            self.assertEqual((len(spans), culverts), (0, 0), tags)
+
+    def test_crossing_next_to_an_osm_bridge_is_that_bridge(self):
+        # an OSM bridge way over nodes 1-2 and the approach road 0-1 and 2-3; the river crosses at the bridge's
+        # end, within the snapping distance of the approach segment
+        ways = [way(1, [0, 1], {"highway": "primary"}), way(2, [1, 2], {"highway": "primary", "bridge": "yes"}),
+                way(3, [2, 3], {"highway": "primary"})]
+        segs = split_ways(ways)
+        spans, _ = infer_bridges(segs, Waterways([water("river", 123.00195)], self.lat0))
+        self.assertEqual(spans, [])
+
+    def test_crossings_close_together_merge(self):
+        _, spans, _ = self.infer({"highway": "primary"}, [water("river", 123.0015), water("canal", 123.00165)])
+        self.assertEqual(len(spans), 1)
+        self.assertEqual(spans[0]["waterway"], "river")
+        self.assertGreater(spans[0]["length_m"], 24.0)
+
+    def test_summary_compares_with_nosept(self):
+        summ = bridge_summary([{"src": "osm", "juris": "national", "length_m": 100.0},
+                               {"src": "inferred", "juris": "city", "length_m": 24.0}], 3, "hinigaran")
+        self.assertEqual((summ["bridges_osm"], summ["bridges_inferred"], summ["culverts"]), (1, 1, 3))
+        self.assertEqual((summ["bridges_national"], summ["bridges_national_m"]), (1, 100.0))
+        self.assertEqual(summ["nosept"]["national"], 4)
+        self.assertIsNone(bridge_summary([], 0, "bacolod")["nosept"])
+
+
+class NoseptBridgeTable(unittest.TestCase):
+    SAMPLE = """Table 12.8
+Inventory of National and Provincial Bridges
+Negros Occidental, 2021
+  No.                 City/ Municipality                           Number of Bridges                                   Length (ln.m.) by Classification (National)                         Length (ln.m.) by Classification (Provincial)
+                                                        National      Provincial          Total             Concrete    Steel       Bailey    Overflow     Timber     Total     Concrete      Steel      Bailey    Overflow      Timber    Total
+   1    Bago                                                 12                             12               621.00    122.00                                        743.00
+  11    Hinigaran                                             4                             4                270.62                                                  270.62       0.07        0.01                    0.04        0.02     0.14
+  19    M. Padilla                                                                          0                                                                          0.00       0.10                    0.02                             0.12
+                          TOTAL                              232                           232              7,463.73   1,636.30                                      9,100.03     0.95        0.47        0.06        0.95        0.02     2.45
+"""
+
+    def test_parses_counts_and_lengths_by_column(self):
+        from parse_nosept_bridges import parse_table
+
+        rows, problems = parse_table(self.SAMPLE)
+        self.assertEqual(problems, [])
+        self.assertEqual(rows["bago"], {"national": 12, "national_m": 743.0,
+                                        "national_m_by_type": {"concrete": 621.0, "steel": 122.0}, "provincial_by_type": {}})
+        self.assertEqual(rows["hinigaran"]["national"], 4)
+        self.assertEqual(rows["hinigaran"]["provincial_by_type"], {"concrete": 0.07, "steel": 0.01, "overflow": 0.04, "timber": 0.02})
+        self.assertEqual(rows["moises-padilla"]["national"], 0)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
 """Road inventory for one place: every OSM road segment with its attributes, plus junctions, and the link
 from each simulation edge (mobility_network.bin) to its inventory segment.
 
-Source: the Geofabrik OSM snapshot (data/osm/<region>/roads.json, transport.json, minor_roads.json); no live
-fetches. Two kinds of segment, in this order:
+Source: the Geofabrik OSM snapshot (data/osm/<region>/roads.json, transport.json, minor_roads.json,
+waterways.geojson for inferred bridges), config/nosept_bridges_2021.json for the bridge check; no live fetches. Two kinds of segment, in this order:
   simulation roads  roads.json (motorway to living_street): split at junctions with the same rule as
                     vendor/trafficsim/osm_import.build_graph, speed and capacity from its functions, so the
                     inventory and the simulation always agree. Column sim = 1.
@@ -22,6 +22,7 @@ Outputs (public/data/<place>/):
   road_inventory.json           columnar segment table, summaries (km by class / surface / jurisdiction,
                                 per barangay), bridges, data gaps
   road_junctions.geojson        junctions (3+ legs) with control type and simulation node
+  road_bridges.geojson          one MultiLineString per bridge span (OSM and inferred), for the map and 3D decks
   mobility_edge_inventory.json  per simulation edge: inventory segment and direction (-1 = unmatched)
 
 Run: uv run python scripts/build_road_inventory.py --place bacolod
@@ -36,7 +37,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -51,6 +52,7 @@ import service_roads  # noqa: E402
 SIM_TAG = "obx:sim"  # marks a service way the simulation uses (set here, never in OSM)
 
 REGION_OSM = REPO_ROOT / "data" / "osm" / "negros-occidental"
+NOSEPT_BRIDGES = REPO_ROOT / "config" / "nosept_bridges_2021.json"
 CLIP_MARGIN_DEG = 0.01
 SIGNAL_SNAP_M = 25.0  # same radius export_trafficsim_network.apply_signal_delay uses
 EDGE_MATCH_M = 15.0
@@ -161,6 +163,9 @@ class Attributes:
     roundabout: bool
     cap_dir: float
     extra: dict[str, Any] = field(default_factory=dict)
+    # set by infer_bridges on single segments (segments of a way share one Attributes, so they get a copy)
+    bridge_inferred: bool = False
+    culvert: bool = False
 
     @property
     def confidence(self) -> int:
@@ -450,7 +455,7 @@ def summarize(segments: list[Segment], brgy: list[str], juncs: list[dict[str, An
             "km_by_class": km((s.attrs.hw, s.length_m) for s in segs),
             "km_paved": round(sum(s.length_m for s in segs if s.attrs.paved) / 1000.0, 2),
             "km_unpaved": round(sum(s.length_m for s in segs if s.attrs.paved is False) / 1000.0, 2),
-            "bridges": sum(1 for s in segs if s.attrs.bridge),
+            "bridges": sum(1 for s in segs if s.attrs.bridge or s.attrs.bridge_inferred),
         }
     gaps = {f: round(sum(s.length_m for s in segments if getattr(s.attrs, f + "_src") != "osm") / max(total_m, 1), 3)
             for f in ("lanes", "speed", "surface", "width", "juris")}
@@ -475,8 +480,12 @@ def summarize(segments: list[Segment], brgy: list[str], juncs: list[dict[str, An
     }
 
 
-def bridges(segments: list[Segment], brgy: list[str]) -> list[dict[str, Any]]:
-    """Bridge segments merged per way (one OSM bridge way is usually one structure)."""
+def bridges(segments: list[Segment], brgy: list[str], inferred: list[dict[str, Any]] | None = None,
+            waterways: "Waterways | None" = None) -> list[dict[str, Any]]:
+    """OSM bridge segments merged per way (one OSM bridge way is usually one structure), then the inferred spans.
+
+    Every entry has `src` (osm | inferred), `lines` (its span geometry, one polyline per segment) and the waterway
+    it crosses when one is found (`waterway`, `waterway_name`)."""
     per_way: dict[int, list[int]] = defaultdict(list)
     for i, s in enumerate(segments):
         if s.attrs.bridge:
@@ -485,12 +494,173 @@ def bridges(segments: list[Segment], brgy: list[str]) -> list[dict[str, Any]]:
     for way, idx in per_way.items():
         a = segments[idx[0]].attrs
         mid = segments[idx[len(idx) // 2]].coords[len(segments[idx[len(idx) // 2]].coords) // 2]
+        lines = [[[round(x, 6), round(y, 6)] for x, y in segments[i].coords] for i in idx]
+        ww = waterways.crossed(lines) if waterways else None
         out.append({"way": way, "name": a.bridge_name or (f"{a.name} bridge" if a.name else ""),
                     "name_src": "osm" if a.bridge_name else "derived", "road": a.name,
                     "class": a.hw, "length_m": round(sum(segments[i].length_m for i in idx), 1), "lanes": a.lanes,
                     "width_m": a.width_m, "barangay": brgy[idx[0]], "lon": round(mid[0], 6), "lat": round(mid[1], 6),
-                    "segments": idx})
+                    "segments": idx, "src": "osm", "juris": a.juris, "lines": lines,
+                    "waterway": ww["waterway"] if ww else "", "waterway_name": (ww or {}).get("name") or ""})
+    for b in inferred or []:
+        s = segments[b["seg"]]
+        a = s.attrs
+        line = b["line"]
+        mid = line[len(line) // 2]
+        name = f"{b['waterway_name']} bridge" if b["waterway_name"] else (f"{a.name} bridge" if a.name else "")
+        out.append({"way": s.way, "name": name, "name_src": "derived", "road": a.name, "class": a.hw,
+                    "length_m": b["length_m"], "lanes": a.lanes, "width_m": a.width_m, "barangay": brgy[b["seg"]],
+                    "lon": round(mid[0], 6), "lat": round(mid[1], 6), "segments": [b["seg"]], "src": "inferred",
+                    "juris": a.juris, "lines": [line], "waterway": b["waterway"], "waterway_name": b["waterway_name"]})
     return sorted(out, key=lambda b: -b["length_m"])
+
+
+# ---------------------------------------------------------------- inferred bridges
+
+INFER_SKIP_HW = {"track", "path", "footway", "cycleway", "steps", "bridleway"}
+STREAM_BRIDGE_HW = set(MAJOR)  # a stream under a major road is bridged; under a minor road it is a culvert
+SPAN_DEFAULT_M = {"river": 24.0, "canal": 10.0, "stream": 8.0}
+APPROACH_M = 4.0  # added each side of a mapped waterway width
+MERGE_M = 30.0  # crossings this close along one segment are one structure
+NEAR_OSM_BRIDGE_M = 15.0  # a crossing this close to an OSM bridge is that bridge
+CULVERT_TUNNEL = {"culvert", "yes", "covered", "flooded"}
+
+
+class Waterways:
+    """OSM waterway lines in local metres, with a spatial index, for finding where roads cross them."""
+
+    def __init__(self, features: list[dict[str, Any]], lat0: float) -> None:
+        from shapely.geometry import LineString
+        from shapely.strtree import STRtree
+
+        self.kx = 111_320.0 * math.cos(math.radians(lat0))
+        self.ky = 110_540.0
+        self.lines = []
+        self.props: list[dict[str, Any]] = []
+        for f in features:
+            g = f.get("geometry") or {}
+            p = f.get("properties") or {}
+            if g.get("type") != "LineString" or p.get("waterway") not in ("river", "canal", "stream", "drain"):
+                continue
+            self.lines.append(LineString([self.xy(c) for c in g["coordinates"]]))
+            lt = str(p.get("layer") or "0").strip()
+            layer = int(lt) if lt.lstrip("+-").isdigit() else 0
+            self.props.append({"waterway": p["waterway"], "name": p.get("name") or "",
+                               "culvert": str(p.get("tunnel") or "") in CULVERT_TUNNEL or layer < 0,
+                               "width_m": parse_width_m(str(p.get("width") or "")) or 0.0})
+        self.tree = STRtree(self.lines)
+
+    def xy(self, c: Iterable[float]) -> tuple[float, float]:
+        lon, lat = list(c)[:2]
+        return (lon * self.kx, lat * self.ky)
+
+    def lonlat(self, x: float, y: float) -> list[float]:
+        return [round(x / self.kx, 6), round(y / self.ky, 6)]
+
+    def crossed(self, lines: list[list[list[float]]]) -> dict[str, Any] | None:
+        """The waterway a bridge's lines cross (rivers first), or None."""
+        from shapely.geometry import LineString
+
+        best = None
+        for ln in lines:
+            if len(ln) < 2:
+                continue
+            g = LineString([self.xy(c) for c in ln])
+            for k in self.tree.query(g.buffer(10)):
+                p = self.props[int(k)]
+                # rivers first, and a named waterway before an unnamed one of the same class
+                rank = ("river", "canal", "stream", "drain").index(p["waterway"]) * 2 + (0 if p["name"] else 1)
+                if best is None or rank < best[0]:
+                    best = (rank, p)
+        return best[1] if best else None
+
+
+def _points(geom: Any) -> list[Any]:
+    if geom.is_empty:
+        return []
+    if geom.geom_type == "Point":
+        return [geom]
+    if hasattr(geom, "geoms"):
+        return [p for g in geom.geoms for p in _points(g)]
+    if geom.geom_type == "LineString":  # overlapping (rare): its midpoint
+        return [geom.interpolate(0.5, normalized=True)]
+    return []
+
+
+def infer_bridges(segments: list[Segment], ww: Waterways) -> tuple[list[dict[str, Any]], int]:
+    """Bridges OSM does not tag: road segments crossing a river or canal (or a stream under a major road) with no
+    bridge, tunnel or ford tag and no culvert on the waterway. Minor stream and drain crossings, and culverted
+    waterways, are counted as culverts. Marks segments (bridge_inferred / culvert) and returns the spans
+    ({seg, d0, d1, length_m, line, waterway, waterway_name}) and the number of culvert crossings."""
+    from shapely.geometry import LineString, Point
+    from shapely.ops import substring
+    from shapely.strtree import STRtree
+
+    osm_bridges = [LineString([ww.xy(c) for c in s.coords]) for s in segments if s.attrs.bridge and len(s.coords) >= 2]
+    osm_tree = STRtree(osm_bridges) if osm_bridges else None
+    spans: list[dict[str, Any]] = []
+    culverts = 0
+    for i, s in enumerate(segments):
+        a = s.attrs
+        if a.hw in INFER_SKIP_HW or a.bridge or a.tunnel or s.tags.get("ford", "no") not in ("no", "") or len(s.coords) < 2:
+            continue
+        line = LineString([ww.xy(c) for c in s.coords])
+        hits: list[tuple[float, float, dict[str, Any]]] = []  # (distance along, span length, waterway)
+        seg_culvert = False
+        for k in ww.tree.query(line):
+            p = ww.props[int(k)]
+            for pt in _points(line.intersection(ww.lines[int(k)])):
+                if osm_tree is not None and any(osm_bridges[int(j)].distance(pt) <= NEAR_OSM_BRIDGE_M
+                                                for j in osm_tree.query(Point(pt.x, pt.y).buffer(NEAR_OSM_BRIDGE_M))):
+                    continue
+                major = a.hw.removesuffix("_link") in STREAM_BRIDGE_HW
+                if p["culvert"] or p["waterway"] == "drain" or (p["waterway"] == "stream" and not major):
+                    culverts += 1
+                    seg_culvert = True
+                    continue
+                span = p["width_m"] + 2 * APPROACH_M if p["width_m"] else SPAN_DEFAULT_M[p["waterway"]]
+                hits.append((line.project(pt), span, p))
+        if seg_culvert:
+            s.attrs = a = replace(a, culvert=True)
+        if not hits:
+            continue
+        hits.sort(key=lambda h: h[0])
+        groups: list[list[tuple[float, float, dict[str, Any]]]] = [[hits[0]]]
+        for h in hits[1:]:
+            if h[0] - groups[-1][-1][0] <= MERGE_M:
+                groups[-1].append(h)
+            else:
+                groups.append([h])
+        for g in groups:
+            d0 = max(0.0, min(d - L / 2 for d, L, _ in g))
+            d1 = min(line.length, max(d + L / 2 for d, L, _ in g))
+            if d1 - d0 < 1.0:
+                continue
+            best = min(g, key=lambda h: ("river", "canal", "stream").index(h[2]["waterway"]))[2]
+            part = substring(line, d0, d1)
+            spans.append({"seg": i, "d0": round(d0, 1), "d1": round(d1, 1), "length_m": round(d1 - d0, 1),
+                          "line": [ww.lonlat(x, y) for x, y in part.coords],
+                          "waterway": best["waterway"], "waterway_name": best["name"]})
+        s.attrs = replace(a, bridge_inferred=True)
+    return spans, culverts
+
+
+def bridge_summary(bridge_list: list[dict[str, Any]], culverts: int, slug: str) -> dict[str, Any]:
+    """Counts by source, bridges on national roads, and NOSEPT 2021's national bridge inventory for comparison."""
+    national = [b for b in bridge_list if b.get("juris") == "national"]
+    out: dict[str, Any] = {
+        "bridges_osm": sum(1 for b in bridge_list if b["src"] == "osm"),
+        "bridges_inferred": sum(1 for b in bridge_list if b["src"] == "inferred"),
+        "culverts": culverts,
+        "bridges_national": len(national),
+        "bridges_national_m": round(sum(b["length_m"] for b in national), 1),
+        "nosept": None,
+    }
+    if NOSEPT_BRIDGES.exists():
+        ref = json.loads(NOSEPT_BRIDGES.read_text(encoding="utf-8"))["lgus"].get(slug)
+        if ref:
+            out["nosept"] = {"national": ref["national"], "national_m": ref["national_m"], "year": 2021}
+    return out
 
 
 # ---------------------------------------------------------------- outputs
@@ -502,7 +672,7 @@ COLUMNS = ("way", "hw", "name", "ref", "juris", "juris_src", "oneway", "lanes", 
            "layer", "bridge_name", "cap_dir", "length_m", "brgy", "conf", "sim", "subtype", "access", *LANE_COLUMNS,
            "lon", "lat", "x0", "y0", "x1", "y1")
 STRING_COLUMNS = {"hw", "name", "ref", "juris", "juris_src", "lanes_src", "speed_src", "surface", "surface_src",
-                  "width_src", "sidewalk", "lit", "bridge_name", "brgy", "subtype", "access", "turn_fwd", "turn_bwd",
+                  "width_src", "sidewalk", "lit", "bridge_name", "bridge_src", "brgy", "subtype", "access", "turn_fwd", "turn_bwd",
                   "friction", "area"}
 
 
@@ -512,8 +682,9 @@ def segment_row(i: int, s: Segment, brgy: str) -> dict[str, Any]:
             "oneway": a.oneway, "lanes": a.lanes, "lanes_src": a.lanes_src, "lanes_dir": a.lanes_dir,
             "speed_kmh": a.speed_kmh, "speed_src": a.speed_src, "surface": a.surface, "surface_src": a.surface_src,
             "paved": -1 if a.paved is None else int(a.paved), "width_m": a.width_m, "width_src": a.width_src,
-            "sidewalk": a.sidewalk, "lit": a.lit, "bridge": int(a.bridge), "tunnel": int(a.tunnel), "layer": a.layer,
-            "bridge_name": a.bridge_name, "cap_dir": a.cap_dir, "length_m": s.length_m, "brgy": brgy,
+            "sidewalk": a.sidewalk, "lit": a.lit, "bridge": int(a.bridge or a.bridge_inferred), "tunnel": int(a.tunnel),
+            "layer": a.layer, "bridge_name": a.bridge_name,
+            "bridge_src": "osm" if a.bridge else "inferred" if a.bridge_inferred else "", "culvert": int(a.culvert), "cap_dir": a.cap_dir, "length_m": s.length_m, "brgy": brgy,
             "conf": a.confidence, "sim": int(a.sim), "subtype": a.subtype, "access": a.access,
             **{c: a.extra.get(c, "" if c in STRING_COLUMNS else 0) for c in LANE_COLUMNS}, **segment_position(s)}
 
@@ -594,6 +765,11 @@ def segment_position(s: Segment) -> dict[str, float]:
     return {"lon": r(mid[0]), "lat": r(mid[1]), "x0": r(min(xs)), "y0": r(min(ys)), "x1": r(max(xs)), "y1": r(max(ys))}
 
 
+# In the map tiles (and the inspector) but not the JSON table: bridges[] already lists each bridge's source and
+# segments, and two more per-segment columns cost ~0.1 MB on a city the size of Bacolod.
+TILE_ONLY_COLUMNS = ("bridge_src", "culvert")
+
+
 def columnar(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Column arrays; string columns are dictionary-encoded ({values, index}) to keep the file small."""
     cols: dict[str, Any] = {}
@@ -614,6 +790,10 @@ def write_pmtiles(rows: list[dict[str, Any]], segments: list[Segment], out: Path
         with src.open("w", encoding="utf-8") as fh:
             for r, s in zip(rows, segments):
                 props = {k: v for k, v in r.items() if k not in ("lon", "lat", "x0", "y0", "x1", "y1")}
+                # rare flags only where set: vector tiles store a key per feature, and most roads are neither
+                for k in TILE_ONLY_COLUMNS:
+                    if not props.get(k):
+                        props.pop(k, None)
                 fh.write(json.dumps({"type": "Feature", "properties": props,
                                      "geometry": {"type": "LineString", "coordinates": [[round(x, 7), round(y, 7)] for x, y in s.coords]}},
                                     ensure_ascii=False, separators=(",", ":")) + "\n")
@@ -684,8 +864,21 @@ def build(place: Place, osm_dir: Path, state_dir: Path | None) -> dict[str, Any]
                 sg.attrs.sim = False
                 sg.attrs.cap_dir = 0.0
                 sg.attrs.extra.update(cap_fwd=0.0, cap_bwd=0.0)
+    ww_path = osm_dir / "waterways.geojson"
+    waterways = Waterways(json.loads(ww_path.read_text(encoding="utf-8"))["features"], lat0) if ww_path.exists() else None
+    spans, culverts = infer_bridges(segments, waterways) if waterways else ([], 0)
     rows = [segment_row(i, sg, b) for i, (sg, b) in enumerate(zip(segments, brgy))]
     write_pmtiles(rows, segments, out / "road_inventory.pmtiles")
+    bridge_list = bridges(segments, brgy, spans, waterways)
+    (out / "road_bridges.geojson").write_text(json.dumps({
+        "type": "FeatureCollection",
+        "features": [{"type": "Feature", "geometry": {"type": "MultiLineString", "coordinates": b["lines"]},
+                      "properties": {"id": k, "way": b["way"], "src": b["src"], "name": b["name"], "road": b["road"],
+                                     "class": b["class"], "width_m": b["width_m"], "lanes": b["lanes"], "juris": b["juris"],
+                                     "length_m": b["length_m"], "waterway": b["waterway"], "waterway_name": b["waterway_name"],
+                                     "segments": b["segments"]}}
+                     for k, b in enumerate(bridge_list)],
+    }, separators=(",", ":"), ensure_ascii=False) + "\n", encoding="utf-8")
 
     (out / "road_junctions.geojson").write_text(json.dumps({
         "type": "FeatureCollection",
@@ -695,6 +888,7 @@ def build(place: Place, osm_dir: Path, state_dir: Path | None) -> dict[str, Any]
 
     summary = summarize(segments, brgy, juncs)
     summary["lanes_qa"] = lanes_qa(segments)
+    summary.update(bridge_summary(bridge_list, culverts, place.slug))
     payload = {
         "version": 1,
         "place": place.slug,
@@ -705,11 +899,13 @@ def build(place: Place, osm_dir: Path, state_dir: Path | None) -> dict[str, Any]
             "roads are listed too (sim = 0) but are not simulated; footways and paths are not included.",
             "Values with source 'default' are assumed from the road class; 'derived' are computed from other tags.",
             "Untagged lanes default to 1 per direction, the same rule the simulation uses for capacity.",
-            "Bridges are OSM bridge=* ways, so flyovers and viaducts are included.",
+            "Bridges are OSM bridge=* ways (so flyovers and viaducts are included) plus inferred bridges: roads "
+            "crossing a river or canal, or a stream under a major road, with no bridge, tunnel, ford or culvert "
+            "tag. Inferred spans are estimated (mapped waterway width plus approaches, else a default by class).",
             "Jurisdiction comes from the DPWH designation tag where mapped, otherwise from class and route number.",
         ],
         "summary": summary,
-        "bridges": bridges(segments, brgy),
+        "bridges": [{k: v for k, v in b.items() if k != "lines"} for b in bridge_list],
         "edge_link": link["match"] if link else None,
         "columns": columnar(rows),
     }
@@ -727,6 +923,8 @@ def main() -> int:
     state_dir = args.state_dir or ((REPO_ROOT / "build" / place.slug / "trafficsim_state") if ((REPO_ROOT / "build" / place.slug / "trafficsim_state") / "state.json").exists() else place.trafficsim_state or (REPO_ROOT / "build" / place.slug / "trafficsim_state"))
     payload = build(place, args.osm_dir, state_dir if (state_dir / "state.json").exists() else None)
     s = payload["summary"]
+    print(f"bridges: {s['bridges_osm']} OSM + {s['bridges_inferred']} inferred, {s['culverts']} culverts; "
+          f"{s['bridges_national']} on national roads ({s['bridges_national_m']} m), NOSEPT 2021: {s['nosept']}")
     print(f"{place.slug}: {s['segments']} segments, {s['km']} km, {len(payload['bridges'])} bridges, "
           f"{s['junctions']} junctions {s['junctions_by_control']}")
     print("km by class:", s["km_by_class"])
