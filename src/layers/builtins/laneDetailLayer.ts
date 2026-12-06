@@ -10,6 +10,7 @@ import type { LegendItem, TwinLayerDefinition } from '../types';
 import { ensurePlanData, getPlanState, subscribePlan } from '../../scenario/store';
 import { DATA_BASE } from '../../utils/appBase';
 import { decodeSegment } from '../../utils/roadInventory';
+import { raiseLayers } from '../layerOrder';
 import { getActiveSimulation, type MobilitySimulation } from '../../utils/mobilitySim';
 import type { MobilityDataset } from '../../utils/mobilityTypes';
 import {
@@ -582,7 +583,7 @@ function addWidthLayers(map: maplibregl.Map, theme: ArtTheme, lat: number, class
       },
     });
   }
-  for (const id of orderedLayerIds(map)) if (map.getLayer(id)) map.moveLayer(id);
+  raiseLayers(map, orderedLayerIds(map));
   if (map.getLayer('la-rail')) map.setPaintProperty('la-rail', 'line-color', RAIL[theme]);
   if (map.getLayer('la-fillet')) map.setPaintProperty('la-fillet', 'fill-color', ASPHALT[theme]);
   map.setLayoutProperty('la-plate', 'visibility', mapStates.get(map)?.visible ? 'visible' : 'none');
@@ -864,7 +865,7 @@ export const laneDetailLayer: TwinLayerDefinition = {
           state.ds = null;
           wire(map);
           setVisible(map, state.visible);
-          for (const id of orderedLayerIds(map)) if (map.getLayer(id)) map.moveLayer(id);
+          raiseLayers(map, orderedLayerIds(map));
           refreshLaneDetail(map);
         })
         .finally(() => {
@@ -884,7 +885,7 @@ export const laneDetailLayer: TwinLayerDefinition = {
       });
     }
     setVisible(map, visible);
-    for (const id of orderedLayerIds(map)) if (map.getLayer(id)) map.moveLayer(id);
+    raiseLayers(map, orderedLayerIds(map));
     if (visible) refreshLaneDetail(map);
     if (visible) applyTerrainBridges(map, state.ds);
     return [];

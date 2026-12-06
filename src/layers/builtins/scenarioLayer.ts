@@ -3,6 +3,7 @@ import type { LegendItem, TwinLayerDefinition } from '../types';
 import { planOverlay } from '../../scenario/store';
 import { laneDetailVisible } from './laneDetailLayer';
 import { CAT, HIGHLIGHT, NEUTRAL, STATUS } from '../../theme/palette';
+import { raiseLayers } from '../layerOrder';
 
 export const SCENARIO_SOURCE_ID = 'scenario-overlay';
 const LINE_ID = 'scenario-lines';
@@ -214,11 +215,9 @@ export const scenarioLayer: TwinLayerDefinition = {
     } else {
       updateScenarioOverlay(map);
     }
-    for (const id of LAYER_IDS) {
-      map.setLayoutProperty(id, 'visibility', visibility);
-      // keep the scenario drawing above the roads and buildings
-      map.moveLayer(id);
-    }
+    for (const id of LAYER_IDS) map.setLayoutProperty(id, 'visibility', visibility);
+    // keep the scenario drawing above the roads and buildings (and below the deck.gl vehicles)
+    raiseLayers(map, LAYER_IDS);
     // with the lane drawing on, close in it outlines edited and selected roads itself
     map.setLayerZoomRange(LINE_ID, 0, laneDetailVisible(map) ? 15.5 : 24);
     map.setPaintProperty(LINE_ID, 'line-opacity', opacity);
