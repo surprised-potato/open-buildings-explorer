@@ -92,6 +92,10 @@ export interface RoadBridgeFeature {
     waterway: string;
     waterway_name: string;
     segments: number[];
+    /** Lanes along / against the drawn line and the one-way direction (absent in spans built before the lane paint). */
+    lanes_fwd?: number;
+    lanes_bwd?: number;
+    oneway?: number;
   };
 }
 export interface RoadBridgeCollection {

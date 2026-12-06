@@ -6,9 +6,9 @@ import {
   PathLayer,
   ScatterplotLayer,
 } from '@deck.gl/layers';
-import { bridgeProfile, bridgesFor, chainLines, deckWidthM, type BridgeProfile } from '../../utils/bridgeProfile';
+import { bridgeProfile, bridgesFor, carriagewayM, chainLines, deckWidthM, lanePaint, laneSpec, offsetFrame, type BridgeProfile, type LanePaint } from '../../utils/bridgeProfile';
 import { decodeSegment, loadRoadInventory, type RoadBridgeCollection, type RoadBridgeFeature } from '../../utils/roadInventory';
-import { DECK } from '../../layers/roadArt/svg';
+import { ASPHALT, DECK } from '../../layers/roadArt/svg';
 import type {
   LayerStateEntry,
 } from '../../layers/types';
@@ -70,12 +70,27 @@ const BRIDGE_ROAD_LAYERS = ['roads', 'road-inventory', 'lane-detail'];
 /** Closest zoom-out at which the decks are drawn. */
 export const BRIDGE_3D_MIN_ZOOM = 14;
 
+/** Lane paint is drawn from this zoom (the dashes are a few metres long). */
+export const BRIDGE_PAINT_MIN_ZOOM = 16;
+
 interface DeckItem {
   f: RoadBridgeFeature;
   width: number;
   p: BridgeProfile;
+  paint: LanePaint;
 }
-let bridgeMemo: { key: unknown[]; items: DeckItem[]; piers: Array<{ position: [number, number, number]; height: number }>; at: number; incomplete: boolean } | null = null;
+type PaintLine = { path: [number, number, number][] };
+let bridgeMemo: {
+  key: unknown[];
+  items: DeckItem[];
+  piers: Array<{ position: [number, number, number]; height: number }>;
+  white: PaintLine[];
+  yellow: PaintLine[];
+  /** The carriageway in asphalt on the concrete deck (the concrete shows as kerbs either side). */
+  asphalt: Array<PaintLine & { width: number }>;
+  at: number;
+  incomplete: boolean;
+} | null = null;
 
 /** Deck profiles of every span, recomputed when the spans, terrain or exaggeration change (or the DEM was not loaded yet). */
 function bridgeDecks3d(fc: RoadBridgeCollection, exaggeration: number, sample: (lon: number, lat: number) => number | null) {
@@ -93,10 +108,19 @@ function bridgeDecks3d(fc: RoadBridgeCollection, exaggeration: number, sample: (
     const width = deckWidthM(f);
     for (const line of chainLines(f.geometry.coordinates)) {
       const p = bridgeProfile(line, width, ground);
-      if (p) items.push({ f, width, p });
+      if (p) items.push({ f, width, p, paint: lanePaint(p, laneSpec(f)) });
     }
   }
-  bridgeMemo = { key, items, piers: items.flatMap((d) => d.p.piers), at: now, incomplete };
+  bridgeMemo = {
+    key,
+    items,
+    piers: items.flatMap((d) => d.p.piers),
+    white: items.flatMap((d) => [...d.paint.edges, ...d.paint.dashes].map((path) => ({ path }))),
+    yellow: items.flatMap((d) => d.paint.centre.map((path) => ({ path }))),
+    asphalt: items.map((d) => ({ path: offsetFrame(d.p.frame, 0, 0.04), width: carriagewayM(d.f) })),
+    at: now,
+    incomplete,
+  };
   return bridgeMemo;
 }
 
@@ -164,7 +188,7 @@ export function buildDeckLayers(ctx: BuildDeckLayersContext) {
   if (snap.terrainEnabled && bridgeZoom >= BRIDGE_3D_MIN_ZOOM && BRIDGE_ROAD_LAYERS.some((id) => snap.layerState[id]?.visible)) {
     const fc = bridgesFor(PLACE_SLUG);
     if (fc && fc.features.length) {
-      const { items, piers } = bridgeDecks3d(fc, snap.terrainExaggeration, snap.sampleElevation);
+      const { items, piers, white, yellow, asphalt } = bridgeDecks3d(fc, snap.terrainExaggeration, snap.sampleElevation);
       const concrete = hexRgb(DECK[snap.theme === 'light' ? 'light' : 'dark']);
       const pick = (f: RoadBridgeFeature | undefined) => {
         const seg = f?.properties.segments[0];
@@ -203,6 +227,42 @@ export function buildDeckLayers(ctx: BuildDeckLayersContext) {
           pickable: true,
           onClick: (info) => pick((info.object as DeckItem | undefined)?.f),
         }),
+        ...(bridgeZoom >= BRIDGE_PAINT_MIN_ZOOM
+          ? [
+              new PathLayer<PaintLine & { width: number }>({
+                id: 'bridge-3d-asphalt',
+                data: asphalt,
+                getPath: (d) => d.path,
+                getWidth: (d) => d.width,
+                widthUnits: 'meters',
+                billboard: false,
+                getColor: [...hexRgb(ASPHALT[snap.theme === 'light' ? 'light' : 'dark']), 255] as [number, number, number, number],
+                pickable: false,
+              }),
+              new PathLayer<PaintLine>({
+                id: 'bridge-3d-paint-white',
+                data: white,
+                getPath: (d) => d.path,
+                getWidth: 0.15,
+                widthUnits: 'meters',
+                widthMinPixels: 1,
+                billboard: false,
+                getColor: [248, 250, 252, 235],
+                pickable: false,
+              }),
+              new PathLayer<PaintLine>({
+                id: 'bridge-3d-paint-centre',
+                data: yellow,
+                getPath: (d) => d.path,
+                getWidth: 0.15,
+                widthUnits: 'meters',
+                widthMinPixels: 1,
+                billboard: false,
+                getColor: [250, 204, 21, 255],
+                pickable: false,
+              }),
+            ]
+          : []),
         new PathLayer<{ path: [number, number, number][] }>({
           id: 'bridge-3d-rails',
           data: items.flatMap((d) => d.p.rails.map((path) => ({ path }))),

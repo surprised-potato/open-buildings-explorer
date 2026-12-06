@@ -61,7 +61,7 @@ import {
   type LatestSnapshot,
   type TwinViewportProps,
 } from './viewport/context';
-import { BRIDGE_3D_MIN_ZOOM, buildDeckLayers } from './viewport/deckLayers';
+import { BRIDGE_3D_MIN_ZOOM, BRIDGE_PAINT_MIN_ZOOM, buildDeckLayers } from './viewport/deckLayers';
 import { onBridgesLoaded } from '../utils/bridgeProfile';
 import { useMapInit } from './viewport/useMapInit';
 import { useBasemapTheme } from './viewport/useBasemapTheme';
@@ -727,11 +727,13 @@ export function TwinViewport({
     const redraw = () => overlayRef.current?.setProps({ layers: buildAllDeckLayers() });
     const off = onBridgesLoaded(redraw);
     if (!map) return off;
-    let above = map.getZoom() >= BRIDGE_3D_MIN_ZOOM;
+    // 0: no decks, 1: decks, 2: decks with lane paint
+    const band = () => (map.getZoom() >= BRIDGE_PAINT_MIN_ZOOM ? 2 : map.getZoom() >= BRIDGE_3D_MIN_ZOOM ? 1 : 0);
+    let last = band();
     const onZoom = () => {
-      const now = map.getZoom() >= BRIDGE_3D_MIN_ZOOM;
-      if (now !== above && latestRef.current.terrainEnabled) redraw();
-      above = now;
+      const now = band();
+      if (now !== last && latestRef.current.terrainEnabled) redraw();
+      last = now;
     };
     map.on('zoomend', onZoom);
     return () => {

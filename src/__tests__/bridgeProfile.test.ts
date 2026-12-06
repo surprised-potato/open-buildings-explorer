@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bridgeProfile, chainLines } from '../utils/bridgeProfile';
+import { bridgeProfile, chainLines, lanePaint } from '../utils/bridgeProfile';
 
 const LON0 = 122.85;
 const LAT0 = 10.27;
@@ -56,5 +56,37 @@ describe('bridge decks over terrain', () => {
     expect(chains).toHaveLength(1);
     expect(chains[0]).toHaveLength(4);
     expect(chainLines([[east(0), east(10)], [east(50), east(60)]])).toHaveLength(2);
+  });
+
+  describe('lane paint', () => {
+    // a 100 m span heading east: right of travel is south, so offsets show as latitude
+    const deck = bridgeProfile([east(0), east(100)], 14, () => 3)!;
+    const offsetM = (line: [number, number, number][]) => (line[0][1] - LAT0) * -110_540; // + = right (south)
+
+    it('puts a yellow centre line between the directions and white edge lines at the kerbs, on top of the deck', () => {
+      const p = lanePaint(deck, { carriagewayM: 12, fwd: 2, bwd: 2 });
+      expect(p.centre).toHaveLength(1);
+      expect(offsetM(p.centre[0])).toBeCloseTo(0, 1);
+      expect(p.edges.map(offsetM).sort((a, b) => a - b).map((v) => Math.round(v * 100) / 100)).toEqual([-5.75, 5.75]);
+      expect(p.centre[0][0][2]).toBeGreaterThan(3);
+      // one dashed line in each direction (between its two lanes), 3 m dashes every 8 m
+      const lines = new Set(p.dashes.map((d) => Math.round(offsetM(d))));
+      expect([...lines].sort((a, b) => a - b)).toEqual([-3, 3]);
+      expect(p.dashes.length).toBe(2 * 13);
+      const dash = p.dashes[0];
+      expect(Math.abs(dash[dash.length - 1][0] - dash[0][0]) * KX).toBeCloseTo(3, 1);
+    });
+
+    it('moves the centre line with uneven lanes, and drops it on a one-way bridge', () => {
+      const uneven = lanePaint(deck, { carriagewayM: 9, fwd: 2, bwd: 1 });
+      // one lane against the line on the left (3 m), two along it on the right
+      expect(offsetM(uneven.centre[0])).toBeCloseTo(-1.5, 1);
+      const oneWay = lanePaint(deck, { carriagewayM: 9, fwd: 3, bwd: 0 });
+      expect(oneWay.centre).toEqual([]);
+      expect(new Set(oneWay.dashes.map((d) => Math.round(offsetM(d) * 10) / 10)).size).toBe(2);
+      const single = lanePaint(deck, { carriagewayM: 4, fwd: 1, bwd: 0 });
+      expect(single.centre).toEqual([]);
+      expect(single.dashes).toEqual([]);
+    });
   });
 });

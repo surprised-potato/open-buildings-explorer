@@ -645,6 +645,15 @@ def infer_bridges(segments: list[Segment], ww: Waterways) -> tuple[list[dict[str
     return spans, culverts
 
 
+def bridge_lanes(a: Attributes) -> dict[str, int]:
+    """Lanes along and against the way, and the one-way direction, for the lane paint on a bridge deck."""
+    fwd = int(a.extra.get("lanes_fwd") or 0)
+    bwd = int(a.extra.get("lanes_bwd") or 0)
+    if not fwd and not bwd:  # inventories without the lane model: split the lanes evenly
+        fwd, bwd = (a.lanes, 0) if a.oneway else ((a.lanes + 1) // 2, a.lanes // 2)
+    return {"lanes_fwd": fwd, "lanes_bwd": bwd, "oneway": int(a.oneway)}
+
+
 def bridge_summary(bridge_list: list[dict[str, Any]], culverts: int, slug: str) -> dict[str, Any]:
     """Counts by source, bridges on national roads, and NOSEPT 2021's national bridge inventory for comparison."""
     national = [b for b in bridge_list if b.get("juris") == "national"]
@@ -875,6 +884,7 @@ def build(place: Place, osm_dir: Path, state_dir: Path | None) -> dict[str, Any]
         "features": [{"type": "Feature", "geometry": {"type": "MultiLineString", "coordinates": b["lines"]},
                       "properties": {"id": k, "way": b["way"], "src": b["src"], "name": b["name"], "road": b["road"],
                                      "class": b["class"], "width_m": b["width_m"], "lanes": b["lanes"], "juris": b["juris"],
+                                     **bridge_lanes(segments[b["segments"][0]].attrs),
                                      "length_m": b["length_m"], "waterway": b["waterway"], "waterway_name": b["waterway_name"],
                                      "segments": b["segments"]}}
                      for k, b in enumerate(bridge_list)],

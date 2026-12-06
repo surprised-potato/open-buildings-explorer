@@ -20,9 +20,21 @@ export interface BridgeProfileOptions {
   stepM?: number;
 }
 
+/** One sample along the deck: position, deck height, distance along, and the unit normal to the right (metres). */
+export interface DeckSample {
+  lon: number;
+  lat: number;
+  z: number;
+  d: number;
+  nx: number;
+  ny: number;
+}
+
 export interface BridgeProfile {
   /** Deck centre line with heights (lon, lat, metres). */
   path: LLZ[];
+  /** The samples the path, railings and paint are built from. */
+  frame: DeckSample[];
   /** Railing lines either side, about 1 m above the deck. */
   rails: [LLZ[], LLZ[]];
   /** Piers: foot on the ground, and height up to the deck. */
@@ -98,17 +110,17 @@ export function bridgeProfile(line: LL[], widthM: number, ground: (lon: number, 
   });
   const path: LLZ[] = pts.map(({ p }, i) => [p[0], p[1], z[i]]);
 
-  // railings: the centre line offset either side (perpendicular in metres), a little above the deck
+  const frame: DeckSample[] = pts.map(({ p, d }, i) => {
+    const a = pts[Math.max(0, i - 1)].p;
+    const b = pts[Math.min(pts.length - 1, i + 1)].p;
+    const dx = (b[0] - a[0]) * kx;
+    const dy = (b[1] - a[1]) * ky;
+    const m = Math.hypot(dx, dy) || 1;
+    return { lon: p[0], lat: p[1], z: z[i], d, nx: dy / m, ny: -dx / m };
+  });
+  // railings: the centre line offset either side, a little above the deck
   const half = widthM / 2;
-  const side = (s: number): LLZ[] =>
-    pts.map(({ p }, i) => {
-      const a = pts[Math.max(0, i - 1)].p;
-      const b = pts[Math.min(pts.length - 1, i + 1)].p;
-      const dx = (b[0] - a[0]) * kx;
-      const dy = (b[1] - a[1]) * ky;
-      const m = Math.hypot(dx, dy) || 1;
-      return [p[0] + ((dy / m) * half * s) / kx, p[1] + ((-dx / m) * half * s) / ky, z[i] + 1];
-    });
+  const side = (s: number): LLZ[] => offsetFrame(frame, half * s, 1);
 
   const piers: BridgeProfile['piers'] = [];
   for (let at = spacing; at < run - spacing / 2; at += spacing) {
@@ -118,11 +130,95 @@ export function bridgeProfile(line: LL[], widthM: number, ground: (lon: number, 
     const h = z[i] - g[i];
     if (h >= pierMin) piers.push({ position: [pts[i].p[0], pts[i].p[1], g[i]], height: h });
   }
-  return { path, rails: [side(1), side(-1)], piers, lengthM: run };
+  return { path, frame, rails: [side(1), side(-1)], piers, lengthM: run };
 }
 
-/** Deck width of a span: the mapped road width, or lanes x 3 m, plus kerbs and parapets. */
-export const deckWidthM = (f: RoadBridgeFeature) => (f.properties.width_m > 0 ? f.properties.width_m : Math.max(1, f.properties.lanes) * 3) + 2.4;
+/** The deck line moved `right` metres to the right of travel and `dz` metres up. */
+export function offsetFrame(frame: DeckSample[], right: number, dz = 0, from = 0, to = Infinity): LLZ[] {
+  const out: LLZ[] = [];
+  if (frame.length < 2) return out;
+  const { kx, ky } = metresPerDeg(frame[0].lat);
+  const at = (d: number): DeckSample => {
+    let i = 0;
+    while (i + 2 < frame.length && frame[i + 1].d < d) i += 1;
+    const a = frame[i];
+    const b = frame[i + 1];
+    const t = b.d > a.d ? Math.min(1, Math.max(0, (d - a.d) / (b.d - a.d))) : 0;
+    return { lon: a.lon + (b.lon - a.lon) * t, lat: a.lat + (b.lat - a.lat) * t, z: a.z + (b.z - a.z) * t, d, nx: a.nx, ny: a.ny };
+  };
+  const push = (s: DeckSample) => out.push([s.lon + (s.nx * right) / kx, s.lat + (s.ny * right) / ky, s.z + dz]);
+  const end = Math.min(to, frame[frame.length - 1].d);
+  if (from > 0) push(at(from));
+  for (const s of frame) if (s.d >= from && s.d <= end) push(s);
+  if (end < frame[frame.length - 1].d) push(at(end));
+  return out;
+}
+
+/** Lanes of a bridge carriageway: along the drawn line (fwd) and against it (bwd); oneway -1 runs against it. */
+export interface LaneSpec {
+  carriagewayM: number;
+  fwd: number;
+  bwd: number;
+}
+
+export interface LanePaint {
+  /** White edge lines along both kerbs. */
+  edges: LLZ[][];
+  /** Yellow centre line between the two directions (solid: no overtaking on a bridge). */
+  centre: LLZ[][];
+  /** White dashed lines between lanes of the same direction (one path per dash). */
+  dashes: LLZ[][];
+}
+
+/** Paint height above the deck, so it is not lost in the deck surface. */
+const PAINT_DZ = 0.08;
+const DASH_M = 3;
+const GAP_M = 5;
+const EDGE_INSET_M = 0.25;
+
+/**
+ * Lane paint on a deck (right-hand traffic): lanes against the line occupy its left side, lanes along it the
+ * right side, the centre line between them; dashes split lanes of one direction. A one-way bridge has no
+ * centre line, and a single two-way lane none either.
+ */
+export function lanePaint(p: BridgeProfile, lanes: LaneSpec): LanePaint {
+  const W = lanes.carriagewayM;
+  const fwd = Math.max(0, lanes.fwd);
+  const bwd = Math.max(0, lanes.bwd);
+  const n = Math.max(1, fwd + bwd);
+  const lw = W / n;
+  const left = -W / 2;
+  const paint: LanePaint = { edges: [], centre: [], dashes: [] };
+  paint.edges.push(offsetFrame(p.frame, left + EDGE_INSET_M, PAINT_DZ), offsetFrame(p.frame, -left - EDGE_INSET_M, PAINT_DZ));
+  const twoWay = fwd > 0 && bwd > 0;
+  if (twoWay) paint.centre.push(offsetFrame(p.frame, left + bwd * lw, PAINT_DZ));
+  const dashedAt: number[] = [];
+  for (let k = 1; k < bwd; k += 1) dashedAt.push(left + k * lw);
+  for (let k = 1; k < fwd; k += 1) dashedAt.push(left + bwd * lw + k * lw);
+  for (const off of dashedAt) {
+    for (let d = GAP_M / 2; d + 0.5 < p.lengthM; d += DASH_M + GAP_M) {
+      const dash = offsetFrame(p.frame, off, PAINT_DZ, d, Math.min(p.lengthM, d + DASH_M));
+      if (dash.length >= 2) paint.dashes.push(dash);
+    }
+  }
+  return paint;
+}
+
+/** Carriageway width of a span: the mapped road width, or lanes x 3 m. */
+export const carriagewayM = (f: RoadBridgeFeature) => (f.properties.width_m > 0 ? f.properties.width_m : Math.max(1, f.properties.lanes) * 3);
+/** Deck width: the carriageway plus kerbs and parapets. */
+export const deckWidthM = (f: RoadBridgeFeature) => carriagewayM(f) + 2.4;
+
+/** Lanes per direction of a span (older span files: the lanes split evenly, or all one way). */
+export function laneSpec(f: RoadBridgeFeature): LaneSpec {
+  const pr = f.properties;
+  const lanes = Math.max(1, pr.lanes);
+  let fwd = pr.lanes_fwd ?? (pr.oneway ? lanes : Math.ceil(lanes / 2));
+  let bwd = pr.lanes_bwd ?? (pr.oneway ? 0 : Math.floor(lanes / 2));
+  if (fwd + bwd === 0) fwd = lanes;
+  if (pr.oneway === -1 && bwd === 0) [fwd, bwd] = [0, fwd];
+  return { carriagewayM: carriagewayM(f), fwd, bwd };
+}
 
 // ------------------------------------------------------------------ loading (per place)
 
