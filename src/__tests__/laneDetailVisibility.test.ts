@@ -21,7 +21,10 @@ vi.mock('../scenario/store', () => ({
     return () => plan.listeners.delete(fn);
   },
   ensurePlanData: vi.fn(async () => {
-    plan.state = { ...plan.state, base: plan.network };
+    const ds = plan.network as { nEdges: number } | null;
+    // the inventory link: edge e is on segment e >> 1 (both halves of a road share it); segment 0 is a bridge
+    const link = ds ? { segments: ds.nEdges / 2, edgeSegment: Int32Array.from({ length: ds.nEdges }, (_, e) => e >> 1), edgeDir: new Int8Array(ds.nEdges), segmentEdges: () => [] } : null;
+    plan.state = { ...plan.state, base: plan.network, link, inventory: ds ? { columns: { bridge: [1, 0, 0, 0] } } : null };
   }),
 }));
 vi.mock('../layers/roadArt/sprites', async (orig) => ({
@@ -30,7 +33,7 @@ vi.mock('../layers/roadArt/sprites', async (orig) => ({
 }));
 
 import { ensurePlanData } from '../scenario/store';
-import { laneDetailLayer, laneDetailVisible, refreshLaneDetail } from '../layers/builtins/laneDetailLayer';
+import { bridgeFlags, laneDetailLayer, laneDetailVisible, refreshLaneDetail } from '../layers/builtins/laneDetailLayer';
 
 const LON0 = 122.95;
 const LAT0 = 10.67;
@@ -125,7 +128,7 @@ const toggle = (map: maplibregl.Map, visible: boolean) =>
 describe('Lane Detail toggle', () => {
   beforeEach(() => {
     plan.network = plus();
-    plan.state = { ...plan.state, base: null, loadError: null };
+    plan.state = { ...plan.state, base: null, link: null, inventory: null, applied: null, preview: null, scenario: null, loadError: null };
     vi.mocked(ensurePlanData).mockClear();
   });
 
@@ -140,6 +143,10 @@ describe('Lane Detail toggle', () => {
     expect(f.features('la-bodies')).toBeGreaterThan(0);
     expect(f.features('la-paving')).toBeGreaterThan(0);
     expect(f.laLayers().some((l) => l.id.startsWith('la-w-body-'))).toBe(true);
+    // the bridge (segment 0) is drawn with its deck and railings, and they toggle with the rest
+    expect(f.features('la-bridges')).toBe(4);
+    expect(f.laLayers().some((l) => l.id.startsWith('la-w-deck-'))).toBe(true);
+    expect(f.laLayers().some((l) => l.id === 'la-rail')).toBe(true);
     expect(f.drawn().length).toBe(f.laLayers().length);
 
     for (let i = 0; i < 3; i += 1) {
@@ -163,7 +170,23 @@ describe('Lane Detail toggle', () => {
     plan.network = null;
     plan.state = { ...plan.state, base: null };
     refreshLaneDetail(f.map);
-    for (const src of ['la-bodies', 'la-plates', 'la-paving', 'la-marks', 'la-dynamic']) expect(f.features(src)).toBe(0);
+    for (const src of ['la-bodies', 'la-plates', 'la-paving', 'la-marks', 'la-dynamic', 'la-bridges']) expect(f.features(src)).toBe(0);
     expect(ensurePlanData).toHaveBeenCalledTimes(2);
+  });
+
+  it('flags inventory bridges, edges split off them, and new roads drawn as bridges', async () => {
+    await ensurePlanData('/');
+    const base = plan.network as MobilityDataset;
+    expect(Array.from(bridgeFlags(base)!)).toEqual([1, 1, 0, 0, 0, 0, 0, 0]);
+    // a scenario network with three appended edges: one split off edge 0, two of a new bridge
+    const ds = { ...base, nEdges: base.nEdges + 3 } as MobilityDataset;
+    plan.state = {
+      ...plan.state,
+      applied: { dataset: ds, diagnostics: { appendedFrom: [0, -1, -1], editEdges: { b: [base.nEdges + 1, base.nEdges + 2] } } },
+      scenario: { edits: [{ id: 'b', kind: 'addRoad', structure: 'bridge' }] },
+    };
+    expect(Array.from(bridgeFlags(ds)!.slice(base.nEdges))).toEqual([1, 1, 1]);
+    plan.state = { ...plan.state, scenario: { edits: [{ id: 'b', kind: 'addRoad', structure: 'road' }] } };
+    expect(Array.from(bridgeFlags(ds)!.slice(base.nEdges))).toEqual([1, 0, 0]);
   });
 });

@@ -21,6 +21,9 @@ export const GAP_M = 6;
 export const PATTERN_TOP_IS_LEFT = true;
 
 export const ASPHALT: Record<ArtTheme, string> = { light: '#6b7280', dark: '#3b4350' };
+/** Bridge deck concrete (the kerbs showing either side of the lanes) and its railing. */
+export const DECK: Record<ArtTheme, string> = { light: '#d4d7dc', dark: '#a3a9b3' };
+export const RAIL: Record<ArtTheme, string> = { light: '#f1f5f9', dark: '#d7dce3' };
 const LINE_WHITE = '#f8fafc';
 const LINE_YELLOW = '#facc15';
 

@@ -216,6 +216,9 @@ export function trimmed(c: ArtContext, e: number, d0: number, d1: number): LL[] 
   return out.length >= 2 ? out : null;
 }
 
+/** Metres edge e's drawing stops short of its start node (atDst = false) or its end node (atDst = true). */
+export const trimAt = (c: ArtContext, e: number, atDst: boolean) => c.trim[atDst ? c.ds.edgeDst[e] : c.ds.edgeSrc[e]];
+
 /** Bearing in degrees clockwise from north of a travel direction. */
 export const bearingOf = (p: { hx: number; hy: number }) => ((Math.atan2(p.hx, p.hy) * 180) / Math.PI + 360) % 360;
 
@@ -323,6 +326,46 @@ export function roadBodies(c: ArtContext): FC {
       geometry: { type: 'LineString', coordinates: offsetLine(c, line, o >= 0 ? (wf - wb) / 2 : 0) },
       properties: { edge: e, fwd, bwd, w: wf + wb, wc: widthClass(wf + wb), off: o >= 0 ? (wf - wb) / 2 : 0, open: isOpen(c, e) || (o >= 0 && isOpen(c, o)) ? 1 : 0 },
     });
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+/** Metres of kerb either side of a bridge's carriageway, and how far out its railings stand. */
+export const DECK_KERB_M = 1.2;
+const RAIL_OUT_M = 1.0;
+/** The deck's shadow: wider than the deck and nudged south-east, as if lit from the north-west. */
+const SHADOW_EXTRA_M = 2.4;
+const SHADOW_SHIFT_M = 1.2;
+
+/**
+ * Bridge decks: for each bridge carriageway (`isBridge(edge)` on either half), a concrete deck under the lane
+ * strip (`deck`, the body width plus kerbs), a soft shadow beside it (`shadow`) and a railing on each side
+ * (`rail`). Same lines and junction trims as the road bodies, so the deck runs exactly under the road.
+ */
+export function bridgeDecks(c: ArtContext, isBridge: (edge: number) => boolean): FC {
+  const features: Feature[] = [];
+  const { ds, net } = c;
+  // a closed direction drawn as part of its open twin still makes the twin a bridge
+  const ghostBridge = new Uint8Array(ds.nEdges);
+  for (let g = 0; g < ds.nEdges; g += 1) if (c.ghostOf[g] >= 0 && isBridge(g)) ghostBridge[c.ghostOf[g]] = 1;
+  for (let e = 0; e < ds.nEdges; e += 1) {
+    const o = c.pairOf[e];
+    if ((o >= 0 && o < e) || c.ghostOf[e] >= 0) continue;
+    if (!isBridge(e) && !(o >= 0 && isBridge(o)) && !ghostBridge[e]) continue;
+    const line = trimmed(c, e, trimAt(c, e, false), trimAt(c, e, true));
+    if (!line) continue;
+    const wf = net.widthM[e];
+    const wb = o >= 0 ? net.widthM[o] : 0;
+    const w = wf + wb;
+    const mid = offsetLine(c, line, o >= 0 ? (wf - wb) / 2 : 0);
+    const deckW = w + 2 * DECK_KERB_M;
+    const sx = SHADOW_SHIFT_M / c.kx;
+    const sy = -SHADOW_SHIFT_M / c.ky;
+    features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: mid.map(([lon, lat]) => [lon + sx, lat + sy]) }, properties: { kind: 'shadow', edge: e, wc: widthClass(deckW + SHADOW_EXTRA_M) } });
+    features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: mid }, properties: { kind: 'deck', edge: e, wc: widthClass(deckW) } });
+    for (const side of [-1, 1]) {
+      features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: offsetLine(c, mid, side * (w / 2 + RAIL_OUT_M)) }, properties: { kind: 'rail', edge: e } });
+    }
   }
   return { type: 'FeatureCollection', features };
 }

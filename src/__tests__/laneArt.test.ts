@@ -6,6 +6,7 @@ import { emptyScenario, type Scenario, type ScenarioEdit } from '../scenario/typ
 import {
   approachMarkings,
   artContext,
+  bridgeDecks,
   junctionPaving,
   junctionPlates,
   laneConnections,
@@ -123,6 +124,22 @@ describe('lane-detail geometry', () => {
     expect(paving.filter((f) => f.properties.kind === 'stub')).toHaveLength(4);
     expect(paving.filter((f) => f.properties.kind === 'core')).toHaveLength(1);
     expect(paving.filter((f) => f.properties.kind === 'stub').every((f) => f.properties.w === 12 && f.properties.off === 0)).toBe(true);
+  });
+
+  it('draws a deck, a shadow and two railings for a bridge carriageway only', () => {
+    const c = artContext(base);
+    const fc = bridgeDecks(c, (e) => e === 1); // the north road's inbound half: the whole carriageway is a bridge
+    const kinds = fc.features.map((f) => f.properties.kind).sort();
+    expect(kinds).toEqual(['deck', 'rail', 'rail', 'shadow']);
+    expect(fc.features.every((f) => f.properties.edge === 0)).toBe(true);
+    const deck = fc.features.find((f) => f.properties.kind === 'deck')!;
+    expect(deck.properties.wc).toBe(14.5); // 12 m of lanes plus 1.2 m kerbs each side, in 0.5 m classes
+    // the railings stand either side of the lanes (6 m from the centre plus 1 m)
+    const x0 = (deck.geometry.coordinates as number[][])[0][0];
+    const xs = fc.features.filter((f) => f.properties.kind === 'rail').map((f) => ((f.geometry.coordinates as number[][])[0][0] - x0) * c.kx);
+    expect(Math.min(...xs)).toBeCloseTo(-7, 1);
+    expect(Math.max(...xs)).toBeCloseTo(7, 1);
+    expect(bridgeDecks(c, () => false).features).toHaveLength(0);
   });
 
   it('paints lane arrows from the lane rules: right from the kerb lane, left from the inner lane', () => {

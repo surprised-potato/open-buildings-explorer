@@ -14,6 +14,7 @@ import type { MobilityDataset } from '../../utils/mobilityTypes';
 import {
   approachMarkings,
   artContext,
+  bridgeDecks,
   carriagewayOutlines,
   congestionTint,
   exitsOf,
@@ -35,13 +36,15 @@ import {
   type TurnName,
 } from '../roadArt/geometry';
 import { ensureSprites } from '../roadArt/sprites';
-import { ARROW_PX_PER_M, ASPHALT, type ArtTheme } from '../roadArt/svg';
+import { ARROW_PX_PER_M, ASPHALT, DECK, RAIL, type ArtTheme } from '../roadArt/svg';
 
 const SRC_BODY = 'la-bodies';
 const SRC_PLATE = 'la-plates';
 const SRC_PAVE = 'la-paving';
 const SRC_MARK = 'la-marks';
 const SRC_DYN = 'la-dynamic';
+const SRC_BRIDGE = 'la-bridges';
+const ALL_SOURCES = [SRC_BODY, SRC_PLATE, SRC_PAVE, SRC_MARK, SRC_DYN, SRC_BRIDGE];
 
 export const LANE_SIGN_LAYER = 'la-signs';
 export const LANE_PANEL_LAYER = 'la-panels';
@@ -50,6 +53,8 @@ export const LANE_PLATE_LAYER = 'la-plate';
 
 const LAYERS = [
   'la-plate',
+  'la-rail-under',
+  'la-rail',
   'la-zebra',
   'la-stop',
   'la-teeth',
@@ -75,6 +80,7 @@ export const LANE_DETAIL_LEGEND: LegendItem[] = [
   { label: 'Lane reaches the exit', color: '#7fe050', shape: 'line' },
   { label: 'Lane needs a lane change', color: '#c0262d', shape: 'line' },
   { label: 'Selected junction', color: '#f97316', shape: 'circle' },
+  { label: 'Bridge deck and railings', color: DECK.dark, shape: 'line' },
 ];
 
 const EMPTY: FC = { type: 'FeatureCollection', features: [] };
@@ -128,6 +134,52 @@ function staticOf(c: ArtContext) {
     staticCache.set(c.ds, s);
   }
   return s;
+}
+
+// ------------------------------------------------------------------ bridges
+
+const NO_BRIDGES: FC = EMPTY;
+const bridgeCache = new WeakMap<MobilityDataset, { key: unknown[]; flags: Uint8Array | null; fc: FC }>();
+
+/**
+ * Which edges of `ds` are bridges: inventory segments flagged `bridge` (through the edge link), edges a
+ * scenario split off such an edge, and the new edges of a Plan "new road" drawn as a bridge. Null when the
+ * network is not the active place's (no inventory to ask).
+ */
+export function bridgeFlags(ds: MobilityDataset): Uint8Array | null {
+  const st = getPlanState();
+  const { base, link, inventory } = st;
+  if (!base || !link || !inventory || link.edgeSegment.length !== base.nEdges || ds.nEdges < base.nEdges) return null;
+  const col = inventory.columns.bridge;
+  if (!Array.isArray(col)) return null;
+  const result = [st.applied, st.preview].find((r) => r?.dataset === ds) ?? null;
+  const flags = new Uint8Array(ds.nEdges);
+  for (let e = 0; e < base.nEdges; e += 1) {
+    const seg = link.edgeSegment[e];
+    if (seg >= 0 && col[seg] === 1) flags[e] = 1;
+  }
+  if (result) {
+    const from = result.diagnostics.appendedFrom;
+    for (let k = 0; k < from.length && base.nEdges + k < ds.nEdges; k += 1) if (from[k] >= 0) flags[base.nEdges + k] = flags[from[k]];
+    for (const edit of st.scenario?.edits ?? []) {
+      if (edit.kind !== 'addRoad' || edit.structure !== 'bridge' || edit.enabled === false) continue;
+      for (const e of result.diagnostics.editEdges[edit.id] ?? []) if (e >= base.nEdges && e < ds.nEdges) flags[e] = 1;
+    }
+  }
+  return flags;
+}
+
+/** The bridge drawing of one network, rebuilt only when the inputs the flags come from change. */
+function bridgesOf(c: ArtContext): FC {
+  const st = getPlanState();
+  const key = [st.base, st.link, st.inventory, st.applied, st.preview, st.scenario];
+  const hit = bridgeCache.get(c.ds);
+  if (hit && hit.key.every((k, i) => k === key[i])) return hit.fc;
+  const flags = bridgeFlags(c.ds);
+  const same = hit && hit.flags && flags && hit.flags.length === flags.length && hit.flags.every((v, i) => v === flags[i]);
+  const fc = same ? hit.fc : flags ? bridgeDecks(c, (e) => flags[e] === 1) : NO_BRIDGES;
+  bridgeCache.set(c.ds, { key, flags, fc });
+  return fc;
 }
 
 // ------------------------------------------------------------------ dynamic source
@@ -262,6 +314,8 @@ interface MapState {
   ds: MobilityDataset | null;
   /** The other LGUs drawn beside the active one (see setLaneDetailExtras). */
   extraDs: MobilityDataset[];
+  /** The bridge drawing last sent to the map. */
+  bridges: FC | null;
   visible: boolean;
   loading: boolean;
 }
@@ -306,7 +360,17 @@ export function refreshLaneDetail(map: maplibregl.Map): void {
     setData(map, SRC_PAVE, cat((s) => s.paving));
     setData(map, SRC_MARK, cat((s) => s.marks));
     applyScale(map, c.lat0);
-    addWidthLayers(map, ms.theme, c.lat0, [...new Set(parts.flatMap((p) => widthClassesOf(p.ctx, p.s)))].sort((a, b) => a - b));
+    ms.bridges = null;
+  }
+  const bridges = bridgesOf(c);
+  if (ms.bridges !== bridges) {
+    ms.bridges = bridges;
+    setData(map, SRC_BRIDGE, bridges);
+    const parts = [ds, ...ms.extraDs].map((d) => {
+      const ctx = artContext(d);
+      return { ctx, s: staticOf(ctx) };
+    });
+    addWidthLayers(map, ms.theme, c.lat0, [...new Set([...parts.flatMap((p) => widthClassesOf(p.ctx, p.s)), ...bridges.features.map((f) => f.properties.wc as number).filter((w) => w !== undefined)])].sort((a, b) => a - b));
   }
   if (map.getZoom() >= MIN_ZOOM - 0.5) setData(map, SRC_DYN, dynamicFeatures(map, c));
 }
@@ -316,7 +380,8 @@ function clearLaneDetail(map: maplibregl.Map, ms: MapState): void {
   if (ms.ds === null && ms.extraDs.length === 0) return;
   ms.ds = null;
   ms.extraDs = [];
-  for (const id of [SRC_BODY, SRC_PLATE, SRC_PAVE, SRC_MARK, SRC_DYN]) setData(map, id, EMPTY);
+  ms.bridges = null;
+  for (const id of ALL_SOURCES) setData(map, id, EMPTY);
 }
 
 let tickAt = 0;
@@ -360,13 +425,15 @@ function applyScale(map: maplibregl.Map, lat: number) {
   map.setPaintProperty('la-zebra', 'line-width', metresPx(lat, 3));
   map.setPaintProperty('la-stop', 'line-width', metresPx(lat, 0.5));
   map.setPaintProperty('la-teeth', 'line-width', metresPx(lat, 0.7));
+  map.setPaintProperty('la-rail', 'line-width', metresPx(lat, 0.35, 0.5));
+  map.setPaintProperty('la-rail-under', 'line-width', metresPx(lat, 0.6, 1));
   map.setLayoutProperty(LANE_ARROW_LAYER, 'icon-size', metresPx(lat, 1 / ARROW_PX_PER_M));
 }
 
 // ------------------------------------------------------------------ width classes
 
 const W_PREFIX = 'la-w-';
-const WIDTH_PARTS = ['casing', 'core', 'stub', 'body', 'tint'] as const;
+const WIDTH_PARTS = ['shadow', 'casing', 'deck', 'core', 'stub', 'body', 'tint'] as const;
 type WidthPart = (typeof WIDTH_PARTS)[number];
 const classesOfMap = new WeakMap<maplibregl.Map, string>();
 
@@ -395,13 +462,17 @@ function widthLayerIds(map: maplibregl.Map, part?: WidthPart): string[] {
 /** Layers in drawing order: casings under the plate, then paving, bodies, tints, then the markings. */
 function orderedLayerIds(map: maplibregl.Map): string[] {
   return [
+    ...widthLayerIds(map, 'shadow'),
     ...widthLayerIds(map, 'casing'),
     'la-plate',
+    ...widthLayerIds(map, 'deck'),
+    'la-rail-under',
+    'la-rail',
     ...widthLayerIds(map, 'core'),
     ...widthLayerIds(map, 'stub'),
     ...widthLayerIds(map, 'body'),
     ...widthLayerIds(map, 'tint'),
-    ...LAYERS.filter((id) => id !== 'la-plate'),
+    ...LAYERS.filter((id) => id !== 'la-plate' && id !== 'la-rail-under' && id !== 'la-rail'),
   ];
 }
 
@@ -432,6 +503,24 @@ function addWidthLayers(map: maplibregl.Map, theme: ArtTheme, lat: number, class
   const of = (k: string, w: number) => ['all', ['==', kind, k], ['==', wc, w]] as unknown as maplibregl.FilterSpecification;
   for (const w of classes) {
     const tag = String(w).replace('.', '_');
+    map.addLayer({
+      id: `${W_PREFIX}shadow-${tag}`,
+      type: 'line',
+      source: SRC_BRIDGE,
+      minzoom: MIN_ZOOM,
+      filter: of('shadow', w),
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: { 'line-color': '#000000', 'line-opacity': 0.28, 'line-blur': metresPxConst(lat, 1), 'line-width': metresPxConst(lat, w) },
+    });
+    map.addLayer({
+      id: `${W_PREFIX}deck-${tag}`,
+      type: 'line',
+      source: SRC_BRIDGE,
+      minzoom: MIN_ZOOM,
+      filter: of('deck', w),
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: { 'line-color': DECK[theme], 'line-width': metresPxConst(lat, w) },
+    });
     map.addLayer({
       id: `${W_PREFIX}casing-${tag}`,
       type: 'line',
@@ -471,6 +560,7 @@ function addWidthLayers(map: maplibregl.Map, theme: ArtTheme, lat: number, class
     });
   }
   for (const id of orderedLayerIds(map)) if (map.getLayer(id)) map.moveLayer(id);
+  if (map.getLayer('la-rail')) map.setPaintProperty('la-rail', 'line-color', RAIL[theme]);
   map.setLayoutProperty('la-plate', 'visibility', mapStates.get(map)?.visible ? 'visible' : 'none');
   for (const id of widthLayerIds(map)) map.setLayoutProperty(id, 'visibility', mapStates.get(map)?.visible ? 'visible' : 'none');
 }
@@ -495,9 +585,27 @@ const stripExpr = (theme: ArtTheme) =>
  * across tile seams.
  */
 function addLayers(map: maplibregl.Map) {
-  for (const id of [SRC_BODY, SRC_PLATE, SRC_PAVE, SRC_MARK, SRC_DYN]) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: EMPTY as never, tolerance: 0, buffer: 256 });
+  for (const id of ALL_SOURCES) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: EMPTY as never, tolerance: 0, buffer: 256 });
   // invisible: kept so a click on a junction still finds its node
   map.addLayer({ id: 'la-plate', type: 'fill', source: SRC_PLATE, minzoom: MIN_ZOOM, paint: { 'fill-color': '#000000', 'fill-opacity': 0 } });
+  map.addLayer({
+    id: 'la-rail-under',
+    type: 'line',
+    source: SRC_BRIDGE,
+    minzoom: MIN_ZOOM,
+    filter: ['==', kind, 'rail'],
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': '#1f2937', 'line-opacity': 0.7, 'line-width': 2 },
+  });
+  map.addLayer({
+    id: 'la-rail',
+    type: 'line',
+    source: SRC_BRIDGE,
+    minzoom: MIN_ZOOM,
+    filter: ['==', kind, 'rail'],
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': RAIL.dark, 'line-width': 1 },
+  });
   map.addLayer({ id: 'la-zebra', type: 'line', source: SRC_MARK, minzoom: ARROW_ZOOM - 0.5, filter: ['==', kind, 'zebra'], paint: { 'line-pattern': 'la-zebra', 'line-width': 4 } });
   map.addLayer({ id: 'la-stop', type: 'line', source: SRC_MARK, minzoom: MIN_ZOOM + 0.5, filter: ['==', kind, 'stopline'], paint: { 'line-color': '#f8fafc', 'line-width': 2 } });
   map.addLayer({ id: 'la-teeth', type: 'line', source: SRC_MARK, minzoom: ARROW_ZOOM - 0.5, filter: ['==', kind, 'teeth'], paint: { 'line-pattern': 'la-teeth', 'line-width': 2 } });
@@ -671,7 +779,7 @@ export const laneDetailLayer: TwinLayerDefinition = {
     let ms = mapStates.get(map);
     if (!ms) {
       if (!visible) return [];
-      ms = { ready: false, theme: artTheme, ds: null, extraDs: [], visible, loading: false };
+      ms = { ready: false, theme: artTheme, ds: null, extraDs: [], bridges: null, visible, loading: false };
       mapStates.set(map, ms);
     }
     ms.visible = visible;
@@ -702,6 +810,8 @@ export const laneDetailLayer: TwinLayerDefinition = {
         if (!map.getLayer('la-plate') || state.theme !== artTheme) return;
         for (const id of widthLayerIds(map, 'body')) map.setPaintProperty(id, 'line-pattern', stripExpr(artTheme));
         for (const part of ['core', 'stub'] as const) for (const id of widthLayerIds(map, part)) map.setPaintProperty(id, 'line-color', ASPHALT[artTheme]);
+        for (const id of widthLayerIds(map, 'deck')) map.setPaintProperty(id, 'line-color', DECK[artTheme]);
+        map.setPaintProperty('la-rail', 'line-color', RAIL[artTheme]);
       });
     }
     setVisible(map, visible);
