@@ -33,7 +33,7 @@ vi.mock('../layers/roadArt/sprites', async (orig) => ({
 }));
 
 import { ensurePlanData } from '../scenario/store';
-import { bridgeFlags, laneDetailLayer, laneDetailVisible, refreshLaneDetail } from '../layers/builtins/laneDetailLayer';
+import { bridgeFlags, laneDetailLayer, laneDetailVisible, laneRoadAt, refreshLaneDetail } from '../layers/builtins/laneDetailLayer';
 
 const LON0 = 122.95;
 const LAT0 = 10.67;
@@ -119,6 +119,9 @@ function fakeMap() {
     getBearing: () => 0,
     getBounds: () => ({ getWest: () => LON0 - 0.01, getSouth: () => LAT0 - 0.01, getEast: () => LON0 + 0.01, getNorth: () => LAT0 + 0.01 }),
     on: () => undefined,
+    // every point is over edge 2's lane body (segment 1)
+    queryRenderedFeatures: (_p: unknown, o?: { layers?: string[] }) =>
+      (o?.layers ?? []).some((id) => id.startsWith('la-w-body-')) ? [{ properties: { edge: 2 } }] : [],
   };
   const laLayers = () => layers.filter((l) => l.id.startsWith('la-'));
   const drawn = () => laLayers().filter((l) => l.layout.visibility !== 'none');
@@ -177,6 +180,18 @@ describe('Lane Detail toggle', () => {
     refreshLaneDetail(f.map);
     for (const src of ['la-bodies', 'la-plates', 'la-paving', 'la-marks', 'la-dynamic', 'la-bridges']) expect(f.features(src)).toBe(0);
     expect(ensurePlanData).toHaveBeenCalledTimes(2);
+  });
+
+  it('turns a click on the drawn lanes into that road, only while Lane Detail is on', async () => {
+    const f = fakeMap();
+    toggle(f.map, true);
+    await flush();
+    await flush();
+    toggle(f.map, true);
+    plan.state = { ...plan.state, inventory: { columns: { way: [10, 11, 12, 13], name: { values: ['', 'Lacson Street'], index: [0, 1, 0, 0] }, bridge: [1, 0, 0, 0] } } };
+    expect(laneRoadAt(f.map, [5, 5])).toMatchObject({ seg: 1, way: 11, name: 'Lacson Street', bridge: 0 });
+    toggle(f.map, false);
+    expect(laneRoadAt(f.map, [5, 5])).toBeNull();
   });
 
   it('flags inventory bridges, edges split off them, and new roads drawn as bridges', async () => {

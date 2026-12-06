@@ -19,7 +19,10 @@ import type {
 import { pickMapFeature } from '../../utils/mapPick';
 import { getPlaceMeta } from '../../utils/place';
 import { clickJunctionSign, getPlanState, handlePlanClick, setHoverApproach, setHoverSegment } from '../../scenario/store';
-import { LANE_ARROW_LAYER, LANE_PANEL_LAYER, LANE_PLATE_LAYER, LANE_SIGN_LAYER, laneRoadSegmentAt } from '../../layers/builtins/laneDetailLayer';
+import { LANE_ARROW_LAYER, LANE_PANEL_LAYER, LANE_PLATE_LAYER, LANE_SIGN_LAYER, laneDetailVisible, laneRoadAt, laneRoadSegmentAt } from '../../layers/builtins/laneDetailLayer';
+
+/** How far (px) a click or hover reaches for a deck.gl object: travellers move, so an exact pixel is too strict. */
+export const DECK_PICK_RADIUS_PX = 8;
 import {
   RECORDS_3D_EXTRUSION_ID,
   RECORDS_CIRCLE_LAYER_ID,
@@ -165,6 +168,7 @@ export function useMapInit(ctx: MapInitContext): void {
 
     const overlay = new MapLibreOverlay({
       interleaved: true,
+      pickingRadius: DECK_PICK_RADIUS_PX,
       layers: buildAllDeckLayers(),
     });
     overlayRef.current = overlay;
@@ -285,7 +289,7 @@ export function useMapInit(ctx: MapInitContext): void {
         const deckHit = overlay.pickObject({
           x: e.point.x,
           y: e.point.y,
-          radius: 4,
+          radius: DECK_PICK_RADIUS_PX,
         });
         hoveringDeck = Boolean(
           deckHit && (deckHit.object || (deckHit.layer && deckHit.index >= 0))
@@ -326,7 +330,9 @@ export function useMapInit(ctx: MapInitContext): void {
       }
 
       const hasInteractiveHit =
-        hoveringDeck || (picked !== null && !BACKGROUND_PICK_LAYERS.has(picked.layer?.id ?? ''));
+        hoveringDeck ||
+        (picked !== null && !BACKGROUND_PICK_LAYERS.has(picked.layer?.id ?? '')) ||
+        (map.getZoom() >= 15 && laneDetailVisible(map) && laneRoadSegmentAt(map, e.point) !== undefined);
       canvas.style.cursor = hasInteractiveHit ? 'pointer' : '';
     };
 
@@ -657,7 +663,7 @@ export function useMapInit(ctx: MapInitContext): void {
         const deckHit = overlay.pickObject({
           x: e.point.x,
           y: e.point.y,
-          radius: 4,
+          radius: DECK_PICK_RADIUS_PX,
         });
         if (deckHit && (deckHit.object || (deckHit.layer && deckHit.index >= 0))) {
           return;
@@ -669,8 +675,24 @@ export function useMapInit(ctx: MapInitContext): void {
       const activeLayerIds = pickableLayerMetaRef.current
         .map((m) => m.mapLayerId)
         .filter((id) => Boolean(map.getLayer(id)));
+      // the road drawn by Lane Detail under the cursor (its own layers are not in the pickable list)
+      const laneRoad = laneRoadAt(map, e.point);
+      const openLaneRoad = () => {
+        setSelectedBarangayName(null);
+        setSelectedFeature({
+          layerId: 'road-inventory',
+          layerName: 'Road Inventory',
+          id: laneRoad!.seg as number,
+          coordinates: [e.lngLat.lng, e.lngLat.lat],
+          properties: laneRoad!,
+        });
+      };
 
       if (activeLayerIds.length === 0) {
+        if (laneRoad) {
+          openLaneRoad();
+          return;
+        }
         setSelectedFeature(null);
         setSelectedBarangayName(null);
         return;
@@ -731,6 +753,12 @@ export function useMapInit(ctx: MapInitContext): void {
       // Nearby roads, junctions, streams and points win over the area under the cursor; the barangay
       // fill is chosen only when nothing else is within reach (see utils/mapPick.ts).
       const preferred = pickMapFeature(map, e.point, activeLayerIds, BACKGROUND_PICK_LAYERS);
+
+      // a click on the drawn lanes means that road, unless something else (not a background fill) is nearer
+      if (laneRoad && (!preferred || BACKGROUND_PICK_LAYERS.has(preferred.layer?.id ?? ''))) {
+        openLaneRoad();
+        return;
+      }
 
       if (!preferred) {
         setSelectedFeature(null);

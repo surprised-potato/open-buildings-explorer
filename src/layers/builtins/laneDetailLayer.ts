@@ -9,6 +9,7 @@ import type maplibregl from 'maplibre-gl';
 import type { LegendItem, TwinLayerDefinition } from '../types';
 import { ensurePlanData, getPlanState, subscribePlan } from '../../scenario/store';
 import { DATA_BASE } from '../../utils/appBase';
+import { decodeSegment } from '../../utils/roadInventory';
 import { getActiveSimulation, type MobilitySimulation } from '../../utils/mobilitySim';
 import type { MobilityDataset } from '../../utils/mobilityTypes';
 import {
@@ -502,6 +503,18 @@ export function laneRoadSegmentAt(map: maplibregl.Map, point: maplibregl.PointLi
     if (seg >= 0) return seg;
   }
   return undefined;
+}
+
+/**
+ * The inventory road drawn under `point` while Lane Detail is on: its segment's attributes (as the road inventory
+ * tiles carry them), so a click on the lanes opens the road inspector even with the road layers off.
+ */
+export function laneRoadAt(map: maplibregl.Map, point: maplibregl.PointLike): Record<string, unknown> | null {
+  if (!laneDetailVisible(map)) return null;
+  const seg = laneRoadSegmentAt(map, point);
+  const inv = getPlanState().inventory;
+  if (seg === undefined || !inv) return null;
+  return (decodeSegment(inv, seg) as unknown as Record<string, unknown> | null) ?? null;
 }
 
 function addWidthLayers(map: maplibregl.Map, theme: ArtTheme, lat: number, classes: number[]) {
