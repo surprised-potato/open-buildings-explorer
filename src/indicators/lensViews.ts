@@ -10,6 +10,13 @@
 import {
   Building2,
   Bus,
+  CalendarClock,
+  Coins,
+  Database,
+  Hospital,
+  Ruler,
+  Shapes,
+  TriangleAlert,
   Droplets,
   GraduationCap,
   HeartPulse,
@@ -24,9 +31,18 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { BuildingColorMode, RoadInventoryColorBy } from '../layers/types';
-import { INDICATOR_BY_ID, type LensId } from './registry';
-import { DEFAULT_PARTY_CHOICE, parsePartyChoice, partyChoice } from './lensMap';
+import { INDICATOR_BY_ID, INDICATORS, LENSES, type Lens, type LensId, type Level } from './registry';
+import {
+  DEFAULT_PARTY_CHOICE,
+  electionLockLevel,
+  lensMapLevel,
+  lensMapLevels,
+  parseLensMapChoice,
+  parsePartyChoice,
+  partyChoice,
+} from './lensMap';
 import { BARANGAY_YEAR } from '../reports/elections';
+import type { LensTier } from './lensViewStore';
 
 export interface LensLook {
   buildings: BuildingColorMode;
@@ -177,12 +193,139 @@ export function lensLook(lens: LensId, choice: string | null | undefined): LensL
   };
 }
 
-/** Layer visibility for a look: base layers on, the look's overlays on, the other overlays off. Barangay borders are
- *  left to the election lock in the election lenses. */
-export function lookLayers(lens: LensId, look: LensLook): Record<string, boolean> {
+/**
+ * Layer visibility for a look: base layers on, the look's overlays on, the other overlays off. Barangay borders: on
+ * for barangay lenses, off for building lenses, and left to the level lock for LGU lenses (useElectionLock turns them
+ * off and the LGU limit on).
+ */
+export function lookLayers(tier: LensTier, look: LensLook): Record<string, boolean> {
   const out: Record<string, boolean> = { buildings: true, 'records-overlay': true };
-  if (!lens.startsWith('elections') && lens !== 'national-vote') out.boundaries = true;
+  if (tier === 'barangay') out.boundaries = true;
+  if (tier === 'building') out.boundaries = false;
   const on = new Set(look.overlays);
   for (const id of OVERLAY_LAYERS) out[id] = on.has(id);
   return out;
+}
+
+// ------------------------------------------------------------ levels: LGU, barangay and building lenses
+export const LENS_TIERS: Array<{ id: LensTier; label: string; tip: string }> = [
+  { id: 'lgu', label: 'LGU', tip: 'Colour the map by city or municipality (or district and utility area). A click opens the LGU.' },
+  { id: 'barangay', label: 'Barangay', tip: 'Colour the map by barangay. A click opens the barangay.' },
+  { id: 'building', label: 'Building', tip: 'Colour the 3D buildings. A click opens the building.' },
+];
+
+/** Lens-map levels each map tier draws at. Districts and utility areas are groups of LGUs. */
+export const TIER_LEVELS: Record<Exclude<LensTier, 'building'>, Level[]> = {
+  lgu: ['lgu', 'district', 'utility'],
+  barangay: ['barangay'],
+};
+
+const ELECTION_TIER: Partial<Record<LensId, Exclude<LensTier, 'building'>>> = {
+  elections: 'lgu',
+  'national-vote': 'lgu',
+  'elections-barangay': 'barangay',
+};
+
+/** Whether a lens has indicators at a map tier (the election lenses are fixed: their indicators load later). */
+export function lensInTier(lens: LensId, tier: Exclude<LensTier, 'building'>): boolean {
+  const fixed = ELECTION_TIER[lens];
+  if (fixed) return fixed === tier;
+  return INDICATORS.some((i) => i.lens === lens && i.levels.some((l) => TIER_LEVELS[tier].includes(l)));
+}
+
+export const lensesForTier = (tier: Exclude<LensTier, 'building'>): Lens[] => LENSES.filter((l) => lensInTier(l.id, tier));
+
+/** Short label of a lens in the palette ("Elections 2025" in the barangay tier). */
+export const lensTierLabel = (lens: Lens, tier: LensTier) => (tier === 'barangay' && lens.id === 'elections-barangay' ? 'Elections 2025' : lens.label);
+
+/** Whether an indicator can be drawn at a map tier. */
+export const indicatorInTier = (id: string, tier: Exclude<LensTier, 'building'>) =>
+  (INDICATOR_BY_ID.get(id)?.levels ?? []).some((l) => TIER_LEVELS[tier].includes(l));
+
+/** A lens-map choice redrawn at a tier's level: the default level if it is in the tier, else the first allowed one.
+ *  Null when the indicator does not exist at that tier. */
+export function tierChoice(choice: string, tier: Exclude<LensTier, 'building'>): string | null {
+  const pc = parsePartyChoice(choice);
+  if (pc) return tier === 'barangay' ? partyChoice(BARANGAY_YEAR, pc.race, pc.mode, 'barangay') : partyChoice(pc.year, pc.race, pc.mode, 'lgu');
+  const ind = INDICATOR_BY_ID.get(choice.split('@')[0]);
+  if (!ind) return null;
+  const allowed = lensMapLevels(ind).filter((l) => TIER_LEVELS[tier].includes(l));
+  if (!allowed.length) return null;
+  const asked = choice.split('@')[1] as Level | undefined;
+  const level = asked && allowed.includes(asked) ? asked : allowed.includes(lensMapLevel(ind)) ? lensMapLevel(ind) : allowed[0];
+  return `${ind.id}@${level}`;
+}
+
+/** The map tier a lens-map choice is drawn at. */
+export function tierOfChoice(choice: string | null | undefined): Exclude<LensTier, 'building'> {
+  const pc = parsePartyChoice(choice);
+  if (pc) return pc.level;
+  const id = (choice ?? '').split('@')[0];
+  if (INDICATOR_BY_ID.get(id)?.lens === 'elections-barangay') return 'barangay';
+  return INDICATOR_BY_ID.has(id) && parseLensMapChoice(choice).level === 'barangay' ? 'barangay' : 'lgu';
+}
+
+export interface BuildingLens {
+  mode: BuildingColorMode;
+  label: string;
+  hint: string;
+  icon: LucideIcon;
+  accent: string;
+  /** Overlays that go with the colouring (borrowed from the sector lens it belongs to). */
+  overlays: string[];
+}
+
+export const BUILDING_LENSES: BuildingLens[] = [
+  { mode: 'height', label: 'Height', hint: 'Buildings by height, from low-rise blue to high-rise red.', icon: Ruler, accent: '#60a5fa', overlays: [] },
+  {
+    mode: 'class', label: 'Land use', hint: 'Building use: residential, commercial, civic, industrial and more, with the places-of-business heatmap.',
+    icon: Shapes, accent: '#fb923c', overlays: LENS_VIEWS.economy.overlays,
+  },
+  { mode: 'population', label: 'People', hint: 'Estimated residents per building.', icon: Users, accent: '#a855f7', overlays: [] },
+  {
+    mode: 'yearBuilt', label: 'Year built', hint: 'First year the building shows up in satellite imagery (Open Buildings 2.5D, 2016–2023), with new-building sites.',
+    icon: CalendarClock, accent: '#10b981', overlays: growthLook.overlays!,
+  },
+  {
+    mode: 'electricity', label: 'Electricity', hint: 'Likely electricity access from night-time light (HREA 2020), with the power grid and off-grid clusters.',
+    icon: Zap, accent: '#facc15', overlays: LENS_VIEWS.energy.overlays,
+  },
+  { mode: 'landValue', label: 'Land value', hint: 'Estimated land value per m² (BIR zonal values).', icon: Coins, accent: '#14b8a6', overlays: [] },
+  {
+    mode: 'hazard', label: 'Hazard', hint: 'Buildings reached by storm surge or on low or steep ground, with the surge and slope layers.',
+    icon: TriangleAlert, accent: '#ef4444', overlays: LENS_VIEWS.hazards.overlays,
+  },
+  { mode: 'services', label: 'Services', hint: 'Schools, health facilities and other civic services.', icon: Hospital, accent: '#f43f5e', overlays: [] },
+  { mode: 'source', label: 'Height source', hint: 'Where each height comes from: measured, from a floor count, or estimated.', icon: Database, accent: '#94a3b8', overlays: [] },
+];
+
+/** The building lens that goes with a sector lens, and back, for switching tiers with a lens on. */
+const SECTOR_BUILDING: Partial<Record<LensId, BuildingColorMode>> = {
+  people: 'population', housing: 'landValue', economy: 'class', education: 'services', health: 'services', energy: 'electricity', hazards: 'hazard',
+};
+const BUILDING_SECTOR: Partial<Record<BuildingColorMode, LensId>> = {
+  population: 'people', landValue: 'housing', yearBuilt: 'housing', class: 'economy', services: 'health', electricity: 'energy', hazard: 'hazards',
+};
+export const buildingLensForSector = (lens: LensId | null): BuildingColorMode => (lens && SECTOR_BUILDING[lens]) || 'height';
+/** The sector lens to open when moving to a map tier: the same sector (elections swap between local and 2025
+ *  barangays) if it is in the tier, else the first lens of the tier. */
+export function sectorForTier(from: { lens: LensId | null; building: BuildingColorMode | null }, tier: Exclude<LensTier, 'building'>): LensId {
+  let lens = from.lens ?? (from.building ? BUILDING_SECTOR[from.building] ?? null : null);
+  if (lens === 'elections' && tier === 'barangay') lens = 'elections-barangay';
+  if (lens === 'elections-barangay' && tier === 'lgu') lens = 'elections';
+  return lens && lensInTier(lens, tier) ? lens : lensesForTier(tier)[0].id;
+}
+
+/**
+ * What a map click opens: while a lens view is on, the unit of its level (the LGU, the barangay, or only buildings);
+ * otherwise the election lock of a lens map showing election results (lensMap.ts electionLockLevel), else null.
+ */
+export function lensClickLevel(
+  view: { activeLensId: LensId | null; buildingLens: BuildingColorMode | null },
+  lensMapOn: boolean,
+  choice: string | null | undefined
+): LensTier | null {
+  if (view.buildingLens) return 'building';
+  if (view.activeLensId && lensMapOn) return tierOfChoice(choice);
+  return lensMapOn ? electionLockLevel(choice) : null;
 }

@@ -25,8 +25,10 @@ import { PARTY_MODE_LABELS, PARTY_MODE_TIPS, barangayLevelAvailable, nextPartyCh
 import { BARANGAY_RACES, BARANGAY_YEAR, MULTI_SEAT, PARTY_MAP_RACES, raceYears, type RaceId } from '../reports/elections';
 import { partyRaceLabel } from '../layers/builtins/lensMapLayer';
 import { useElections } from './inspector/ElectionPanels';
-import { LENS_VIEWS } from '../indicators/lensViews';
+import { BUILDING_LENSES, LENS_VIEWS, TIER_LEVELS, lensTierLabel, tierChoice, tierOfChoice } from '../indicators/lensViews';
+import { getLensViewState, type LensTier } from '../indicators/lensViewStore';
 import { setActiveQuestionId } from '../records/store';
+import type { BuildingColorMode } from '../layers/types';
 
 /** Barangay borders hidden by the election lock, to be shown again when it ends. */
 let hidBarangays = false;
@@ -64,7 +66,8 @@ export function useShowLensMap() {
     setLensMapIndicator(choice);
     if (barangayChoropleth !== 'off') setBarangayChoropleth('off');
     toggleLayer('lens-map', true);
-    lock(electionLockLevel(choice));
+    // Inside a lens view a click opens the unit of the level drawn; otherwise only election results lock it.
+    lock(getLensViewState().activeLensId ? tierOfChoice(choice) : electionLockLevel(choice));
   };
 }
 
@@ -74,12 +77,15 @@ function PartyMapControls({
   choice,
   onPick,
   barangayOnly = false,
+  lguOnly = false,
 }: {
   active: boolean;
   choice: string;
   onPick: (c: string) => void;
   /** The barangay elections lens: 2025 races by barangay only (no year or level choice). */
   barangayOnly?: boolean;
+  /** The LGU tier: always by LGU (no level choice). */
+  lguOnly?: boolean;
 }) {
   const f = useElections();
   const parsed = parsePartyChoice(choice) ?? parsePartyChoice(DEFAULT_PARTY_CHOICE)!;
@@ -131,7 +137,7 @@ function PartyMapControls({
           </select>
         )}
       </div>
-      {!barangayOnly && barangayLevelAvailable(pc) && (
+      {!barangayOnly && !lguOnly && barangayLevelAvailable(pc) && (
         <div className="lens-map-levels" role="radiogroup" aria-label="Draw at">
           {(['lgu', 'barangay'] as const).map((l) => (
             <button key={l} type="button" role="radio" aria-checked={pc.level === l} className={`lens-chip ${pc.level === l ? 'active' : ''}`} onClick={() => pick({ level: l })}>
@@ -148,7 +154,16 @@ function PartyMapControls({
  * With `lens` the picker is that lens's flyout in the palette (no lens dropdown; X leaves the lens view through
  * `onClose`); without it, a free-standing picker with its own lens dropdown.
  */
-export function LensMapPicker({ lens: fixedLens, onClose }: { lens?: LensId; onClose?: () => void } = {}) {
+export function LensMapPicker({
+  lens: fixedLens,
+  tier,
+  onClose,
+}: {
+  lens?: LensId;
+  /** The palette level: only indicators drawn at that level are listed, and only its levels are offered. */
+  tier?: Exclude<LensTier, 'building'>;
+  onClose?: () => void;
+} = {}) {
   const { lensMapIndicator, layerState, toggleLayer, setActiveView } = useTwinStore();
   const show = useShowLensMap();
   const lock = useElectionLock();
@@ -160,7 +175,14 @@ export function LensMapPicker({ lens: fixedLens, onClose }: { lens?: LensId; onC
   const question = fixedLens ? LENS_VIEWS[fixedLens].question : undefined;
   // Candidate and party indicators are named from the results, so they appear once the province has loaded.
   const loaded = useLensMapProvince();
-  const items = mapIndicators().filter((i) => i.lens === lens);
+  const inTier = (l: Level) => !tier || TIER_LEVELS[tier].includes(l);
+  const items = mapIndicators().filter((i) => i.lens === lens && i.levels.some(inTier));
+  const draw = (id: string) => {
+    const c = tier ? tierChoice(id, tier) : id;
+    if (!c) return;
+    const [ind, level] = c.split('@');
+    show(ind, level as Level | undefined);
+  };
   useEffect(() => {
     if (!loaded && (lens === 'elections' || lens === 'elections-barangay' || lens === 'national-vote')) void ensureLensMapProvince().catch(() => undefined);
   }, [lens, loaded]);
@@ -169,7 +191,10 @@ export function LensMapPicker({ lens: fixedLens, onClose }: { lens?: LensId; onC
     <div className="lens-map-picker">
       <div className="lens-map-picker-head">
         {fixedLens ? (
-          <strong className="lens-map-picker-title">{LENSES.find((l) => l.id === fixedLens)?.label}</strong>
+          <strong className="lens-map-picker-title">
+            {tier ? lensTierLabel(LENSES.find((l) => l.id === fixedLens)!, tier) : LENSES.find((l) => l.id === fixedLens)?.label}
+            {tier && <small className="lens-map-picker-tier">{tier === 'lgu' ? 'by LGU' : 'by barangay'}</small>}
+          </strong>
         ) : (
           <select className="text-input" aria-label="Lens" value={lens} onChange={(e) => setLens(e.target.value as LensId)}>
             {LENSES.map((l) => (
@@ -194,7 +219,9 @@ export function LensMapPicker({ lens: fixedLens, onClose }: { lens?: LensId; onC
           <X size={14} aria-hidden="true" />
         </button>
       </div>
-      {lens === 'elections' && <PartyMapControls active={on && Boolean(party) && party!.level === 'lgu'} choice={lensMapIndicator} onPick={(c) => show(c)} />}
+      {lens === 'elections' && (
+        <PartyMapControls active={on && Boolean(party) && party!.level === 'lgu'} choice={lensMapIndicator} onPick={(c) => show(c)} lguOnly={tier === 'lgu'} />
+      )}
       {lens === 'elections-barangay' && (
         <PartyMapControls active={on && party?.level === 'barangay'} choice={lensMapIndicator} onPick={(c) => show(c)} barangayOnly />
       )}
@@ -208,18 +235,20 @@ export function LensMapPicker({ lens: fixedLens, onClose }: { lens?: LensId; onC
               type="button"
               className={`lens-map-item ${active ? 'active' : ''}`}
               aria-pressed={active}
-              onClick={() => show(i.id)}
+              onClick={() => draw(i.id)}
               title={[i.source, i.note].filter(Boolean).join('\n')}
             >
               <span>{i.label}</span>
-              <span className="lens-map-item-level">{(active ? LENS_MAP_LEVEL_LABELS[currentLevel] : LENS_MAP_LEVEL_LABELS[lensMapLevel(i)]).toLowerCase()}</span>
+              <span className="lens-map-item-level">
+                {(active ? LENS_MAP_LEVEL_LABELS[currentLevel] : LENS_MAP_LEVEL_LABELS[(tier ? tierChoice(i.id, tier)?.split('@')[1] as Level : null) ?? lensMapLevel(i)]).toLowerCase()}
+              </span>
             </button>
           );
         })}
       </div>
-      {on && !party && current.lens === lens && lens !== 'elections-barangay' && lensMapLevels(current).length > 1 && (
+      {on && !party && current.lens === lens && lens !== 'elections-barangay' && lensMapLevels(current).filter(inTier).length > 1 && (
         <div className="lens-map-levels" role="radiogroup" aria-label="Draw at">
-          {lensMapLevels(current).map((l) => (
+          {lensMapLevels(current).filter(inTier).map((l) => (
             <button
               key={l}
               type="button"
@@ -246,6 +275,48 @@ export function LensMapPicker({ lens: fixedLens, onClose }: { lens?: LensId; onC
           <ArrowRight size={12} aria-hidden="true" />
         </button>
       )}
+    </div>
+  );
+}
+
+/** Flyout of a building lens: the colouring, its hint, the other building colourings, and the People estimate. */
+export function BuildingLensPicker({ mode, onPick, onClose }: { mode: BuildingColorMode; onPick: (m: BuildingColorMode) => void; onClose: () => void }) {
+  const { populationSource, setPopulationSource } = useTwinStore();
+  const bl = BUILDING_LENSES.find((b) => b.mode === mode) ?? BUILDING_LENSES[0];
+  return (
+    <div className="lens-map-picker">
+      <div className="lens-map-picker-head">
+        <strong className="lens-map-picker-title">
+          {bl.label}
+          <small className="lens-map-picker-tier">buildings</small>
+        </strong>
+        <button type="button" className="btn btn-icon" aria-label="Leave the lens view" title="Back to the normal view: your earlier layers come back" onClick={onClose}>
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+      <p className="insp-chart-note">{bl.hint} A click on the map opens buildings only.</p>
+      {mode === 'population' && (
+        <div className="lens-map-levels" role="radiogroup" aria-label="Population estimate">
+          {(
+            [
+              ['worldpop', 'WorldPop'],
+              ['psa', 'Census-matched'],
+            ] as const
+          ).map(([v, label]) => (
+            <button key={v} type="button" role="radio" aria-checked={populationSource === v} className={`lens-chip ${populationSource === v ? 'active' : ''}`} onClick={() => setPopulationSource(v)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="lens-map-picker-list" role="group" aria-label="Building colourings">
+        {BUILDING_LENSES.map((b) => (
+          <button key={b.mode} type="button" className={`lens-map-item ${b.mode === mode ? 'active' : ''}`} aria-pressed={b.mode === mode} title={b.hint} onClick={() => onPick(b.mode)}>
+            <span>{b.label}</span>
+            <span className="lens-map-item-level">buildings</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

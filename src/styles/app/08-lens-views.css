@@ -2,3 +2,39 @@
 .lens-view-active .maplibregl-canvas {
   filter: contrast(1.06) saturate(1.12);
 }
+
+/* Lens level switch at the top of the palette: LGU, barangay and building lenses. */
+.palette-tiers {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 66px;
+  padding: 2px;
+  margin-bottom: 2px;
+  border-radius: 7px;
+  background: var(--bg-surface-elevated, rgba(148, 163, 184, 0.08));
+}
+.palette-tiers > span { display: block; }
+.palette-tier {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 3px 0;
+  border-radius: 5px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.palette-tier:hover { color: var(--text-primary); background: var(--bg-hover); }
+.palette-tier.active { color: var(--text-primary); background: var(--accent-soft, rgba(56, 189, 248, 0.18)); }
+.palette-tier:focus-visible { outline: 2px solid var(--accent-focus); }
+.lens-map-picker-tier { margin-left: 6px; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+
+@media (max-width: 900px) {
+  .palette-tiers { flex-direction: row; width: auto; margin: 0 4px 0 0; flex-shrink: 0; }
+  .palette-tier { padding: 4px 7px; width: auto; }
+}

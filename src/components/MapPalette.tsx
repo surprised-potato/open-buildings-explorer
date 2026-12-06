@@ -45,10 +45,18 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
-import { LensMapPicker } from './LensMapPicker';
-import { LENSES, type LensId } from '../indicators/registry';
-import { LENS_VIEWS } from '../indicators/lensViews';
-import { toggleLensPalette, useLensViewState } from '../indicators/lensViewStore';
+import { BuildingLensPicker, LensMapPicker } from './LensMapPicker';
+import type { LensId } from '../indicators/registry';
+import {
+  BUILDING_LENSES,
+  LENS_TIERS,
+  LENS_VIEWS,
+  buildingLensForSector,
+  lensTierLabel,
+  lensesForTier,
+  sectorForTier,
+} from '../indicators/lensViews';
+import { setLensTier, toggleLensPalette, useLensViewState, type LensTier } from '../indicators/lensViewStore';
 import { useLensViewActions } from './useLensViews';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTwinStore } from '../layers/registry';
@@ -286,9 +294,22 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
   }, []);
   const { activeView } = useTwinStore();
   const buildingTools = useBuildingTools();
-  const { activeLensId, paletteOpen: lensPaletteOpen } = useLensViewState();
-  const { enterLens, exitLens } = useLensViewActions(onNotify);
-  const [flyoutLens, setFlyoutLens] = useState<LensId | null>(null);
+  const { activeLensId, buildingLens, tier, paletteOpen: lensPaletteOpen } = useLensViewState();
+  const { enterLens, enterBuildingLens, exitLens } = useLensViewActions(onNotify);
+  /** Open flyout: a sector lens id, or "building:<mode>". */
+  const [flyoutLens, setFlyoutLens] = useState<string | null>(null);
+  const leave = () => {
+    setFlyoutLens(null);
+    exitLens();
+  };
+  /** Switch level; with a lens on, open the matching lens at the new level. */
+  const pickTier = (t: LensTier) => {
+    setFlyoutLens(null);
+    if (!activeLensId && !buildingLens) return setLensTier(t);
+    if (t === tier) return;
+    if (t === 'building') enterBuildingLens(buildingLensForSector(activeLensId));
+    else void enterLens(sectorForTier({ lens: activeLensId, building: buildingLens }, t), t);
+  };
   const [layersOpen, setLayersOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -377,49 +398,93 @@ export function MapPalette({ onNotify, onOpenAddModal, mobileOpen }: MapPaletteP
           onClick={toggleLensPalette}
         />
         {lensPaletteOpen && (
-          <div className="palette-group" role="group" aria-label="Lenses">
-            {LENSES.map((lens) => {
+          <div className="palette-tiers palette-wide" role="radiogroup" aria-label="Lens level">
+            {LENS_TIERS.map((t) => (
+              <Tooltip key={t.id} content={tipText(`${t.label} lenses`, t.tip)} side="right">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={tier === t.id}
+                  className={`palette-tier ${tier === t.id ? 'active' : ''}`}
+                  onClick={() => pickTier(t.id)}
+                >
+                  {t.id === 'lgu' ? 'LGU' : t.id === 'barangay' ? 'Brgy' : 'Bldg'}
+                </button>
+              </Tooltip>
+            ))}
+          </div>
+        )}
+        {lensPaletteOpen && tier !== 'building' && (
+          <div className="palette-group" role="group" aria-label={`${tier === 'lgu' ? 'LGU' : 'Barangay'} lenses`}>
+            {lensesForTier(tier).map((lens) => {
               const on = activeLensId === lens.id;
               const view = LENS_VIEWS[lens.id];
+              const label = lensTierLabel(lens, tier);
               return (
                 <PalettePopup
                   key={lens.id}
                   icon={view.icon}
-                  label={lens.label}
-                  tip={tipText(lens.label, lens.description)}
+                  label={label}
+                  tip={tipText(label, lens.description)}
                   accent={view.accent}
                   active={on}
                   open={flyoutLens === lens.id}
                   onOpenChange={(v) => setFlyoutLens(v ? lens.id : null)}
                   onActivate={() => {
                     if (!on) {
-                      void enterLens(lens.id);
+                      void enterLens(lens.id as LensId, tier);
                       setFlyoutLens(lens.id);
                     } else setFlyoutLens(flyoutLens === lens.id ? null : lens.id);
                   }}
                 >
-                  <LensMapPicker
-                    lens={lens.id}
-                    onClose={() => {
-                      setFlyoutLens(null);
-                      exitLens();
+                  <LensMapPicker lens={lens.id} tier={tier} onClose={leave} />
+                </PalettePopup>
+              );
+            })}
+          </div>
+        )}
+        {lensPaletteOpen && tier === 'building' && (
+          <div className="palette-group" role="group" aria-label="Building lenses">
+            {BUILDING_LENSES.map((b) => {
+              const on = buildingLens === b.mode;
+              const key = `building:${b.mode}`;
+              return (
+                <PalettePopup
+                  key={b.mode}
+                  icon={b.icon}
+                  label={`Buildings: ${b.label}`}
+                  tip={tipText(`Buildings: ${b.label}`, b.hint)}
+                  accent={b.accent}
+                  active={on}
+                  open={flyoutLens === key}
+                  onOpenChange={(v) => setFlyoutLens(v ? key : null)}
+                  onActivate={() => {
+                    if (!on) {
+                      enterBuildingLens(b.mode);
+                      setFlyoutLens(key);
+                    } else setFlyoutLens(flyoutLens === key ? null : key);
+                  }}
+                >
+                  <BuildingLensPicker
+                    mode={b.mode}
+                    onPick={(m) => {
+                      enterBuildingLens(m);
+                      setFlyoutLens(`building:${m}`);
                     }}
+                    onClose={leave}
                   />
                 </PalettePopup>
               );
             })}
-            {activeLensId && (
-              <PaletteButton
-                icon={RotateCcw}
-                label="Normal view"
-                tip={tipText('Normal view', 'Leave the lens and bring back your earlier layers and building colours.')}
-                onClick={() => {
-                  setFlyoutLens(null);
-                  exitLens();
-                }}
-              />
-            )}
           </div>
+        )}
+        {lensPaletteOpen && (activeLensId || buildingLens) && (
+          <PaletteButton
+            icon={RotateCcw}
+            label="Normal view"
+            tip={tipText('Normal view', 'Leave the lens and bring back your earlier layers and building colours.')}
+            onClick={leave}
+          />
         )}
 
         <div className="palette-sep" />

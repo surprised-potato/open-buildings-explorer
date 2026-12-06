@@ -115,4 +115,31 @@ describe('rankings view', () => {
     expect(csv.find((l) => l.startsWith('Bacolod'))).toContain('Bacolod City');
     expect(csv.some((l) => l.includes('native unit: LGU'))).toBe(true);
   });
+
+  it('ranks barangays across the province or within one LGU, on a barangay map', () => {
+    window.localStorage.setItem('twin.rankingsLens', 'people');
+    window.localStorage.removeItem('twin.rankingsLevel');
+    const shapes = province.lgus.map((u, i) => ({ lgu: u.lgu!, rings: [[[i, 0], [i + 1, 0], [i + 1, 1], [i, 0]] as Array<[number, number]>] }));
+    const barangayShapes = province.barangays.map((u, i) => ({ lgu: `${u.lgu}/${u.name}`, rings: [[[i, 0], [i + 1, 0], [i + 1, 1], [i, 0]] as Array<[number, number]>] }));
+    const shown: string[] = [];
+    render(createElement(RankingsView, { province, shapes, barangayShapes, onShowOnMap: (_l: string, tier: string, c: string) => shown.push(`${tier} ${c}`) }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Barangays' }));
+    const rows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows()).toHaveLength(province.barangays.length);
+    expect(screen.getByRole('img', { name: /by barangay/ }).querySelectorAll('path.rankings-lgu')).toHaveLength(province.barangays.length);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Barangays of' }), { target: { value: 'bacolod' } });
+    const bacolod = province.lgus.find((u) => u.lgu === 'bacolod')!;
+    expect(rows()).toHaveLength(bacolod.children.length);
+    expect(rows()[0].textContent).toContain('1');
+    fireEvent.click(screen.getByRole('button', { name: /Show on map/ }));
+    expect(shown[0]).toMatch(/^barangay [a-z-]+@barangay$/);
+  });
+
+  it('barangay CSV names each barangay\'s LGU', () => {
+    const t = rankingTable('people', province.barangays.slice(0, 5), 'barangay');
+    const csv = rankingCsv(t).split('\n');
+    expect(csv[0].startsWith('Barangay,LGU')).toBe(true);
+    expect(csv[1]).toContain(province.barangays[0].lguName ?? province.barangays[0].lgu!);
+  });
 });
+

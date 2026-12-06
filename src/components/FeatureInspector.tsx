@@ -38,7 +38,9 @@ import { BarangayInspector } from './inspector/BarangayInspector';
 import { LguInspector } from './inspector/LguInspector';
 import { LensPanel } from './inspector/LensPanel';
 import { BarangayElectionInspector, ElectionInspector } from './inspector/ElectionInspector';
-import { electionLockLevel, parsePartyChoice, partyChoice } from '../indicators/lensMap';
+import { isElectionChoice, parsePartyChoice, partyChoice } from '../indicators/lensMap';
+import { lensClickLevel, tierChoice } from '../indicators/lensViews';
+import { useLensViewState } from '../indicators/lensViewStore';
 import { useShowLensMap } from './LensMapPicker';
 import { RoadInspector } from './inspector/RoadInspector';
 import { CampusInspector } from './inspector/CampusInspector';
@@ -79,6 +81,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
   const { byId: recordsById } = useRecordsState();
   const showLensMap = useShowLensMap();
   const lensMapOn = Boolean(layerState['lens-map']?.visible);
+  const lensView = useLensViewState();
   const [copiedId, setCopiedId] = useState(false);
   const [poisExpanded, setPoisExpanded] = useState(false);
   const [curationBusy, setCurationBusy] = useState(false);
@@ -182,11 +185,25 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
   };
   const barangayName = typeof props.name === 'string' ? props.name.trim() : '';
   const barangayPlace = typeof props.lgu === 'string' && props.lgu ? props.lgu : PLACE_SLUG;
-  // Election results: while the lens map shows them, the inspector is locked to the level they are counted at (LGUs;
-  // barangays for 2025 at barangay level).
-  const lockLevel = lensMapOn ? electionLockLevel(lensMapIndicator) : null;
-  const electionLock = lockLevel !== null;
+  // Lens level: while a lens view is on (or the lens map shows election results), the inspector is locked to the level
+  // the map is drawn at: the LGU or the barangay. Election results open their election inspectors; any other lens opens
+  // the Lenses tab on that lens.
+  const clickLevel = lensClickLevel(lensView, lensMapOn, lensMapIndicator);
+  const lockLevel = clickLevel === 'lgu' || clickLevel === 'barangay' ? clickLevel : null;
+  const electionLock = lockLevel !== null && isElectionChoice(lensMapIndicator);
+  const lensLock = lockLevel !== null && !electionLock && lensView.activeLensId !== null;
   const lockToLgu = lockLevel === 'lgu' && isBarangay ? barangayPlace : null;
+  /** Draw an indicator from the Lenses tab: at the lens view's level while one is on. */
+  const showOnMap = (id: string) => {
+    const c = lensLock ? tierChoice(id, lockLevel) : null;
+    if (c) showLensMap(c.split('@')[0], c.split('@')[1] as never);
+    else showLensMap(id);
+  };
+  const selectionKey = selectedFeature ? `${selectedFeature.layerId}:${String(props.lgu ?? '')}:${String(props.name ?? '')}` : '';
+  useEffect(() => {
+    if (lensLock && (isBarangay || isLgu) && inspectorMode !== 'lenses') setInspectorMode('lenses');
+    // Open the lens table whenever a unit is picked under a lens view.
+  }, [lensLock, selectionKey]);
   /** From the LGU election inspector: open a barangay with the map drawn by barangay for the same 2025 race. */
   const openElectionBarangay = (name: string) => {
     const pc = parsePartyChoice(lensMapIndicator);
@@ -574,7 +591,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
       </header>
 
       <div className="hud-inspector-body scrollable-panel">
-        {(isBarangay || isLgu) && lguLayerOn && !electionLock && (
+        {(isBarangay || isLgu) && lguLayerOn && !lockLevel && (
           <div className="insp-tabs segmented-control" role="tablist" aria-label="Inspect the LGU or a barangay">
             <button
               type="button"
@@ -706,7 +723,7 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
             onSelectBarangay={openElectionBarangay}
           />
         )}
-        {isBarangay && barangayName && lockLevel === 'barangay' && (
+        {isBarangay && barangayName && electionLock && lockLevel === 'barangay' && (
           <BarangayElectionInspector
             slug={barangayPlace}
             barangay={barangayName}
@@ -721,13 +738,25 @@ export function FeatureInspector({ onFlyTo, onFitBounds }: FeatureInspectorProps
           />
         )}
         {isBarangay && barangayName && !electionLock && inspectorMode === 'lenses' && (
-          <LensPanel scope={{ level: 'barangay', lgu: barangayPlace, barangay: barangayName }} onShowOnMap={showLensMap} mapped={lensMapOn ? lensMapIndicator.split('@')[0] : null} />
+          <LensPanel
+            scope={{ level: 'barangay', lgu: barangayPlace, barangay: barangayName }}
+            lens={lensLock ? lensView.activeLensId! : undefined}
+            onShowOnMap={showOnMap}
+            mapped={lensMapOn ? lensMapIndicator.split('@')[0] : null}
+            onSelectUnit={(u) => u.lgu && selectBarangay(u.name, u.lgu)}
+          />
         )}
         {isBarangay && barangayName && !electionLock && inspectorMode !== 'lenses' && (
           <BarangayInspector mode={inspectorMode} name={barangayName} place={barangayPlace} onFitBounds={onFitBounds} />
         )}
         {isLgu && lguLayerOn && !electionLock && inspectorMode === 'lenses' && (
-          <LensPanel scope={{ level: 'lgu', lgu: lguPlace }} onShowOnMap={showLensMap} mapped={lensMapOn ? lensMapIndicator.split('@')[0] : null} />
+          <LensPanel
+            scope={{ level: 'lgu', lgu: lguPlace }}
+            lens={lensLock ? lensView.activeLensId! : undefined}
+            onShowOnMap={showOnMap}
+            mapped={lensMapOn ? lensMapIndicator.split('@')[0] : null}
+            onSelectUnit={(u) => u.lgu && selectLgu(u.lgu, u.name)}
+          />
         )}
         {isLgu && lguLayerOn && !electionLock && inspectorMode !== 'lenses' && (
           <LguInspector

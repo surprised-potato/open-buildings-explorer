@@ -3,7 +3,8 @@ import { MapLibreOverlay } from '@deck.gl/maplibre';
 import maplibregl, {} from 'maplibre-gl';
 import { useEffect } from 'react';
 import { BOUNDARIES_CITY_FILL_ID, BOUNDARIES_FILL_ID } from '../../layers/builtins/boundariesLayer';
-import { electionLockLevel } from '../../indicators/lensMap';
+import { lensClickLevel } from '../../indicators/lensViews';
+import { getLensViewState } from '../../indicators/lensViewStore';
 import { TERRAIN_SOURCE_ID } from '../../layers/builtins/terrainLayer';
 import {
   BUILDINGS_LABELS_LAYER_ID,
@@ -675,10 +676,28 @@ export function useMapInit(ctx: MapInitContext): void {
         return;
       }
 
-      // Election results: while the lens map shows them, a click opens the unit they are counted in (the LGU, or the
-      // barangay for 2025 at barangay level), whatever else is under the cursor.
+      // Lens level: while a lens view is on (or the lens map shows election results), a click opens only the unit of
+      // its level (the LGU, the barangay, or a building), whatever else is under the cursor.
       const snapL = latestRef.current;
-      const lockLevel = snapL.layerState['lens-map']?.visible ? electionLockLevel(snapL.lensMapIndicator) : null;
+      const lockLevel = lensClickLevel(getLensViewState(), Boolean(snapL.layerState['lens-map']?.visible), snapL.lensMapIndicator);
+      if (lockLevel === 'building') {
+        const buildingLayers = activeLayerIds.filter((id) => isBuildingLayerId(id) || id === BUILDINGS_LABELS_LAYER_ID);
+        const b = buildingLayers.length ? pickMapFeature(map, e.point, buildingLayers, NO_BACKGROUND_LAYERS) : null;
+        if (!b) {
+          setSelectedFeature(null);
+          setSelectedBarangayName(null);
+          return;
+        }
+        const bp = (b.properties ?? {}) as Record<string, unknown>;
+        setSelectedFeature({
+          layerId: 'buildings',
+          layerName: '3D Buildings',
+          id: (typeof bp.id === 'string' || typeof bp.id === 'number' ? bp.id : undefined) ?? b.id,
+          coordinates: [e.lngLat.lng, e.lngLat.lat],
+          properties: bp,
+        });
+        return;
+      }
       if (lockLevel === 'barangay' && map.getLayer(BOUNDARIES_FILL_ID)) {
         const b = map
           .queryRenderedFeatures(e.point, { layers: [BOUNDARIES_FILL_ID] })

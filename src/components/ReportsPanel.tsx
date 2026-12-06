@@ -41,6 +41,7 @@ import { loadWaterCandidates } from '../watershed/loader';
 import type { WatershedCandidates } from '../watershed/types';
 import { RoadSegmentTable, type Bbox } from './reports/RoadSegmentTable';
 import { RankingsView } from './reports/RankingsView';
+import { useLensViewActions } from './useLensViews';
 import {
   loadProvince,
   parseScopeKey,
@@ -108,6 +109,7 @@ const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').repla
 
 export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; onFitBounds?: (bbox: [number, number, number, number]) => void }) {
   const { buildingPois, mobilityStats, selectedBarangayName, setSelectedBarangayName, setActiveView, placeVersion, toggleLayer, setSelectedFeature } = useTwinStore();
+  const { enterLens } = useLensViewActions();
 
   // ------------------------------------------------------------ what to show
   const [initial] = useState(() => {
@@ -466,12 +468,12 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
               aria-selected={rankings}
               className={`report-item ${rankings ? 'active' : ''}`}
               onClick={() => setTopicId(RANKINGS)}
-              title="Rank LGUs, congressional districts or utility areas by any indicator of a lens"
+              title="Rank LGUs, barangays, congressional districts or utility areas by any indicator of a lens"
             >
               <span className="report-item-icon" aria-hidden="true"><ListOrdered size={16} /></span>
               <span className="report-item-text">
                 <span className="report-item-title">Rankings</span>
-                <span className="report-item-desc">LGUs, districts or utility areas side by side, by lens, with a map.</span>
+                <span className="report-item-desc">LGUs, barangays, districts or utility areas side by side, by lens, with a map.</span>
               </span>
             </button>
             {TOPICS.map((t) => {
@@ -509,6 +511,11 @@ export function ReportsPanel({ onClose, onFitBounds }: { onClose: () => void; on
                   setTopicId('overview');
                   setViewId(null);
                   go({ level: 'lgu', lgu: slug });
+                }}
+                onShowOnMap={(lens, tier, choice) => {
+                  void enterLens(lens, tier, choice);
+                  setActiveView('explore');
+                  onClose();
                 }}
               />
             </section>

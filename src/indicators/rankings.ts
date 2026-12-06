@@ -1,13 +1,14 @@
 /**
- * Rankings: one lens's indicators as columns over the province's LGUs, congressional districts or utility areas,
+ * Rankings: one lens's indicators as columns over the province's LGUs, barangays, congressional districts or utility areas,
  * sortable by any column, with ranks only where the registry allows them (rankAt). Pure functions so the table, the
  * map and the CSV agree.
  */
 import { formatIndicator, lensIndicators, rankTable, type Indicator, type Level, type LensId } from './registry';
 
-export type RankingLevel = Extract<Level, 'lgu' | 'district' | 'utility'>;
+export type RankingLevel = Extract<Level, 'barangay' | 'lgu' | 'district' | 'utility'>;
 export const RANKING_LEVELS: Array<{ id: RankingLevel; label: string; one: string }> = [
   { id: 'lgu', label: 'LGUs', one: 'LGU' },
+  { id: 'barangay', label: 'Barangays', one: 'Barangay' },
   { id: 'district', label: 'Districts', one: 'District' },
   { id: 'utility', label: 'Utility areas', one: 'Utility area' },
 ];
@@ -74,14 +75,17 @@ const csvCell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` 
 /** CSV of the table in the given row order: raw values (not formatted) plus a rank column per ranked indicator. */
 export function rankingCsv(table: RankingTable, rows: RankingRow[] = table.rows): string {
   const lv = table.level;
-  const head = [RANKING_LEVELS.find((l) => l.id === lv)!.one, lv === 'lgu' ? 'Kind' : 'LGUs'];
+  const head = [RANKING_LEVELS.find((l) => l.id === lv)!.one, lv === 'lgu' ? 'Kind' : lv === 'barangay' ? 'LGU' : 'LGUs'];
   for (const c of table.columns) {
     head.push(c.unit ? `${c.label} (${c.unit})` : c.label);
     if (c.rankAt.includes(lv)) head.push(`${c.label}: rank`);
   }
   const lines = [head.map(csvCell).join(',')];
   for (const r of rows) {
-    const out = [r.unit.name, lv === 'lgu' ? r.unit.kind ?? '' : r.unit.children.map((c) => c.name).join('; ')];
+    const out = [
+      r.unit.name,
+      lv === 'lgu' ? r.unit.kind ?? '' : lv === 'barangay' ? r.unit.lguName ?? r.unit.lgu ?? '' : r.unit.children.map((c) => c.name).join('; '),
+    ];
     for (const c of table.columns) {
       const cell = r.cells[c.id];
       out.push(cell?.value === null || cell?.value === undefined ? '' : String(+cell.value.toPrecision(8)));

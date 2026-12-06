@@ -31,7 +31,7 @@ import { setLaneDetailPlanView } from './layers/builtins/laneDetailLayer';
 function TwinWorkspace() {
   const { theme, layerState, activeView, setActiveView, toggleLayer, setMobilityPlaying, setSelectedFeature } =
     useTwinStore();
-  const { activeLensId } = useLensViewState();
+  const { activeLensId, buildingLens } = useLensViewState();
   useLensViewSync();
   const mobilityVisible = Boolean(layerState.mobility?.visible);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -238,7 +238,7 @@ function TwinWorkspace() {
   return (
     <main
       className={`twin-shell ${mobilityVisible ? 'has-mobility-bar' : ''} ${
-        activeLensId && LENS_VIEWS[activeLensId].dimBasemap ? 'lens-view-active' : ''
+        (buildingLens || (activeLensId && LENS_VIEWS[activeLensId].dimBasemap)) ? 'lens-view-active' : ''
       }`}
     >
       <TwinViewport

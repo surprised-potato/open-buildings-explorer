@@ -1,8 +1,10 @@
 /**
- * Lens tab of the LGU and barangay inspectors: one sector at a time (src/indicators/registry.ts), each indicator with
- * its value, how it compares with the level above, its rank among peers (only where the registry says a rank means
- * something), a strip of where the peers sit, and its source and reliability tier. Figures published only for a larger
- * unit (an LGU table, a utility, the province) are not spread down: they are listed as that unit's figure.
+ * Lens tab of the LGU and barangay inspectors: one sector at a time (src/indicators/registry.ts). First a ranking
+ * table of the peers (every LGU, or the barangays of the LGU) by the lens's indicators, with this unit highlighted and
+ * a Rank | Totals switch; then, folded, each indicator with its value, how it compares with the level above, its rank
+ * (only where the registry says a rank means something), a strip of where the peers sit, and its source and tier.
+ * Figures published only for a larger unit (an LGU table, a utility, the province) are not spread down: they are listed
+ * as that unit's figure.
  */
 import { MapIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -22,11 +24,23 @@ import {
   type Indicator,
   type IndicatorRank,
   type LensId,
+  type Level,
 } from '../../indicators/registry';
 import { loadProvince, resolveScope, type ProvinceData, type ReportScope, type ReportUnit } from '../../reports/units';
 import { DATA_BASE } from '../../utils/appBase';
+import { rankingTable, sortRows, type RankingLevel } from '../../indicators/rankings';
+import { RankingTableView } from '../reports/RankingTable';
 
 const LENS_KEY = 'twin.inspectorLens';
+const CELL_KEY = 'twin.inspectorRankCells';
+
+function readCells(): 'rank' | 'total' {
+  try {
+    return window.localStorage.getItem(CELL_KEY) === 'total' ? 'total' : 'rank';
+  } catch {
+    return 'rank';
+  }
+}
 
 export const FLOW_MARKS: Record<Flow, { mark: string; label: string }> = {
   up: { mark: '↑', label: 'Measured on buildings, land or roads and added up' },
@@ -64,13 +78,28 @@ export interface LensPanelProps {
   onShowOnMap?: (indicatorId: string) => void;
   /** Indicator the lens map is showing, if it is on. */
   mapped?: string | null;
+  /** The lens view's lens: fixed (no lens chips), and a column click also draws it on the map. */
+  lens?: LensId;
+  /** Open another LGU or barangay (a click on its row in the ranking table). */
+  onSelectUnit?: (u: ReportUnit) => void;
 }
 
-export function LensPanel({ scope, load, onShowOnMap, mapped }: LensPanelProps) {
+export function LensPanel({ scope, load, onShowOnMap, mapped, lens: fixedLens, onSelectUnit }: LensPanelProps) {
   const [province, setProvince] = useState<ProvinceData | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [failed, setFailed] = useState(false);
-  const [lens, setLensState] = useState<LensId>(readLens);
+  const [ownLens, setLensState] = useState<LensId>(readLens);
+  const lens = fixedLens ?? ownLens;
+  const [cells, setCellsState] = useState<'rank' | 'total'>(readCells);
+  const [sort, setSort] = useState<{ col: string | null; order: 'best' | 'worst' }>({ col: null, order: 'best' });
+  const setCells = (c: 'rank' | 'total') => {
+    setCellsState(c);
+    try {
+      window.localStorage.setItem(CELL_KEY, c);
+    } catch {
+      // storage blocked
+    }
+  };
 
   useEffect(() => {
     let live = true;
@@ -86,6 +115,7 @@ export function LensPanel({ scope, load, onShowOnMap, mapped }: LensPanelProps) 
 
   const setLens = (l: LensId) => {
     setLensState(l);
+    setSort({ col: null, order: 'best' });
     try {
       window.localStorage.setItem(LENS_KEY, l);
     } catch {
@@ -94,6 +124,11 @@ export function LensPanel({ scope, load, onShowOnMap, mapped }: LensPanelProps) 
   };
 
   const data = useMemo(() => (province ? resolveScope(province, scope) : null), [province, scope]);
+  const subjectLevel = data?.subject.level;
+  const table = useMemo(
+    () => (data && (subjectLevel === 'lgu' || subjectLevel === 'barangay') ? rankingTable(lens, data.peers, subjectLevel as RankingLevel) : null),
+    [data, lens, subjectLevel]
+  );
 
   if (failed) return <p className="insp-chart-note">Could not load the province data for the lenses.</p>;
   if (!data) {
@@ -116,56 +151,105 @@ export function LensPanel({ scope, load, onShowOnMap, mapped }: LensPanelProps) 
   const groups = level === 'lgu' ? (['district', 'utility'] as const).map((g) => containingUnit(province!, subject, g)).filter((u): u is ReportUnit => !!u) : [];
   const peerLabel = level === 'lgu' ? `${peers.length} LGUs` : `${peers.length} barangays of ${parent?.name ?? 'the LGU'}`;
 
+  const column = table?.columns.find((c) => c.id === sort.col) ?? table?.columns.find((c) => c.id === mapped) ?? table?.columns[0] ?? null;
+  const rows = table && column ? sortRows(table, column.id, sort.order) : [];
+  const subjectCell = column ? table?.rows.find((r) => r.unit.id === subject.id)?.cells[column.id] : undefined;
+  const sortBy = (c: Indicator) => {
+    setSort((s) => ({ col: c.id, order: s.col === c.id || (!s.col && c.id === column?.id) ? (s.order === 'best' ? 'worst' : 'best') : 'best' }));
+    if (fixedLens && c.id !== mapped) onShowOnMap?.(c.id);
+  };
+
   return (
     <>
-      <div className="lens-chips" role="tablist" aria-label="Lens">
-        {lenses.map((l) => (
-          <button
-            key={l.id}
-            type="button"
-            role="tab"
-            aria-selected={l.id === active.id}
-            className={`lens-chip ${l.id === active.id ? 'active' : ''}`}
-            onClick={() => setLens(l.id)}
-            title={l.description}
-          >
-            {l.label}
-          </button>
-        ))}
-      </div>
-      <p className="insp-chart-note lens-desc">{active.description}</p>
-      <ul className="lens-list" aria-label={`${active.label} indicators`}>
-        {indicators.map((ind) => (
-          <LensRow
-            key={ind.id}
-            ind={ind}
-            subject={subject}
-            parent={parent}
-            peers={peers}
-            groups={groups}
-            province={province!}
-            onShowOnMap={onShowOnMap}
-            mapped={mapped === ind.id}
-          />
-        ))}
-      </ul>
-      {context.length > 0 && (
-        <>
-          <h4 className="lens-context-title">Published for a larger area</h4>
-          <ul className="lens-list lens-context" aria-label="Published for a larger area">
-            {context.map((c) => (
-              <ContextRow key={c.indicator.id} c={c} onShowOnMap={onShowOnMap} mapped={mapped === c.indicator.id} />
-            ))}
-          </ul>
-        </>
+      {!fixedLens && (
+        <div className="lens-chips" role="tablist" aria-label="Lens">
+          {lenses.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              role="tab"
+              aria-selected={l.id === active.id}
+              className={`lens-chip ${l.id === active.id ? 'active' : ''}`}
+              onClick={() => setLens(l.id)}
+              title={l.description}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
       )}
-      <p className="insp-chart-note">
-        Ranks are among the {peerLabel}; 1 is the best, or the largest where neither direction is better. Indicators
-        without a rank are shown only: their values mostly reflect how they were estimated. Figures published only for
-        a larger area (an LGU table, a power utility, the province) are not split up: they are shown for that area.
-        Marks: ↑ measured and added up, ↓ published for that unit, ↕ modelled, · estimated by rule. Letters: A
-        published count, B derived from published data, C modelled. Hover a row for its source.
+      <p className="insp-chart-note lens-desc">
+        {fixedLens ? <strong>{active.label}. </strong> : null}
+        {active.description}
       </p>
+      {table && column && table.columns.length > 0 && (
+        <section className="lens-rank" aria-label={`${active.label}: ranking of the ${peerLabel}`}>
+          <div className="lens-rank-head">
+            <span className="lens-rank-summary">
+              {column.label}: <b>{formatIndicator(column, subjectCell?.value ?? null)}</b>
+              {subjectCell?.rank ? ` · #${subjectCell.rank} of ${table.rows.filter((r) => r.cells[column.id]?.rank).length}` : column.rankAt.includes(level as Level) ? '' : ' · not ranked'}
+            </span>
+            <div className="segmented-control lens-rank-cells" role="radiogroup" aria-label="Show in the table">
+              {(['rank', 'total'] as const).map((m) => (
+                <button key={m} type="button" role="radio" aria-checked={cells === m} className={`segmented-btn ${cells === m ? 'active' : ''}`} onClick={() => setCells(m)}>
+                  {m === 'rank' ? 'Rank' : 'Totals'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <RankingTableView
+            className="lens-rank-table"
+            table={table}
+            rows={rows}
+            column={column}
+            order={sort.order}
+            onSort={sortBy}
+            mode={cells}
+            unitLabel={level === 'lgu' ? 'LGU' : 'Barangay'}
+            subjectId={subject.id}
+            onPick={onSelectUnit ? (u) => u.id !== subject.id && onSelectUnit(u) : undefined}
+          />
+          <p className="insp-chart-note">
+            Among the {peerLabel}, sorted by {column.label.toLowerCase()}
+            {fixedLens ? ' (click a column to sort by it and draw it on the map' : ' (click a column to sort by it'}
+            {onSelectUnit ? '; click a row to open it).' : ').'} 1 is the best, or the largest where neither direction is better.
+          </p>
+        </section>
+      )}
+      <details className="lens-details" open={!table || table.columns.length === 0}>
+        <summary>Indicator details</summary>
+        <ul className="lens-list" aria-label={`${active.label} indicators`}>
+          {indicators.map((ind) => (
+            <LensRow
+              key={ind.id}
+              ind={ind}
+              subject={subject}
+              parent={parent}
+              peers={peers}
+              groups={groups}
+              province={province!}
+              onShowOnMap={onShowOnMap}
+              mapped={mapped === ind.id}
+            />
+          ))}
+        </ul>
+        {context.length > 0 && (
+          <>
+            <h4 className="lens-context-title">Published for a larger area</h4>
+            <ul className="lens-list lens-context" aria-label="Published for a larger area">
+              {context.map((c) => (
+                <ContextRow key={c.indicator.id} c={c} onShowOnMap={onShowOnMap} mapped={mapped === c.indicator.id} />
+              ))}
+            </ul>
+          </>
+        )}
+        <p className="insp-chart-note">
+          Indicators without a rank are shown only: their values mostly reflect how they were estimated. Figures published
+          only for a larger area (an LGU table, a power utility, the province) are not split up: they are shown for that
+          area. Marks: ↑ measured and added up, ↓ published for that unit, ↕ modelled, · estimated by rule. Letters: A
+          published count, B derived from published data, C modelled. Hover a row for its source.
+        </p>
+      </details>
     </>
   );
 }

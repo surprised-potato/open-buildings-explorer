@@ -72,4 +72,40 @@ describe('lens panel', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Transport & mobility' }));
     expect(screen.queryByText('Road length')).toBeNull();
   });
+
+  it('ranks the peers in a table: the subject highlighted, Rank or Totals, and a row click opens a peer', async () => {
+    window.localStorage.removeItem('twin.inspectorRankCells');
+    const opened: string[] = [];
+    const mapped: string[] = [];
+    render(
+      createElement(LensPanel, {
+        scope: { level: 'lgu', lgu: 'bacolod' },
+        load,
+        lens: 'people',
+        mapped: 'population',
+        onShowOnMap: (id: string) => mapped.push(id),
+        onSelectUnit: (u: { id: string }) => opened.push(u.id),
+      })
+    );
+    await waitFor(() => expect(screen.getByRole('table')).toBeTruthy());
+    expect(screen.queryByRole('tab', { name: 'People & welfare' })).toBeNull(); // fixed lens: no chips
+    const rows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(rows()).toHaveLength(province.lgus.length);
+    const subject = rows().find((r) => r.classList.contains('subject'))!;
+    expect(subject.textContent).toContain('Bacolod');
+    expect(subject.textContent).toContain('#1'); // largest population, Rank cells by default
+
+    const pop = INDICATOR_BY_ID.get('population')!;
+    const bacolod = province.lgus.find((u) => u.lgu === 'bacolod')!;
+    fireEvent.click(screen.getByRole('radio', { name: 'Totals' }));
+    expect(rows().find((r) => r.classList.contains('subject'))!.textContent).toContain(formatIndicator(pop, pop.get(bacolod), false));
+    expect(window.localStorage.getItem('twin.inspectorRankCells')).toBe('total');
+
+    fireEvent.click(rows()[1]);
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).not.toBe('bacolod');
+    fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: /Population density/ }));
+    expect(mapped).toEqual(['pop-density']); // a column click draws it while a lens view is on
+  });
 });
+
