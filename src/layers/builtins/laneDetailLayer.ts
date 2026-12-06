@@ -7,7 +7,8 @@
  */
 import type maplibregl from 'maplibre-gl';
 import type { LegendItem, TwinLayerDefinition } from '../types';
-import { getPlanState, subscribePlan } from '../../scenario/store';
+import { ensurePlanData, getPlanState, subscribePlan } from '../../scenario/store';
+import { DATA_BASE } from '../../utils/appBase';
 import { getActiveSimulation, type MobilitySimulation } from '../../utils/mobilitySim';
 import type { MobilityDataset } from '../../utils/mobilityTypes';
 import {
@@ -282,7 +283,14 @@ export function refreshLaneDetail(map: maplibregl.Map): void {
   const ms = mapStates.get(map);
   if (!ms?.ready || !ms.visible || !(map as unknown as { style?: unknown }).style) return;
   const ds = currentDataset();
-  if (!ds) return;
+  if (!ds) {
+    // Explore with no simulation running has no network yet: load the place's base network (the same one
+    // the Plan view uses); its arrival notifies the plan store, which refreshes this drawing. Until then
+    // (or after a place change) draw nothing rather than the previous place's roads.
+    clearLaneDetail(map, ms);
+    if (!getPlanState().loadError) void ensurePlanData(DATA_BASE);
+    return;
+  }
   const c = artContext(ds);
   const extras = liveExtras.filter((x) => x.ds !== ds).map((x) => x.ds);
   if (ms.ds !== ds || extras.length !== ms.extraDs.length || extras.some((x, i) => x !== ms.extraDs[i])) {
@@ -301,6 +309,14 @@ export function refreshLaneDetail(map: maplibregl.Map): void {
     addWidthLayers(map, ms.theme, c.lat0, [...new Set(parts.flatMap((p) => widthClassesOf(p.ctx, p.s)))].sort((a, b) => a - b));
   }
   if (map.getZoom() >= MIN_ZOOM - 0.5) setData(map, SRC_DYN, dynamicFeatures(map, c));
+}
+
+/** Empty every lane-detail source, so nothing of a previous network stays drawn. */
+function clearLaneDetail(map: maplibregl.Map, ms: MapState): void {
+  if (ms.ds === null && ms.extraDs.length === 0) return;
+  ms.ds = null;
+  ms.extraDs = [];
+  for (const id of [SRC_BODY, SRC_PLATE, SRC_PAVE, SRC_MARK, SRC_DYN]) setData(map, id, EMPTY);
 }
 
 let tickAt = 0;
