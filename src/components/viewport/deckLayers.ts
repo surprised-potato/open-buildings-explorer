@@ -1,10 +1,14 @@
 /** All deck.gl layers drawn over the map: mobility travellers and routes, signals, congestion, site / measure overlays. */
 import {
+  ColumnLayer,
   IconLayer,
   LineLayer,
   PathLayer,
   ScatterplotLayer,
 } from '@deck.gl/layers';
+import { bridgeProfile, bridgesFor, chainLines, deckWidthM, type BridgeProfile } from '../../utils/bridgeProfile';
+import { decodeSegment, loadRoadInventory, type RoadBridgeCollection, type RoadBridgeFeature } from '../../utils/roadInventory';
+import { DECK } from '../../layers/roadArt/svg';
 import type {
   LayerStateEntry,
 } from '../../layers/types';
@@ -59,6 +63,41 @@ function memoFilter<T>(source: T[], key: string, keep: (item: T) => boolean): T[
     byKey.set(key, out);
   }
   return out;
+}
+
+/** Road layers a bridge deck belongs to: the decks show over 3D terrain while one of them is on. */
+const BRIDGE_ROAD_LAYERS = ['roads', 'road-inventory', 'lane-detail'];
+/** Closest zoom-out at which the decks are drawn. */
+export const BRIDGE_3D_MIN_ZOOM = 14;
+
+interface DeckItem {
+  f: RoadBridgeFeature;
+  width: number;
+  p: BridgeProfile;
+}
+let bridgeMemo: { key: unknown[]; items: DeckItem[]; piers: Array<{ position: [number, number, number]; height: number }>; at: number; incomplete: boolean } | null = null;
+
+/** Deck profiles of every span, recomputed when the spans, terrain or exaggeration change (or the DEM was not loaded yet). */
+function bridgeDecks3d(fc: RoadBridgeCollection, exaggeration: number, sample: (lon: number, lat: number) => number | null) {
+  const key = [fc, exaggeration, sample];
+  const now = performance.now();
+  if (bridgeMemo && bridgeMemo.key.every((k, i) => k === key[i]) && !(bridgeMemo.incomplete && now - bridgeMemo.at > 1500)) return bridgeMemo;
+  let incomplete = false;
+  const ground = (lon: number, lat: number) => {
+    const e = sample(lon, lat);
+    if (e === null) incomplete = true;
+    return (e ?? 0) * exaggeration;
+  };
+  const items: DeckItem[] = [];
+  for (const f of fc.features) {
+    const width = deckWidthM(f);
+    for (const line of chainLines(f.geometry.coordinates)) {
+      const p = bridgeProfile(line, width, ground);
+      if (p) items.push({ f, width, p });
+    }
+  }
+  bridgeMemo = { key, items, piers: items.flatMap((d) => d.p.piers), at: now, incomplete };
+  return bridgeMemo;
 }
 
 export function buildDeckLayers(ctx: BuildDeckLayersContext) {
@@ -118,6 +157,66 @@ export function buildDeckLayers(ctx: BuildDeckLayersContext) {
   };
 
   const overlayLayers = [];
+
+  // Bridges over 3D terrain: the draped road dips into the valley, so each span gets a raised deck, railings
+  // and piers (the road layers leave the bridge out underneath while terrain is on).
+  const bridgeZoom = mapRef.current?.getZoom() ?? 0;
+  if (snap.terrainEnabled && bridgeZoom >= BRIDGE_3D_MIN_ZOOM && BRIDGE_ROAD_LAYERS.some((id) => snap.layerState[id]?.visible)) {
+    const fc = bridgesFor(PLACE_SLUG);
+    if (fc && fc.features.length) {
+      const { items, piers } = bridgeDecks3d(fc, snap.terrainExaggeration, snap.sampleElevation);
+      const concrete = hexRgb(DECK[snap.theme === 'light' ? 'light' : 'dark']);
+      const pick = (f: RoadBridgeFeature | undefined) => {
+        const seg = f?.properties.segments[0];
+        if (seg === undefined) return false;
+        void loadRoadInventory().then((file) => {
+          const row = file ? decodeSegment(file, seg) : null;
+          if (!row) return;
+          const { lon, lat, ...rest } = row;
+          setSelectedFeature({ layerId: 'road-inventory', layerName: 'Road Inventory', id: seg, coordinates: [lon, lat], properties: rest as unknown as Record<string, unknown> });
+        });
+        return true;
+      };
+      overlayLayers.push(
+        new ColumnLayer<{ position: [number, number, number]; height: number }>({
+          id: 'bridge-3d-piers',
+          data: piers,
+          diskResolution: 10,
+          radius: 0.7,
+          extruded: true,
+          getPosition: (d) => d.position,
+          getElevation: (d) => d.height,
+          getFillColor: [...concrete.map((c) => Math.round(c * 0.8)), 255] as [number, number, number, number],
+          material: { ambient: 0.5, diffuse: 0.6 },
+          pickable: false,
+        }),
+        new PathLayer<DeckItem>({
+          id: 'bridge-3d-deck',
+          data: items,
+          getPath: (d) => d.p.path,
+          getWidth: (d) => d.width,
+          widthUnits: 'meters',
+          widthMinPixels: 2,
+          jointRounded: true,
+          billboard: false,
+          getColor: [...concrete, 255] as [number, number, number, number],
+          pickable: true,
+          onClick: (info) => pick((info.object as DeckItem | undefined)?.f),
+        }),
+        new PathLayer<{ path: [number, number, number][] }>({
+          id: 'bridge-3d-rails',
+          data: items.flatMap((d) => d.p.rails.map((path) => ({ path }))),
+          getPath: (d) => d.path,
+          getWidth: 0.35,
+          widthUnits: 'meters',
+          widthMinPixels: 1,
+          billboard: false,
+          getColor: snap.theme === 'light' ? [241, 245, 249, 255] : [215, 220, 227, 255],
+          pickable: false,
+        })
+      );
+    }
+  }
 
   if (snap.siteCenter) {
     const [sLon, sLat] = snap.siteCenter;
@@ -644,4 +743,9 @@ export function buildDeckLayers(ctx: BuildDeckLayersContext) {
     ...overlayLayers,
     ...buildMeasureDeckLayers(snap.measureMode, snap.measurePoints, getGroundZ),
   ];
+}
+
+function hexRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }

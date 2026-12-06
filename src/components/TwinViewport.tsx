@@ -61,7 +61,8 @@ import {
   type LatestSnapshot,
   type TwinViewportProps,
 } from './viewport/context';
-import { buildDeckLayers } from './viewport/deckLayers';
+import { BRIDGE_3D_MIN_ZOOM, buildDeckLayers } from './viewport/deckLayers';
+import { onBridgesLoaded } from '../utils/bridgeProfile';
 import { useMapInit } from './viewport/useMapInit';
 import { useBasemapTheme } from './viewport/useBasemapTheme';
 import { useMobilityAnimation, useMobilityLoader, useMobilityPausedRefresh, useMobilityTimeSync } from './viewport/useMobilitySims';
@@ -718,6 +719,26 @@ export function TwinViewport({
     if (styleReadyRef.current) applyMapLibreScene(map);
     syncUrlHash(map);
   }, [placeVersion, buildAllDeckLayers, applyMapLibreScene, syncUrlHash]);
+
+  // Bridge decks over 3D terrain (deckLayers): redraw when a place's bridge spans arrive, and when the zoom crosses
+  // the level the decks start at (the overlay is not otherwise rebuilt on camera moves).
+  useEffect(() => {
+    const map = mapRef.current;
+    const redraw = () => overlayRef.current?.setProps({ layers: buildAllDeckLayers() });
+    const off = onBridgesLoaded(redraw);
+    if (!map) return off;
+    let above = map.getZoom() >= BRIDGE_3D_MIN_ZOOM;
+    const onZoom = () => {
+      const now = map.getZoom() >= BRIDGE_3D_MIN_ZOOM;
+      if (now !== above && latestRef.current.terrainEnabled) redraw();
+      above = now;
+    };
+    map.on('zoomend', onZoom);
+    return () => {
+      off();
+      map.off('zoomend', onZoom);
+    };
+  }, [buildAllDeckLayers]);
 
   // Province-wide tiles: after the map settles, make the LGU at the centre of the view the active one (its
   // simulation, reports and search). Not when zoomed far out, and not while a simulation is playing on screen.

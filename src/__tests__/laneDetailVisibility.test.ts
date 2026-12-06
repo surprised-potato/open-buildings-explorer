@@ -90,6 +90,7 @@ interface FakeLayer {
   id: string;
   source: string;
   layout: Record<string, unknown>;
+  filter?: unknown;
 }
 
 /** Just enough of a MapLibre map: layers in order, GeoJSON sources holding their data, the camera. */
@@ -100,7 +101,11 @@ function fakeMap() {
     style: {},
     getStyle: () => ({ layers: layers.map((l) => ({ ...l })) }),
     getLayer: (id: string) => layers.find((l) => l.id === id),
-    addLayer: (l: { id: string; source: string; layout?: Record<string, unknown> }) => layers.push({ id: l.id, source: l.source, layout: { ...(l.layout ?? {}) } }),
+    addLayer: (l: { id: string; source: string; layout?: Record<string, unknown>; filter?: unknown }) => layers.push({ id: l.id, source: l.source, layout: { ...(l.layout ?? {}) }, filter: l.filter }),
+    setFilter: (id: string, f: unknown) => {
+      const l = layers.find((x) => x.id === id);
+      if (l) l.filter = f;
+    },
     removeLayer: (id: string) => layers.splice(layers.findIndex((l) => l.id === id), 1),
     moveLayer: (id: string) => layers.push(...layers.splice(layers.findIndex((l) => l.id === id), 1)),
     setLayoutProperty: (id: string, k: string, v: unknown) => {
@@ -118,12 +123,12 @@ function fakeMap() {
   const laLayers = () => layers.filter((l) => l.id.startsWith('la-'));
   const drawn = () => laLayers().filter((l) => l.layout.visibility !== 'none');
   const features = (src: string) => data.get(src)?.features.length ?? 0;
-  return { map: map as unknown as maplibregl.Map, laLayers, drawn, features };
+  return { map: map as unknown as maplibregl.Map, laLayers, drawn, features, layer: (id: string) => layers.find((l) => l.id === id) };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
-const toggle = (map: maplibregl.Map, visible: boolean) =>
-  laneDetailLayer.maplibre!({ map, visible, theme: 'dark', opacity: 1 } as unknown as Parameters<NonNullable<typeof laneDetailLayer.maplibre>>[0]);
+const toggle = (map: maplibregl.Map, visible: boolean, terrainEnabled = false) =>
+  laneDetailLayer.maplibre!({ map, visible, theme: 'dark', opacity: 1, terrainEnabled } as unknown as Parameters<NonNullable<typeof laneDetailLayer.maplibre>>[0]);
 
 describe('Lane Detail toggle', () => {
   beforeEach(() => {
@@ -188,5 +193,34 @@ describe('Lane Detail toggle', () => {
     expect(Array.from(bridgeFlags(ds)!.slice(base.nEdges))).toEqual([1, 1, 1]);
     plan.state = { ...plan.state, scenario: { edits: [{ id: 'b', kind: 'addRoad', structure: 'road' }] } };
     expect(Array.from(bridgeFlags(ds)!.slice(base.nEdges))).toEqual([1, 0, 0]);
+  });
+
+  it('decks an inferred bridge only on edges its span covers at least half of', async () => {
+    await ensurePlanData('/');
+    const base = plan.network as MobilityDataset; // legs of about 110 m
+    plan.state = {
+      ...plan.state,
+      inventory: { columns: { bridge: [1, 1, 0, 0] }, bridges: [{ src: 'inferred', segments: [1], length_m: 24 }, { src: 'inferred', segments: [0], length_m: 80 }] },
+    };
+    // segment 0: an 80 m span on a 110 m edge is decked; segment 1: a 24 m span on a 110 m edge is not
+    expect(Array.from(bridgeFlags(base)!.slice(0, 4))).toEqual([1, 1, 0, 0]);
+  });
+
+  it('over 3D terrain hides the flat bridge drawing and leaves bridge edges out of the lanes, and puts them back', async () => {
+    const f = fakeMap();
+    toggle(f.map, true);
+    await flush();
+    await flush();
+    toggle(f.map, true);
+    const deckIds = f.laLayers().filter((l) => l.id.startsWith('la-w-deck-') || l.id === 'la-rail').map((l) => l.id);
+    const bodyIds = f.laLayers().filter((l) => l.id.startsWith('la-w-body-')).map((l) => l.id);
+    expect(deckIds.length).toBeGreaterThan(0);
+    toggle(f.map, true, true);
+    for (const id of deckIds) expect(f.layer(id)!.layout.visibility).toBe('none');
+    // segment 0 is a bridge: edges 0 and 1 leave the bodies
+    expect(JSON.stringify(f.layer(bodyIds[0])!.filter)).toContain('[0,1]');
+    toggle(f.map, true, false);
+    for (const id of deckIds) expect(f.layer(id)!.layout.visibility).toBe('visible');
+    expect(JSON.stringify(f.layer(bodyIds[0])!.filter)).not.toContain('literal');
   });
 });

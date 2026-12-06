@@ -145,7 +145,8 @@ const NO_BRIDGES: FC = EMPTY;
 const bridgeCache = new WeakMap<MobilityDataset, { key: unknown[]; flags: Uint8Array | null; fc: FC }>();
 
 /**
- * Which edges of `ds` are bridges: inventory segments flagged `bridge` (through the edge link), edges a
+ * Which edges of `ds` are bridges: inventory segments flagged `bridge` (through the edge link; an inferred
+ * bridge only on edges no longer than twice its span), edges a
  * scenario split off such an edge, and the new edges of a Plan "new road" drawn as a bridge. Null when the
  * network is not the active place's (no inventory to ask).
  */
@@ -156,10 +157,15 @@ export function bridgeFlags(ds: MobilityDataset): Uint8Array | null {
   const col = inventory.columns.bridge;
   if (!Array.isArray(col)) return null;
   const result = [st.applied, st.preview].find((r) => r?.dataset === ds) ?? null;
+  // an inferred bridge is a short span on a possibly long segment: deck only edges it covers at least half of
+  const inferredSpan = new Map<number, number>();
+  for (const b of inventory.bridges ?? []) if (b.src === 'inferred') for (const sg of b.segments) inferredSpan.set(sg, Math.max(inferredSpan.get(sg) ?? 0, b.length_m));
   const flags = new Uint8Array(ds.nEdges);
   for (let e = 0; e < base.nEdges; e += 1) {
     const seg = link.edgeSegment[e];
-    if (seg >= 0 && col[seg] === 1) flags[e] = 1;
+    if (seg < 0 || col[seg] !== 1) continue;
+    const span = inferredSpan.get(seg);
+    if (span === undefined || base.edgeLenKm[e] * 1000 <= 2 * span) flags[e] = 1;
   }
   if (result) {
     const from = result.diagnostics.appendedFrom;
@@ -568,6 +574,10 @@ function addWidthLayers(map: maplibregl.Map, theme: ArtTheme, lat: number, class
   if (map.getLayer('la-fillet')) map.setPaintProperty('la-fillet', 'fill-color', ASPHALT[theme]);
   map.setLayoutProperty('la-plate', 'visibility', mapStates.get(map)?.visible ? 'visible' : 'none');
   for (const id of widthLayerIds(map)) map.setLayoutProperty(id, 'visibility', mapStates.get(map)?.visible ? 'visible' : 'none');
+  // new layers start unfiltered and visible: re-apply the terrain rules
+  hiddenKey.delete(map);
+  setVisible(map, Boolean(mapStates.get(map)?.visible));
+  applyTerrainBridges(map, mapStates.get(map)?.ds ?? null);
 }
 
 const kind = ['get', 'kind'] as unknown as maplibregl.ExpressionSpecification;
@@ -761,7 +771,35 @@ function addLayers(map: maplibregl.Map) {
 }
 
 function setVisible(map: maplibregl.Map, visible: boolean) {
-  for (const id of orderedLayerIds(map)) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
+  const decked = terrainOn.has(map);
+  for (const id of orderedLayerIds(map)) {
+    if (!map.getLayer(id)) continue;
+    // over 3D terrain the raised deck.gl decks replace the flat bridge drawing
+    const flatBridge = id === 'la-rail' || id === 'la-rail-under' || id.startsWith(`${W_PREFIX}deck-`) || id.startsWith(`${W_PREFIX}shadow-`);
+    map.setLayoutProperty(id, 'visibility', visible && !(decked && flatBridge) ? 'visible' : 'none');
+  }
+}
+
+/** Maps with 3D terrain on: bridge edges leave the lane drawing (the deck.gl deck stands over the valley). */
+const terrainOn = new WeakSet<maplibregl.Map>();
+const hiddenKey = new WeakMap<maplibregl.Map, string>();
+
+/** Leave bridge edges out of the road bodies, paving stubs and tints while terrain is on; put them back after. */
+function applyTerrainBridges(map: maplibregl.Map, ds: MobilityDataset | null) {
+  const flags = terrainOn.has(map) && ds ? bridgeFlags(ds) : null;
+  const edges: number[] = [];
+  if (flags) for (let e = 0; e < flags.length; e += 1) if (flags[e]) edges.push(e);
+  const key = `${edges.length}:${edges.slice(0, 50).join(',')}|${widthLayerIds(map).length}`;
+  if (hiddenKey.get(map) === key) return;
+  hiddenKey.set(map, key);
+  const notBridge = ['!', ['in', ['get', 'edge'], ['literal', edges]]];
+  for (const part of ['body', 'tint'] as const) {
+    for (const id of widthLayerIds(map, part)) {
+      const w = Number(id.slice(`${W_PREFIX}${part}-`.length).replace('_', '.'));
+      const base = part === 'body' ? ['==', ['get', 'wc'], w] : ['all', ['==', ['get', 'kind'], 'tint'], ['==', ['get', 'wc'], w]];
+      map.setFilter(id, (edges.length ? ['all', base, notBridge] : base) as never);
+    }
+  }
 }
 
 const wired = new WeakSet<maplibregl.Map>();
@@ -790,6 +828,8 @@ export const laneDetailLayer: TwinLayerDefinition = {
   legend: LANE_DETAIL_LEGEND,
   maplibre(ctx) {
     const { map, visible, theme } = ctx;
+    if (ctx.terrainEnabled) terrainOn.add(map);
+    else terrainOn.delete(map);
     const artTheme: ArtTheme = theme === 'light' ? 'light' : 'dark';
     let ms = mapStates.get(map);
     if (!ms) {
@@ -833,6 +873,7 @@ export const laneDetailLayer: TwinLayerDefinition = {
     setVisible(map, visible);
     for (const id of orderedLayerIds(map)) if (map.getLayer(id)) map.moveLayer(id);
     if (visible) refreshLaneDetail(map);
+    if (visible) applyTerrainBridges(map, state.ds);
     return [];
   },
 };
