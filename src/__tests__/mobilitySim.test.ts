@@ -819,3 +819,71 @@ describe('mobilityLoader, diurnal curve & MobilitySimulation', () => {
     expect(combined.loaded).toBe(true);
   });
 });
+
+/** Exposes the swarm-sizing internals to the test below. */
+class SwarmProbe extends MobilitySimulation {
+  resize(desired: number, gentle: boolean): void {
+    this.resizeSwarm(desired, this.lastDiurnal, 1, true, gentle);
+  }
+  arrive(slot: number): void {
+    this.nextTrip(slot, this.lastDiurnal, 1, true);
+  }
+  autoTarget(hours: number, dtSimSec: number): number {
+    return this.autoTargetAgents(hours, dtSimSec);
+  }
+}
+
+describe('swarm size changes and a followed traveller', () => {
+  const probe = () => {
+    const { buffer, meta } = createSyntheticMobilityFixture();
+    const ds = parseMobilityDataset(buffer, meta);
+    ds.demand = uniformDemandMatrix(ds.nZones);
+    return new SwarmProbe(ds, 4242);
+  };
+
+  it('keeps a traveller above a shrinking automatic count on its trip until it arrives, then retires the slot', () => {
+    const sim = probe();
+    sim.resize(40, false);
+    const top = sim.getAgentInfo(39, false, 1, true)!;
+    expect(top).not.toBeNull();
+    // the count wobbles down and back up: the traveller in slot 39 stays drawn, on the same trip
+    sim.resize(20, true);
+    expect(sim.getActiveDrawCount()).toBe(40);
+    expect(sim.getAgentPosition(39, top.tripSerial)).not.toBeNull();
+    sim.resize(40, true);
+    expect(sim.getAgentPosition(39, top.tripSerial)).not.toBeNull();
+    // shrinking again: as the top travellers arrive their slots retire and the drawn count follows down
+    sim.resize(20, true);
+    for (let i = 20; i < 40; i += 1) sim.arrive(i);
+    sim.resize(20, true);
+    expect(sim.getActiveDrawCount()).toBe(20);
+    // below the target an arrival starts a new trip
+    const low = sim.getAgentInfo(5, false, 1, true)!;
+    sim.arrive(5);
+    expect(sim.getAgentInfo(5, false, 1, true)?.tripSerial).toBeGreaterThan(low.tripSerial);
+  });
+
+  it('cuts a count the user set at once', () => {
+    const sim = probe();
+    sim.resize(40, false);
+    sim.resize(20, false);
+    expect(sim.getActiveDrawCount()).toBe(20);
+    sim.resize(40, false);
+    expect(sim.getActiveDrawCount()).toBe(40);
+  });
+
+  it('glides the automatic count over simulated time, whatever the frame rate', () => {
+    const fast = probe();
+    const slow = probe();
+    const start = fast.autoTarget(7, 0);
+    slow.autoTarget(7, 0);
+    // the next hour's demand differs; 60 frames of 1 s against 6 frames of 10 s of simulated time
+    let a = 0;
+    let b = 0;
+    for (let k = 0; k < 60; k += 1) a = fast.autoTarget(17.5, 1);
+    for (let k = 0; k < 6; k += 1) b = slow.autoTarget(17.5, 10);
+    expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
+    // one frame moves the count only a little
+    expect(Math.abs(fast.autoTarget(7, 1 / 6) - a)).toBeLessThanOrEqual(Math.max(2, Math.abs(start - a) * 0.01 + 1));
+  });
+});

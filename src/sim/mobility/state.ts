@@ -241,6 +241,12 @@ export abstract class MobilitySimState {
 
   protected lastAutoTarget = 0;
 
+  /**
+   * Slots the swarm is heading for. While the swarm shrinks, travellers in slots at or above it finish their
+   * trips and then retire (instead of vanishing mid-trip); activeDrawCount follows down as the top slots empty.
+   */
+  protected drawTarget = Number.MAX_SAFE_INTEGER;
+
   // Trips come from the province travel model (src/demand/odSampler.ts)
   protected odSampler: OdSampler | null = null;
 

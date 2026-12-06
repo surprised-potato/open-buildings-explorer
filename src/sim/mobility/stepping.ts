@@ -12,6 +12,7 @@ import {
   type MobilitySimStats,
 } from '../../utils/mobilityTypes';
 import {
+  AUTO_MIN_AGENTS,
   CONGESTION_EVERY_N_STEPS,
   DEADLOCK_RELEASE_SEC,
   MAJOR_APPROACH_ZONE_M,
@@ -43,6 +44,47 @@ export abstract class MobilitySimStepping extends MobilitySimKinematics {
   protected queueEdgeMult(m: number, eid: number, congestionEnabled: boolean, carFollowing: boolean): number {
     const mult = this.getEffectiveEdgeMult(m, eid, congestionEnabled);
     return carFollowing ? Math.min(mult, QUEUED_MULT_CAP) : mult;
+  }
+
+  /**
+   * Grow the swarm into new slots at once. With `gentle` (the automatic count, which drifts all day) shrink it
+   * gently: travellers above the target keep going until they arrive (then retire, see nextTrip), and the drawn
+   * count drops as the top slots empty. Cutting the count straight away hid travellers mid-trip, and growing it
+   * again gave their slots new trips, so a followed traveller blinked out or ended early whenever the count
+   * wobbled. Without it (a count the user set) the cut is immediate.
+   */
+  protected resizeSwarm(desired: number, diurnal: MobilityDiurnalState, betaScale: number, congestionEnabled: boolean, gentle: boolean): void {
+    this.drawTarget = desired;
+    if (desired > this.activeDrawCount) {
+      for (let i = this.activeDrawCount; i < desired; i += 1) {
+        this.spawnAgent(i, diurnal, betaScale, true, congestionEnabled);
+      }
+      this.activeDrawCount = desired;
+    } else if (!gentle) {
+      for (let i = desired; i < this.activeDrawCount; i += 1) {
+        this.agentActive[i] = 0;
+        this.agentRoutes[i] = null;
+        this.laneValid[i] = 0;
+      }
+      this.activeDrawCount = desired;
+    } else {
+      let n = this.activeDrawCount;
+      while (n > desired && !this.agentActive[n - 1]) n -= 1;
+      this.activeDrawCount = n;
+    }
+    for (let i = 0; i < desired; i += 1) {
+      if (!this.agentActive[i]) this.spawnAgent(i, diurnal, betaScale, true, congestionEnabled);
+    }
+  }
+
+  /** A trip ended: the slot starts a new one, or retires if the swarm is shrinking below it. */
+  protected nextTrip(slot: number, diurnal: MobilityDiurnalState, betaScale: number, congestionEnabled: boolean): void {
+    if (slot >= this.drawTarget) {
+      this.agentActive[slot] = 0;
+      this.agentRoutes[slot] = null;
+      return;
+    }
+    this.spawnAgent(slot, diurnal, betaScale, false, congestionEnabled);
   }
 
   protected runLaneEngine(
@@ -78,7 +120,7 @@ export abstract class MobilitySimStepping extends MobilitySimKinematics {
       finishedRoad += 1;
       this.agentWaitingAtSignal[slot] = 0;
       this.agentBlockedSec[slot] = 0;
-      this.spawnAgent(slot, diurnal, params.betaScale, false, congestionEnabled);
+      this.nextTrip(slot, diurnal, params.betaScale, congestionEnabled);
       this.agentEdgeCursor[slot] = 0;
       this.agentEdgeElapsedSec[slot] = 0;
       this.placeInLane(slot, signalsEnabled);
@@ -107,28 +149,16 @@ export abstract class MobilitySimStepping extends MobilitySimKinematics {
     this.simHours = timeHours;
     const congestionEnabled = params.congestionEnabled ?? true;
 
+    const dtSimSec = Math.max(0, dtRealSec) * Math.max(0, simSpeed);
     const auto = this.live && getAutoAgentCount() && this.getOdSampler() !== null;
     const targetAgents = auto
-      ? this.autoTargetAgents(timeHours)
+      ? this.autoTargetAgents(timeHours, dtSimSec)
       : Math.max(0, Math.min(MAX_AGENTS, Math.round(params.targetAgents)));
     const desiredActive = auto
       ? targetAgents
       : Math.max(0, Math.min(MAX_AGENTS, Math.round(targetAgents * diurnal.intensity)));
+    this.resizeSwarm(desiredActive, diurnal, params.betaScale, congestionEnabled, Boolean(auto));
 
-    if (desiredActive > this.activeDrawCount) {
-      for (let i = this.activeDrawCount; i < desiredActive; i += 1) {
-        this.spawnAgent(i, diurnal, params.betaScale, true, congestionEnabled);
-      }
-    }
-    this.activeDrawCount = desiredActive;
-
-    for (let i = 0; i < this.activeDrawCount; i += 1) {
-      if (!this.agentActive[i]) {
-        this.spawnAgent(i, diurnal, params.betaScale, true, congestionEnabled);
-      }
-    }
-
-    const dtSimSec = Math.max(0, dtRealSec) * Math.max(0, simSpeed);
     this.lastDtRealSec = Math.max(1 / 120, Math.min(0.1, dtRealSec > 0 ? dtRealSec : 1 / 60));
     const signalsEnabled = params.signalsEnabled ?? true;
     const signalControlMode = params.signalControlMode ?? 'adaptive';
@@ -528,7 +558,7 @@ export abstract class MobilitySimStepping extends MobilitySimKinematics {
         if (finished) {
           this.agentWaitingAtSignal[i] = 0;
           this.agentBlockedSec[i] = 0;
-          this.spawnAgent(i, diurnal, params.betaScale, false, congestionEnabled);
+          this.nextTrip(i, diurnal, params.betaScale, congestionEnabled);
           route = this.agentRoutes[i];
           if (!this.agentActive[i] || !route || route.length === 0) {
             this.colors[i * 4 + 3] = 0;
@@ -670,24 +700,13 @@ export abstract class MobilitySimStepping extends MobilitySimKinematics {
       this.lastDiurnal = this.diurnalFor(timeHours);
     }
     const congestionEnabled = params.congestionEnabled ?? true;
+    // the automatic count keeps its last value (step() glides it); otherwise the user's count for this hour
+    const auto = this.live && getAutoAgentCount() && this.getOdSampler() !== null && this.lastAutoTarget > 0;
     const targetAgents = Math.max(0, Math.min(MAX_AGENTS, Math.round(params.targetAgents)));
-    const desiredActive = Math.max(
-      0,
-      Math.min(MAX_AGENTS, Math.round(targetAgents * this.lastDiurnal.intensity))
-    );
-
-    if (desiredActive > this.activeDrawCount) {
-      for (let i = this.activeDrawCount; i < desiredActive; i += 1) {
-        this.spawnAgent(i, this.lastDiurnal, params.betaScale, true, congestionEnabled);
-      }
-    }
-    this.activeDrawCount = desiredActive;
-
-    for (let i = 0; i < this.activeDrawCount; i += 1) {
-      if (!this.agentActive[i]) {
-        this.spawnAgent(i, this.lastDiurnal, params.betaScale, true, congestionEnabled);
-      }
-    }
+    const desiredActive = auto
+      ? Math.max(AUTO_MIN_AGENTS, Math.min(MAX_AGENTS, Math.round(this.lastAutoTarget)))
+      : Math.max(0, Math.min(MAX_AGENTS, Math.round(targetAgents * this.lastDiurnal.intensity)));
+    this.resizeSwarm(desiredActive, this.lastDiurnal, params.betaScale, congestionEnabled, Boolean(auto));
 
     const signalsEnabled = params.signalsEnabled ?? true;
     const signalControlMode = params.signalControlMode ?? 'adaptive';

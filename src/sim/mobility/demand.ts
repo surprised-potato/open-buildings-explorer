@@ -16,6 +16,7 @@ import { binarySearchCdf } from '../../utils/sortedSearch';
 import {
   AUTO_DELAY_ALLOWANCE,
   AUTO_MIN_AGENTS,
+  AUTO_TARGET_TAU_SEC,
   INTRAZONAL_DECAY_KM,
   K_ALTERNATIVES,
   MAX_AGENTS,
@@ -33,7 +34,7 @@ export abstract class MobilitySimDemand extends MobilitySimNetwork {
    * each agent stands for more). Congestion beyond the allowance shows up as each agent standing for more
    * vehicles (the lane engine's flow-based scale), not as more agents.
    */
-  protected autoTargetAgents(timeHours: number): number {
+  protected autoTargetAgents(timeHours: number, dtSimSec: number): number {
     const sampler = this.getOdSampler();
     if (!sampler) return 0;
     const free = this.spawnFreeDurEmaSec > 0 ? this.spawnFreeDurEmaSec : 15 * 60;
@@ -41,9 +42,10 @@ export abstract class MobilitySimDemand extends MobilitySimNetwork {
     // would feed back (slower -> more agents -> slower) until the city locks up.
     const slow = AUTO_DELAY_ALLOWANCE;
     const target = sampler.hourTotals(timeHours).vehicles * ((free * slow) / 3600);
-    // move at most 2% per step toward the new target so the count does not jump
+    // Glide toward the new target over simulated time (not per frame): the trip-length average is noisy from
+    // frame to frame, and a count that jumped each frame made travellers near the top slots blink on and off.
     const prev = this.lastAutoTarget > 0 ? this.lastAutoTarget : target;
-    const next = prev + Math.max(-0.02 * prev - 20, Math.min(0.02 * prev + 20, target - prev));
+    const next = prev + (target - prev) * (1 - Math.exp(-Math.max(0, dtSimSec) / AUTO_TARGET_TAU_SEC));
     this.lastAutoTarget = next;
     return Math.max(AUTO_MIN_AGENTS, Math.min(MAX_AGENTS, Math.round(next)));
   }

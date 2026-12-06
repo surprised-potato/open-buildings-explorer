@@ -7,6 +7,8 @@ export const MAX_AGENTS = 60000;
 export const AUTO_MIN_AGENTS = 150;
 /** Trip time over free-flow time assumed when sizing the swarm (moderate peak delay). */
 export const AUTO_DELAY_ALLOWANCE = 1.2;
+/** Time constant (simulated seconds) of the automatic swarm size's glide toward the travel model's count. */
+export const AUTO_TARGET_TAU_SEC = 600;
 export const INVALID_EDGE = 0xffff;
 export const ROLE_INDEX: Record<MobilityRole, number> = { home: 0, work: 1, school: 2, other: 3 };
 export const ROLES: readonly MobilityRole[] = ['home', 'work', 'school', 'other'] as const;

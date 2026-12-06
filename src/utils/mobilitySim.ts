@@ -546,6 +546,7 @@ export class MobilitySimulation extends MobilitySimStepping {
     this.laneCompletionsPerHour = old.laneCompletionsPerHour;
     this.spawnFreeDurEmaSec = old.spawnFreeDurEmaSec;
     this.lastAutoTarget = old.lastAutoTarget;
+    this.drawTarget = old.drawTarget;
     this.spawnCounter = old.spawnCounter;
     this.congAccumDtSec = old.congAccumDtSec;
     this.congStepCounter = old.congStepCounter;

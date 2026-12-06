@@ -25,7 +25,8 @@ function autoCount(slug: string): { peak: number; night: number } {
   let peak = 0;
   for (let f = 0; f < 5; f += 1) peak = sim.step(1 / 60, 1, 7.5, p).targetAgents;
   let night = peak;
-  for (let f = 0; f < 400; f += 1) night = sim.step(1 / 60, 1, 2.0, p).targetAgents; // eases down 2% a step
+  // glides down over simulated time (10-minute time constant): 100 steps of a simulated minute
+  for (let f = 0; f < 100; f += 1) night = sim.step(1 / 60, 3600, 2.0, p).targetAgents;
   setActiveSimulation(null);
   return { peak, night };
 }
