@@ -55,12 +55,66 @@ export interface ArtContext {
   inEdges: Uint32Array;
   outOffs: Uint32Array;
   outEdges: Uint32Array;
-  /** 1 where three or more roads meet. */
+  /**
+   * 1 where three or more real roads meet: dead-end stubs shorter than STUB_M do not count, and a divided road
+   * splitting into two one-way carriageways is a taper, not a junction.
+   */
   junction: Uint8Array;
-  /** Metres the road bodies stop short of the node (the junction plate's radius). */
+  /** 1 where a two-way road splits into (or joins from) two one-way carriageways: drawn as a merge. */
+  taper: Uint8Array;
+  /** The largest leg trim at a junction node (signs and panels are anchored from it); 0 elsewhere. */
   trim: Float32Array;
+  /** Metres edge e's drawing stops short of its start node / its end node (per leg: it clears the neighbours). */
+  trimSrc: Float32Array;
+  trimDst: Float32Array;
+  /** The legs of every junction, clockwise by bearing. */
+  legs: Map<number, Leg[]>;
   lenM: Float32Array;
   signals: Map<number, JunctionConfig>;
+}
+
+/** One road leaving a junction: its far node, the edge used to draw it, outward direction, half-width, trim. */
+export interface Leg {
+  nb: number;
+  /** An edge out of the junction along this leg, or (one-way inbound) the edge into it. */
+  edge: number;
+  out: boolean;
+  /** Outward unit direction in local metres (x east, y north) and its bearing. */
+  ux: number;
+  uy: number;
+  bearing: number;
+  /** Half the carriageway width (both directions). */
+  hw: number;
+  trim: number;
+  /** Traffic runs one way only along this leg. */
+  oneWay: boolean;
+}
+
+/** A dead end shorter than this (a driveway or parking stub) does not make a junction. */
+export const STUB_M = 12;
+/** Two one-way legs this close in bearing, with a two-way third leg, are a divided road's taper. */
+const TAPER_DEG = 35;
+const MAX_TRIM_M = 20;
+
+/** The smaller angle between two bearings, in degrees (0..180). */
+const angleBetween = (a: number, b: number) => {
+  const d = Math.abs(a - b) % 360;
+  return d > 180 ? 360 - d : d;
+};
+
+/** Curb radius of the corner between two legs: grows with the narrower road. */
+const curbRadius = (hwA: number, hwB: number) => Math.max(2.5, Math.min(6, 0.5 * Math.min(hwA, hwB) + 2));
+
+/**
+ * How far along leg A its body must stop so the corner towards leg B (at `deg` degrees from A) clears B's kerb
+ * and leaves room for a curb radius: the kerbs' crossing point, (hwB + hwA cos a) / sin a back from the node,
+ * plus the radius's tangent length R tan((180 - a) / 2). Nearly straight neighbours do not constrain each other.
+ */
+function cornerTrim(hwA: number, hwB: number, deg: number): number {
+  if (deg > 150) return 0;
+  const a = (Math.max(25, deg) * Math.PI) / 180;
+  const cross = (hwB + hwA * Math.cos(a)) / Math.sin(a);
+  return cross + curbRadius(hwA, hwB) * Math.tan((Math.PI - a) / 2);
 }
 
 const cache = new WeakMap<MobilityDataset, ArtContext>();
@@ -114,28 +168,100 @@ export function artContext(ds: MobilityDataset): ArtContext {
     lenM[e] = m;
   }
 
-  const junction = new Uint8Array(nN);
-  const trim = new Float32Array(nN);
-  for (let n = 0; n < nN; n += 1) {
+  const neighbours = (n: number) => {
     const nb = new Set<number>();
     for (let p = inn.offs[n]; p < inn.offs[n + 1]; p += 1) nb.add(ds.edgeSrc[inn.edges[p]]);
     for (let p = out.offs[n]; p < out.offs[n + 1]; p += 1) nb.add(ds.edgeDst[out.edges[p]]);
-    if (nb.size < 3) continue;
+    nb.delete(n);
+    return nb;
+  };
+  const half = (e: number) => {
+    const o = pairOf[e];
+    return 0.5 * (net.widthM[e] + (o >= 0 ? net.widthM[o] : 0)) + (o >= 0 ? 0.5 * Math.abs(net.widthM[e] - net.widthM[o]) : 0);
+  };
+  /** Outward direction of edge e at node end (atDst: its end), from the geometry about 4 m out. */
+  const outward = (e: number, atDst: boolean): [number, number] => {
+    const o0 = ds.geomOffs[e];
+    const nv = ds.geomOffs[e + 1] - o0;
+    const at = (k: number) => o0 + (atDst ? nv - 1 - k : k);
+    const x0 = ds.geomCoords[2 * at(0)];
+    const y0 = ds.geomCoords[2 * at(0) + 1];
+    let dx = 0;
+    let dy = 0;
+    for (let k = 1; k < nv; k += 1) {
+      dx = (ds.geomCoords[2 * at(k)] - x0) * kx;
+      dy = (ds.geomCoords[2 * at(k) + 1] - y0) * ky;
+      if (Math.hypot(dx, dy) >= 4) break;
+    }
+    const m = Math.hypot(dx, dy) || 1;
+    return [dx / m, dy / m];
+  };
+
+  const junction = new Uint8Array(nN);
+  const taper = new Uint8Array(nN);
+  const trim = new Float32Array(nN);
+  const trimSrc = new Float32Array(nE);
+  const trimDst = new Float32Array(nE);
+  const legs = new Map<number, Leg[]>();
+  for (let n = 0; n < nN; n += 1) {
+    const nbs = neighbours(n);
+    if (nbs.size < 3) continue;
+    const list: Leg[] = [];
+    for (const m of nbs) {
+      let edge = -1;
+      let isOut = false;
+      let hw = 0;
+      let len = Infinity;
+      let open = 0;
+      for (let p = out.offs[n]; p < out.offs[n + 1]; p += 1) {
+        const x = out.edges[p];
+        if (ds.edgeDst[x] !== m) continue;
+        if (openE(x)) open += 1;
+        if (!isOut) [edge, isOut] = [x, true];
+        hw = Math.max(hw, half(x));
+        len = Math.min(len, lenM[x]);
+      }
+      for (let p = inn.offs[n]; p < inn.offs[n + 1]; p += 1) {
+        const x = inn.edges[p];
+        if (ds.edgeSrc[x] !== m) continue;
+        if (openE(x)) open += 1;
+        if (edge < 0) edge = x;
+        hw = Math.max(hw, half(x));
+        len = Math.min(len, lenM[x]);
+      }
+      // a short dead end (driveway, parking stub) is drawn but does not make a junction
+      if (len < STUB_M && neighbours(m).size === 1) continue;
+      const [ux, uy] = outward(edge, !isOut);
+      list.push({ nb: m, edge, out: isOut, ux, uy, bearing: bearingOf({ hx: ux, hy: uy }), hw, trim: 0, oneWay: open === 1 });
+    }
+    if (list.length < 3) continue;
+    if (list.length === 3) {
+      // a taper: two one-way legs (one in, one out) side by side, and a two-way leg the other way
+      const oneWay = list.filter((l) => l.oneWay);
+      if (oneWay.length === 2 && oneWay[0].out !== oneWay[1].out && angleBetween(oneWay[0].bearing, oneWay[1].bearing) <= TAPER_DEG) {
+        taper[n] = 1;
+        continue;
+      }
+    }
+    list.sort((a, b) => a.bearing - b.bearing);
+    for (let i = 0; i < list.length; i += 1) {
+      const l = list[i];
+      const prev = list[(i + list.length - 1) % list.length];
+      const next = list[(i + 1) % list.length];
+      const t = Math.max(cornerTrim(l.hw, prev.hw, angleBetween(l.bearing, prev.bearing)), cornerTrim(l.hw, next.hw, angleBetween(l.bearing, next.bearing)));
+      l.trim = Math.max(2, Math.min(MAX_TRIM_M, t));
+      trim[n] = Math.max(trim[n], l.trim);
+      for (let p = out.offs[n]; p < out.offs[n + 1]; p += 1) if (ds.edgeDst[out.edges[p]] === l.nb) trimSrc[out.edges[p]] = l.trim;
+      for (let p = inn.offs[n]; p < inn.offs[n + 1]; p += 1) if (ds.edgeSrc[inn.edges[p]] === l.nb) trimDst[inn.edges[p]] = l.trim;
+    }
     junction[n] = 1;
-    let r = 0;
-    const half = (e: number) => {
-      const o = pairOf[e];
-      return 0.5 * (net.widthM[e] + (o >= 0 ? net.widthM[o] : 0)) + (o >= 0 ? 0.5 * Math.abs(net.widthM[e] - net.widthM[o]) : 0);
-    };
-    for (let p = inn.offs[n]; p < inn.offs[n + 1]; p += 1) r = Math.max(r, half(inn.edges[p]));
-    for (let p = out.offs[n]; p < out.offs[n + 1]; p += 1) r = Math.max(r, half(out.edges[p]));
-    trim[n] = Math.max(3, Math.min(16, r + 1));
+    legs.set(n, list);
   }
 
   const signals = new Map<number, JunctionConfig>();
   for (const j of buildJunctionConfigs(ds).junctions) if (j.enabled) signals.set(j.nodeId, j);
 
-  const ctx: ArtContext = { ds, net, lat0, kx, ky, pairOf, ghostOf, inOffs: inn.offs, inEdges: inn.edges, outOffs: out.offs, outEdges: out.edges, junction, trim, lenM, signals };
+  const ctx: ArtContext = { ds, net, lat0, kx, ky, pairOf, ghostOf, inOffs: inn.offs, inEdges: inn.edges, outOffs: out.offs, outEdges: out.edges, junction, taper, trim, trimSrc, trimDst, legs, lenM, signals };
   cache.set(ds, ctx);
   return ctx;
 }
@@ -217,7 +343,7 @@ export function trimmed(c: ArtContext, e: number, d0: number, d1: number): LL[] 
 }
 
 /** Metres edge e's drawing stops short of its start node (atDst = false) or its end node (atDst = true). */
-export const trimAt = (c: ArtContext, e: number, atDst: boolean) => c.trim[atDst ? c.ds.edgeDst[e] : c.ds.edgeSrc[e]];
+export const trimAt = (c: ArtContext, e: number, atDst: boolean) => (atDst ? c.trimDst[e] : c.trimSrc[e]);
 
 /** Bearing in degrees clockwise from north of a travel direction. */
 export const bearingOf = (p: { hx: number; hy: number }) => ((Math.atan2(p.hx, p.hy) * 180) / Math.PI + 360) % 360;
@@ -273,8 +399,12 @@ export function laneMask(c: ArtContext, e: number, i: number): number {
  * `line-offset` is in screen pixels and drifts from the ground on a heavily tilted map (near the camera the
  * road bodies slid sideways off the junction), so offsets are baked into the geometry instead.
  */
-export function offsetLine(c: ArtContext, line: LL[], right: number): LL[] {
-  if (!right || line.length < 2) return line;
+export function offsetLine(c: ArtContext, input: LL[], right: number): LL[] {
+  if (!right || input.length < 2) return input;
+  // a zero-length segment has no direction: its end would collapse onto the line (a trimmed end often repeats
+  // the last vertex), so drop points within a centimetre of the previous one
+  const line = input.filter((p, i) => i === 0 || Math.hypot((p[0] - input[i - 1][0]) * c.kx, (p[1] - input[i - 1][1]) * c.ky) > 0.01);
+  if (line.length < 2) return input;
   const segs: Array<[number, number]> = [];
   for (let i = 0; i + 1 < line.length; i += 1) {
     const dx = (line[i + 1][0] - line[i][0]) * c.kx;
@@ -315,7 +445,7 @@ export function roadBodies(c: ArtContext): FC {
   for (let e = 0; e < ds.nEdges; e += 1) {
     const o = c.pairOf[e];
     if ((o >= 0 && o < e) || c.ghostOf[e] >= 0) continue;
-    const line = trimmed(c, e, c.trim[ds.edgeSrc[e]], c.trim[ds.edgeDst[e]]);
+    const line = trimmed(c, e, trimAt(c, e, false), trimAt(c, e, true));
     if (!line) continue;
     const fwd = Math.min(MAX_STRIP_LANES, net.lanes[e]);
     const bwd = o >= 0 ? Math.min(MAX_STRIP_LANES, net.lanes[o]) : 0;
@@ -386,7 +516,7 @@ export function carriagewayOutlines(c: ArtContext, edges: Iterable<number>, kind
     if (seen.has(e)) continue;
     seen.add(e);
     const o = c.pairOf[e];
-    const line = trimmed(c, e, c.trim[ds.edgeSrc[e]], c.trim[ds.edgeDst[e]]);
+    const line = trimmed(c, e, trimAt(c, e, false), trimAt(c, e, true));
     if (!line) continue;
     const wf = net.widthM[e];
     const wb = o >= 0 ? net.widthM[o] : 0;
@@ -416,10 +546,9 @@ function hull(pts: LL[]): LL[] {
 /** Corners of every carriageway end at node n (at the trim distance). */
 function plateCorners(c: ArtContext, n: number): LL[] {
   const pts: LL[] = [];
-  const t = c.trim[n];
   const add = (e: number, fromEnd: boolean) => {
     const o = c.pairOf[e];
-    const p = pointOn(c, e, t, fromEnd);
+    const p = pointOn(c, e, trimAt(c, e, fromEnd), fromEnd);
     const cw = carriageway(c, e);
     const left = o >= 0 ? -c.net.widthM[o] : cw.inner;
     pts.push(shift(c, p, cw.outer), shift(c, p, left));
@@ -462,31 +591,107 @@ export function junctionPaving(c: ArtContext): FC {
     const props = { kind: 'stub', w: wf + wb, wc: widthClass(wf + wb), off };
     const src = ds.edgeSrc[e];
     const dst = ds.edgeDst[e];
-    if (c.junction[src] && c.trim[src] > 0) {
-      const p = pointOn(c, e, c.trim[src], false);
+    if (c.junction[src] && trimAt(c, e, false) > 0) {
+      const p = pointOn(c, e, trimAt(c, e, false), false);
       features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: offsetLine(c, [[ds.nodeLon[src], ds.nodeLat[src]], [p.lon, p.lat]], off) }, properties: { ...props, node: src } });
     }
-    if (c.junction[dst] && c.trim[dst] > 0) {
-      const p = pointOn(c, e, c.trim[dst], true);
+    if (c.junction[dst] && trimAt(c, e, true) > 0) {
+      const p = pointOn(c, e, trimAt(c, e, true), true);
       features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: offsetLine(c, [[p.lon, p.lat], [ds.nodeLon[dst], ds.nodeLat[dst]]], off) }, properties: { ...props, node: dst } });
     }
   }
-  for (let n = 0; n < ds.nNodes; n += 1) {
-    if (!c.junction[n]) continue;
-    // a near-zero line with round caps is a disc of the line's width
+  for (const [n, legs] of c.legs) {
+    // a near-zero line with round caps is a disc of the line's width: it fills the very centre
     const lon = ds.nodeLon[n];
     const lat = ds.nodeLat[n];
-    features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: [[lon, lat], [lon + 1e-7, lat]] }, properties: { kind: 'core', w: 1.4 * c.trim[n], wc: widthClass(1.4 * c.trim[n]), off: 0, node: n } });
+    const w = 2 * Math.max(1, Math.min(...legs.map((l) => l.hw)));
+    features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: [[lon, lat], [lon + 1e-7, lat]] }, properties: { kind: 'core', w, wc: widthClass(w), off: 0, node: n } });
+    features.push(...junctionFillets(c, n, legs));
   }
   return { type: 'FeatureCollection', features };
 }
 
-/** Distances back from the node: zebra centre, stop line and lane arrow centre. */
+/** Kerb points of a leg's carriageway where its body stops: clockwise and anticlockwise of its outward direction. */
+function legMouth(c: ArtContext, l: Leg): { cw: LL; ccw: LL; at: LL } {
+  const e = l.edge;
+  const o = c.pairOf[e];
+  const wf = c.net.widthM[e];
+  const wb = o >= 0 ? c.net.widthM[o] : 0;
+  const off = o >= 0 ? (wf - wb) / 2 : 0;
+  const half = (wf + wb) / 2;
+  // out of the node: right of travel is clockwise; a one-way leg into the node is mirrored (and centred)
+  const p = pointOn(c, e, l.trim, !l.out);
+  const sgn = l.out ? 1 : -1;
+  return { cw: shift(c, p, sgn * (off + half)), ccw: shift(c, p, sgn * (off - half)), at: [p.lon, p.lat] };
+}
+
+/** How far (metres) the paved corners stay inside the kerbs: the line-drawn roads cover the seam. */
+const FILLET_INSET_M = 0.2;
+
+/**
+ * Curb-radius corners between neighbouring legs (clockwise order): asphalt from the node to one leg's kerb,
+ * round a quadratic curve whose control point is where the two kerbs would meet, to the next leg's kerb.
+ * Corners wider than 170 degrees (the straight side of a T) need none: the two bodies already meet there.
+ */
+export function junctionFillets(c: ArtContext, n: number, legs: Leg[]): Feature[] {
+  const out: Feature[] = [];
+  if (legs.length < 2) return out;
+  const node: LL = [c.ds.nodeLon[n], c.ds.nodeLat[n]];
+  const toM = (p: LL): [number, number] => [(p[0] - node[0]) * c.kx, (p[1] - node[1]) * c.ky];
+  const toLL = (x: number, y: number): LL => [node[0] + x / c.kx, node[1] + y / c.ky];
+  const inset = (p: LL): LL => {
+    const [x, y] = toM(p);
+    const d = Math.hypot(x, y);
+    const k = d > FILLET_INSET_M ? (d - FILLET_INSET_M) / d : 0;
+    return toLL(x * k, y * k);
+  };
+  const mouths = legs.map((l) => legMouth(c, l));
+  for (let i = 0; i < legs.length; i += 1) {
+    const j = (i + 1) % legs.length;
+    const gap = (legs[j].bearing - legs[i].bearing + 360) % 360;
+    if (gap > 170 || gap < 1) continue;
+    const a = toM(mouths[i].cw);
+    const b = toM(mouths[j].ccw);
+    // the kerb lines a + s u_i and b + r u_j meet where the corner would be sharp
+    const { ux: ax, uy: ay } = legs[i];
+    const { ux: bx, uy: by } = legs[j];
+    const det = ax * -by - ay * -bx;
+    let ctrl: LL | null = null;
+    if (Math.abs(det) > 1e-6) {
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const sParam = (dx * -by - dy * -bx) / det;
+      const rParam = (ax * dy - ay * dx) / det;
+      const lim = 3 * Math.max(legs[i].trim, legs[j].trim);
+      // the sharp corner lies back towards the node from both mouths; otherwise the bodies already overlap
+      if (sParam <= 0 && rParam <= 0 && -sParam <= lim && -rParam <= lim) ctrl = toLL(a[0] + sParam * ax, a[1] + sParam * ay);
+    }
+    const edge = ctrl ? curve(mouths[i].cw, ctrl, mouths[j].ccw, 10) : [mouths[i].cw, mouths[j].ccw];
+    const ring = [node, ...edge.map(inset), node];
+    out.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: { kind: 'fillet', node: n } });
+  }
+  return out;
+}
+
+/** A carriageway at least this wide (both directions) gets a zebra crossing at a stop sign too. */
+export const STOP_ZEBRA_M = 7;
+/** Junctions whose largest trim is at least this get dashed lane guide lines across them. */
+export const GUIDE_TRIM_M = 8;
+
+/** Whether approach e gets a zebra crossing: every signalised approach, and stop-controlled wide roads. */
+function hasZebra(c: ArtContext, e: number, ctl: ApproachControl): boolean {
+  if (ctl === 'signal') return true;
+  if (ctl !== 'stop') return false;
+  const o = c.pairOf[e];
+  return c.net.widthM[e] + (o >= 0 ? c.net.widthM[o] : 0) >= STOP_ZEBRA_M;
+}
+
+/** Distances back from the node: zebra centre (null without one), stop line and lane arrow centre. */
 function approachLayout(c: ArtContext, e: number, ctl: ApproachControl) {
-  const t = c.trim[c.ds.edgeDst[e]];
-  const zebra = ctl === 'signal';
+  const t = trimAt(c, e, true);
+  const zebra = hasZebra(c, e, ctl);
   const stop = t + (zebra ? 4.5 : 0.6);
-  return { zebraAt: t + 2, stop, arrow: stop + 4 };
+  return { zebraAt: zebra ? t + 2 : null, stop, arrow: stop + 4 };
 }
 
 /** Stop lines, give-way teeth, zebra crossings and painted lane arrows of every junction approach. */
@@ -498,7 +703,7 @@ export function approachMarkings(c: ArtContext): FC {
     if (!c.junction[n] || !isOpen(c, e)) continue;
     const ctl = approachControl(c, e);
     const L = approachLayout(c, e, ctl);
-    if (c.lenM[e] < L.arrow + 3.5 + c.trim[ds.edgeSrc[e]]) continue;
+    if (c.lenM[e] < L.arrow + 3.5 + trimAt(c, e, false)) continue;
     const cw = carriageway(c, e);
     if (ctl === 'signal' || ctl === 'stop' || ctl === 'yield') {
       const p = pointOn(c, e, L.stop, true);
@@ -509,7 +714,7 @@ export function approachMarkings(c: ArtContext): FC {
         properties: { kind: ctl === 'yield' ? 'teeth' : 'stopline' },
       });
     }
-    if (L.zebraAt && ctl === 'signal') {
+    if (L.zebraAt !== null) {
       const p = pointOn(c, e, L.zebraAt, true);
       const o = c.pairOf[e];
       const left = o >= 0 ? -net.widthM[o] : cw.inner;
@@ -524,6 +729,13 @@ export function approachMarkings(c: ArtContext): FC {
         geometry: { type: 'Point', coordinates: shift(c, p, laneOffset(c, e, i)) },
         properties: { kind: 'arrow', icon: arrowId(mask), rot: bearingOf(p), edge: e, lane: i },
       });
+    }
+    // across a large junction, dashed guide lines for the straight-on and left-turn paths (right turns hug the kerb)
+    if (c.trim[n] >= GUIDE_TRIM_M) {
+      for (const f of laneConnections(c, e, true).features) {
+        if (f.properties.kind !== 'conn-ok' || (f.properties.turn !== TURN_STRAIGHT && f.properties.turn !== TURN_LEFT)) continue;
+        features.push({ type: 'Feature', geometry: f.geometry, properties: { kind: 'guide', edge: e, exit: f.properties.exit, lane: f.properties.lane } });
+      }
     }
   }
   return { type: 'FeatureCollection', features };
@@ -563,7 +775,7 @@ export function signClusters(c: ArtContext, nodes: Iterable<number>, rules: Sign
       const e = c.inEdges[k];
       if (!isOpen(c, e)) continue;
       const ctl = approachControl(c, e);
-      const p = pointOn(c, e, c.trim[n] + 1, true);
+      const p = pointOn(c, e, trimAt(c, e, true) + 1, true);
       const anchor = shift(c, p, carriageway(c, e).outer + 1);
       const [tx, ty] = screenDir(p, mapBearing);
       const ox = -ty;
@@ -667,9 +879,9 @@ export function junctionHighlight(c: ArtContext, n: number): FC {
 
 /** Lane `i` of edge e as a line along its centre (trimmed at junctions), moved sideways by the lane offset. */
 function laneFeature(c: ArtContext, e: number, i: number, props: Record<string, unknown>): Feature[] {
-  const line = trimmed(c, e, c.trim[c.ds.edgeSrc[e]] + 0.5, c.trim[c.ds.edgeDst[e]] + 0.5);
+  const line = trimmed(c, e, trimAt(c, e, false) + 0.5, trimAt(c, e, true) + 0.5);
   if (!line) return [];
-  const end = pointOn(c, e, c.trim[c.ds.edgeDst[e]] + 0.5, true);
+  const end = pointOn(c, e, trimAt(c, e, true) + 0.5, true);
   const off = laneOffset(c, e, i);
   return [
     { type: 'Feature', geometry: { type: 'LineString', coordinates: offsetLine(c, line, off) }, properties: { ...props, off } },
@@ -686,10 +898,10 @@ export function reachability(c: ArtContext, target: number, depth = 4, maxEdges 
   const features: Feature[] = [];
   const { ds, net } = c;
   if (target < 0 || target >= ds.nEdges) return { type: 'FeatureCollection', features };
-  const tline = trimmed(c, target, c.trim[ds.edgeSrc[target]] + 0.5, c.trim[ds.edgeDst[target]] + 0.5);
+  const tline = trimmed(c, target, trimAt(c, target, false) + 0.5, trimAt(c, target, true) + 0.5);
   if (tline) {
     features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: tline }, properties: { kind: 'reach-target', off: 0 } });
-    const end = pointOn(c, target, c.trim[ds.edgeDst[target]] + 0.5, true);
+    const end = pointOn(c, target, trimAt(c, target, true) + 0.5, true);
     features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [end.lon, end.lat] }, properties: { kind: 'reach-target-head', rot: bearingOf(end) } });
   }
   const good = new Map<number, boolean[]>();
@@ -754,17 +966,18 @@ function curve(a: LL, ctrl: LL, b: LL, k = 12): LL[] {
  * Lane connections of approach e (TM:PE lane connector look): from each lane at the stop line to the lane it
  * enters on every exit it may take. Banned turns are drawn too, flagged `ok: 0`.
  */
-export function laneConnections(c: ArtContext, e: number): FC {
+export function laneConnections(c: ArtContext, e: number, fromMouth = false): FC {
   const features: Feature[] = [];
   const { ds, net } = c;
   if (e < 0 || e >= ds.nEdges || !isOpen(c, e)) return { type: 'FeatureCollection', features };
   const n = ds.edgeDst[e];
   const ctl = approachControl(c, e);
-  const pin = pointOn(c, e, c.junction[n] ? approachLayout(c, e, ctl).stop : 0, true);
+  // from the stop line, or (guide lines) from where the body meets the junction
+  const pin = pointOn(c, e, !c.junction[n] ? 0 : fromMouth ? trimAt(c, e, true) : approachLayout(c, e, ctl).stop, true);
   for (const { exit, turn } of exitsOf(c, e)) {
     if (turn === TURN_U && c.pairOf[e] === exit && !c.junction[n]) continue;
     const banned = net.isTurnBanned(e, exit);
-    const pout = pointOn(c, exit, c.trim[n] + 0.5, false);
+    const pout = pointOn(c, exit, trimAt(c, exit, false) + 0.5, false);
     for (let i = 0; i < net.lanes[e]; i += 1) {
       if (!net.laneAllowed(e, i, turn)) continue;
       const j = net.entryLane(e, exit, i, turn);
@@ -775,7 +988,7 @@ export function laneConnections(c: ArtContext, e: number): FC {
       const b2 = shift(c, { ...pout, lon: b[0], lat: b[1] }, 0, -d * 0.45);
       const ctrl: LL = [(a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2];
       const pts = curve(a, ctrl, b);
-      features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: pts }, properties: { kind: banned ? 'conn-bad' : 'conn-ok', edge: e, exit, lane: i } });
+      features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: pts }, properties: { kind: banned ? 'conn-bad' : 'conn-ok', edge: e, exit, lane: i, turn } });
       const last = pts[pts.length - 1];
       const prev = pts[pts.length - 2];
       const hx = (last[0] - prev[0]) * c.kx;
@@ -857,7 +1070,7 @@ export function congestionTint(c: ArtContext, vc: ArrayLike<number>, bbox: [numb
     const lon = ds.nodeLon[n];
     const lat = ds.nodeLat[n];
     if (lon < bbox[0] || lon > bbox[2] || lat < bbox[1] || lat > bbox[3]) continue;
-    const line = trimmed(c, e, c.trim[ds.edgeSrc[e]], c.trim[ds.edgeDst[e]]);
+    const line = trimmed(c, e, trimAt(c, e, false), trimAt(c, e, true));
     if (!line) continue;
     const off = net.oneWay[e] ? 0 : 0.5 * net.widthM[e];
     out.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: offsetLine(c, line, off) }, properties: { kind: 'tint', vc: Math.round(v * 100) / 100, w: net.widthM[e], wc: widthClass(net.widthM[e]), off } });

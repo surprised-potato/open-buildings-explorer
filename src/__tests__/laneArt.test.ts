@@ -8,6 +8,8 @@ import {
   artContext,
   bridgeDecks,
   junctionPaving,
+  GUIDE_TRIM_M,
+  offsetLine,
   junctionPlates,
   laneConnections,
   plannedLanes,
@@ -76,6 +78,67 @@ function plus(): MobilityDataset {
   } as MobilityDataset;
 }
 
+/**
+ * A small network from node offsets (in STEP units, x east / y north) and roads [a, b, lanes a->b, lanes b->a]
+ * (0 lanes back: one-way). Lanes are 3 m wide.
+ */
+function network(xy: Array<[number, number]>, roads: Array<[number, number, number, number]>, step = STEP): MobilityDataset {
+  const lon = xy.map(([x]) => LON0 + x * step);
+  const lat = xy.map(([, y]) => LAT0 + y * step);
+  const src: number[] = [];
+  const dst: number[] = [];
+  const lanes: number[] = [];
+  for (const [a, b, f, r] of roads) {
+    src.push(a);
+    dst.push(b);
+    lanes.push(f);
+    if (r > 0) {
+      src.push(b);
+      dst.push(a);
+      lanes.push(r);
+    }
+  }
+  const nEdges = src.length;
+  const len = src.map((s, e) => Math.hypot((lon[dst[e]] - lon[s]) * 111.32 * Math.cos((LAT0 * Math.PI) / 180), (lat[dst[e]] - lat[s]) * 110.57));
+  const t0 = new Float32Array(5 * nEdges);
+  len.forEach((km, e) => modeT0Sec(km, 40).forEach((t, m) => (t0[m * nEdges + e] = t)));
+  const geomOffs = new Uint32Array(nEdges + 1);
+  const geomCoords = new Float32Array(4 * nEdges);
+  for (let e = 0; e < nEdges; e += 1) {
+    geomOffs[e + 1] = 2 * (e + 1);
+    geomCoords.set([lon[src[e]], lat[src[e]], lon[dst[e]], lat[dst[e]]], 4 * e);
+  }
+  return {
+    ...plus(),
+    nNodes: xy.length,
+    nEdges,
+    nPts: 2 * nEdges,
+    nodeLon: Float32Array.from(lon),
+    nodeLat: Float32Array.from(lat),
+    nodeElev: new Float32Array(xy.length),
+    edgeSrc: Uint16Array.from(src),
+    edgeDst: Uint16Array.from(dst),
+    edgeLenKm: Float32Array.from(len),
+    edgeCapacity: new Float32Array(nEdges).fill(600),
+    edgeT0Sec: t0,
+    edgeLanes: Uint8Array.from(lanes),
+    edgeLaneWidthDm: new Uint8Array(nEdges).fill(30),
+    edgeFriction: new Uint8Array(nEdges),
+    edgeSatFlow: new Uint16Array(nEdges).fill(1800),
+    geomOffs,
+    geomCoords,
+    ptCumFrac: computePolylineCumFractions(nEdges, geomOffs, geomCoords),
+  } as MobilityDataset;
+}
+
+/** Polygon ring area in square metres (shoelace, local metres). */
+function ringArea(ring: number[][]): number {
+  const kx = 111_320 * Math.cos((LAT0 * Math.PI) / 180);
+  let a = 0;
+  for (let i = 0; i + 1 < ring.length; i += 1) a += (ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]) * kx * 110_540;
+  return Math.abs(a / 2);
+}
+
 const N_IN = 1; // north leg -> centre, heading south
 const E_OUT = 2; // centre -> east leg: a left turn for N_IN
 const S_OUT = 4;
@@ -114,7 +177,7 @@ describe('lane-detail geometry', () => {
     const c = artContext(base);
     expect(c.junction[0]).toBe(1);
     expect(c.junction[1]).toBe(0);
-    expect(c.trim[0]).toBeCloseTo(7, 0); // 2 + 2 lanes of 3 m: half 6 m, plus 1 m
+    expect(c.trim[0]).toBeCloseTo(11, 0); // 2 + 2 lanes of 3 m: the kerbs cross 6 m out, plus a 5 m curb radius
     const bodies = roadBodies(c).features;
     expect(bodies).toHaveLength(4);
     expect(bodies.every((f) => f.properties.fwd === 2 && f.properties.bwd === 2 && f.properties.off === 0)).toBe(true);
@@ -140,6 +203,14 @@ describe('lane-detail geometry', () => {
     expect(Math.min(...xs)).toBeCloseTo(-7, 1);
     expect(Math.max(...xs)).toBeCloseTo(7, 1);
     expect(bridgeDecks(c, () => false).features).toHaveLength(0);
+  });
+
+  it('offsets a line whose end repeats its last vertex without collapsing that end', () => {
+    const c = artContext(base);
+    const line: Array<[number, number]> = [[LON0, LAT0], [LON0, LAT0 + 0.001], [LON0, LAT0 + 0.001]];
+    const out = offsetLine(c, line, 5);
+    expect(out).toHaveLength(2);
+    for (const p of out) expect((p[0] - LON0) * c.kx).toBeCloseTo(5, 3);
   });
 
   it('paints lane arrows from the lane rules: right from the kerb lane, left from the inner lane', () => {
@@ -297,5 +368,77 @@ describe('one-way roads and junction conflicts', () => {
     expect(net.conflicts(N_IN, E_OUT, S_IN, N_OUT)).toBe(true); // left turn across oncoming traffic
     expect(net.conflicts(N_IN, E_OUT, W_IN, E_OUT)).toBe(true); // both into the same exit
     expect(net.conflicts(N_IN, N_OUT, S_IN, W_OUT)).toBe(true); // a U-turn crosses everything
+  });
+});
+
+describe('junction refinements', () => {
+  it('does not make a junction of a short driveway stub', () => {
+    // a two-way road west-east through node 0, with a 6 m dead end to the south
+    const ds = network([[0, 0], [-1, 0], [1, 0], [0, -0.054]], [[0, 1, 1, 1], [0, 2, 1, 1], [0, 3, 1, 1]]);
+    const c = artContext(ds);
+    expect(c.lenM[4]).toBeLessThan(12);
+    expect(c.junction[0]).toBe(0);
+    expect(junctionPlates(c).features).toHaveLength(0);
+    // a long side road there is a junction
+    const t = artContext(network([[0, 0], [-1, 0], [1, 0], [0, -1]], [[0, 1, 1, 1], [0, 2, 1, 1], [0, 3, 1, 1]]));
+    expect(t.junction[0]).toBe(1);
+  });
+
+  it('draws a divided road splitting into two one-way carriageways as a taper, with no stop line', () => {
+    // two-way road from the south into node 0; two one-way carriageways leave north, 0.15 STEP apart
+    const ds = network([[0, -1], [0, 0], [-0.08, 1], [0.08, 1]], [[0, 1, 2, 2], [1, 3, 2, 0], [2, 1, 2, 0]]);
+    const c = artContext(ds);
+    expect(c.taper[1]).toBe(1);
+    expect(c.junction[1]).toBe(0);
+    expect(approachMarkings(c).features.filter((f) => f.properties.kind === 'stopline' || f.properties.kind === 'teeth' || f.properties.kind === 'zebra')).toHaveLength(0);
+    expect(junctionPlates(c).features).toHaveLength(0);
+  });
+
+  it('fits each leg to the roads beside it: a narrow side road stops shorter than the wide road', () => {
+    // wide road (3 + 3 lanes) west-east, a one-lane-each-way side road south
+    const ds = network([[0, 0], [-1, 0], [1, 0], [0, -1]], [[0, 1, 3, 3], [0, 2, 3, 3], [0, 3, 1, 1]]);
+    const c = artContext(ds);
+    const side = 4; // 0 -> 3
+    const wide = 0; // 0 -> 1
+    expect(c.trimSrc[side]).toBeGreaterThan(c.trimSrc[wide]);
+    // the side road must clear the wide road's 9 m half-width; the wide road only the side road's 3 m
+    expect(c.trimSrc[side]).toBeGreaterThan(9);
+    expect(c.trimSrc[wide]).toBeLessThan(9);
+    // both halves of a road stop at the same place
+    expect(c.trimDst[side + 1]).toBe(c.trimSrc[side]);
+    expect(c.trim[0]).toBe(Math.max(c.trimSrc[side], c.trimSrc[wide], c.trimSrc[2]));
+  });
+
+  it('rounds the four corners of a crossroads with closed, non-empty fillets', () => {
+    const c = artContext(plus());
+    const fillets = junctionPaving(c).features.filter((f) => f.properties.kind === 'fillet');
+    expect(fillets).toHaveLength(4);
+    for (const f of fillets) {
+      const ring = (f.geometry.coordinates as number[][][])[0];
+      expect(ring[0]).toEqual(ring[ring.length - 1]);
+      expect(ring.length).toBeGreaterThan(10); // curved, not a straight chord
+      // the kerbs meet the mouths at (6, 11) and (11, 6) m: the curb arc bows in towards the sharp corner (6, 6),
+      // so the corner is smaller than the straight triangle node-kerb-kerb (42.5 m2) by the arc's segment
+      expect(ringArea(ring)).toBeGreaterThan(30);
+      expect(ringArea(ring)).toBeLessThan(42.5);
+    }
+    // a T has no fillet on its straight side
+    const t = artContext(network([[0, 0], [-1, 0], [1, 0], [0, -1]], [[0, 1, 1, 1], [0, 2, 1, 1], [0, 3, 1, 1]]));
+    expect(junctionPaving(t).features.filter((f) => f.properties.kind === 'fillet')).toHaveLength(2);
+  });
+
+  it('adds zebras at stop signs on wide roads, and lane guide lines across large junctions', () => {
+    const stop = artContext(apply(plus(), [{ id: 'j', kind: 'junction', node: 0, control: 'allway-stop' }]));
+    expect(approachMarkings(stop).features.filter((f) => f.properties.kind === 'zebra')).toHaveLength(4);
+    const c = artContext(plus());
+    expect(c.trim[0]).toBeGreaterThanOrEqual(GUIDE_TRIM_M);
+    const guides = approachMarkings(c).features.filter((f) => f.properties.kind === 'guide');
+    // per approach: two straight-on lanes and one left-turn lane
+    expect(guides.filter((f) => f.properties.edge === N_IN)).toHaveLength(3);
+    expect(guides).toHaveLength(12);
+    // a small junction has none
+    const small = artContext(network([[0, 0], [-1, 0], [1, 0], [0, -1]], [[0, 1, 1, 1], [0, 2, 1, 1], [0, 3, 1, 1]]));
+    expect(small.trim[0]).toBeLessThan(GUIDE_TRIM_M);
+    expect(approachMarkings(small).features.filter((f) => f.properties.kind === 'guide')).toHaveLength(0);
   });
 });

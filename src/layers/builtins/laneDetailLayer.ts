@@ -55,7 +55,9 @@ const LAYERS = [
   'la-plate',
   'la-rail-under',
   'la-rail',
+  'la-fillet',
   'la-zebra',
+  'la-guide',
   'la-stop',
   'la-teeth',
   LANE_ARROW_LAYER,
@@ -87,6 +89,7 @@ const EMPTY: FC = { type: 'FeatureCollection', features: [] };
 const MIN_ZOOM = 15.5;
 const ARROW_ZOOM = 17;
 const SIGN_ZOOM = 16;
+const GUIDE_ZOOM = 17.5;
 const PANEL_TEXT_PX = 12;
 
 /** Map zoom expression: `metres` (an expression or number) in screen pixels at the place's latitude. */
@@ -448,7 +451,7 @@ function metresPxConst(lat: number, metres: number, extraPx = 0): maplibregl.Exp
 function widthClassesOf(c: ArtContext, s: { bodies: FC; paving: FC }): number[] {
   const set = new Set<number>();
   for (const f of s.bodies.features) set.add(f.properties.wc as number);
-  for (const f of s.paving.features) set.add(f.properties.wc as number);
+  for (const f of s.paving.features) if (typeof f.properties.wc === 'number') set.add(f.properties.wc);
   for (let e = 0; e < c.ds.nEdges; e += 1) set.add(widthClass(c.net.widthM[e]));
   return [...set].sort((a, b) => a - b);
 }
@@ -468,11 +471,12 @@ function orderedLayerIds(map: maplibregl.Map): string[] {
     ...widthLayerIds(map, 'deck'),
     'la-rail-under',
     'la-rail',
+    'la-fillet',
     ...widthLayerIds(map, 'core'),
     ...widthLayerIds(map, 'stub'),
     ...widthLayerIds(map, 'body'),
     ...widthLayerIds(map, 'tint'),
-    ...LAYERS.filter((id) => id !== 'la-plate' && id !== 'la-rail-under' && id !== 'la-rail'),
+    ...LAYERS.filter((id) => id !== 'la-plate' && id !== 'la-rail-under' && id !== 'la-rail' && id !== 'la-fillet'),
   ];
 }
 
@@ -561,6 +565,7 @@ function addWidthLayers(map: maplibregl.Map, theme: ArtTheme, lat: number, class
   }
   for (const id of orderedLayerIds(map)) if (map.getLayer(id)) map.moveLayer(id);
   if (map.getLayer('la-rail')) map.setPaintProperty('la-rail', 'line-color', RAIL[theme]);
+  if (map.getLayer('la-fillet')) map.setPaintProperty('la-fillet', 'fill-color', ASPHALT[theme]);
   map.setLayoutProperty('la-plate', 'visibility', mapStates.get(map)?.visible ? 'visible' : 'none');
   for (const id of widthLayerIds(map)) map.setLayoutProperty(id, 'visibility', mapStates.get(map)?.visible ? 'visible' : 'none');
 }
@@ -606,7 +611,17 @@ function addLayers(map: maplibregl.Map) {
     layout: { 'line-join': 'round', 'line-cap': 'round' },
     paint: { 'line-color': RAIL.dark, 'line-width': 1 },
   });
+  map.addLayer({ id: 'la-fillet', type: 'fill', source: SRC_PAVE, minzoom: MIN_ZOOM, filter: ['==', kind, 'fillet'], paint: { 'fill-color': ASPHALT.dark, 'fill-antialias': false } });
   map.addLayer({ id: 'la-zebra', type: 'line', source: SRC_MARK, minzoom: ARROW_ZOOM - 0.5, filter: ['==', kind, 'zebra'], paint: { 'line-pattern': 'la-zebra', 'line-width': 4 } });
+  map.addLayer({
+    id: 'la-guide',
+    type: 'line',
+    source: SRC_MARK,
+    minzoom: GUIDE_ZOOM,
+    filter: ['==', kind, 'guide'],
+    layout: { 'line-cap': 'butt', 'line-join': 'round' },
+    paint: { 'line-color': '#f8fafc', 'line-opacity': 0.55, 'line-width': 1.2, 'line-dasharray': [2, 3] },
+  });
   map.addLayer({ id: 'la-stop', type: 'line', source: SRC_MARK, minzoom: MIN_ZOOM + 0.5, filter: ['==', kind, 'stopline'], paint: { 'line-color': '#f8fafc', 'line-width': 2 } });
   map.addLayer({ id: 'la-teeth', type: 'line', source: SRC_MARK, minzoom: ARROW_ZOOM - 0.5, filter: ['==', kind, 'teeth'], paint: { 'line-pattern': 'la-teeth', 'line-width': 2 } });
   map.addLayer({
@@ -812,6 +827,7 @@ export const laneDetailLayer: TwinLayerDefinition = {
         for (const part of ['core', 'stub'] as const) for (const id of widthLayerIds(map, part)) map.setPaintProperty(id, 'line-color', ASPHALT[artTheme]);
         for (const id of widthLayerIds(map, 'deck')) map.setPaintProperty(id, 'line-color', DECK[artTheme]);
         map.setPaintProperty('la-rail', 'line-color', RAIL[artTheme]);
+        map.setPaintProperty('la-fillet', 'fill-color', ASPHALT[artTheme]);
       });
     }
     setVisible(map, visible);
