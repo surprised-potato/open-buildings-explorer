@@ -43,6 +43,14 @@ export interface RoadInventorySummary {
     string,
     { km: number; km_sim?: number; km_by_class: Record<string, number>; km_paved: number; km_unpaved: number; bridges: number }
   >;
+  /** Bridges by source, culvert crossings and bridges on national roads (absent before 2026-12-06). */
+  bridges_osm?: number;
+  bridges_inferred?: number;
+  culverts?: number;
+  bridges_national?: number;
+  bridges_national_m?: number;
+  /** NOSEPT 2022 Table 12.8 national bridges for this LGU (2021); null where the table has none (Bacolod). */
+  nosept?: { national: number; national_m: number; year: number } | null;
 }
 
 export interface RoadBridge {
@@ -58,6 +66,37 @@ export interface RoadBridge {
   lon: number;
   lat: number;
   segments: number[];
+  /** osm: an OSM bridge way; inferred: a road crossing a river, canal or major-road stream with no bridge tag. */
+  src?: 'osm' | 'inferred';
+  juris?: string;
+  /** The waterway crossed (river, canal, stream), when one is mapped there. */
+  waterway?: string;
+  waterway_name?: string;
+}
+
+/** One bridge span (road_bridges.geojson): the geometry the map, the 3D decks and Lane Detail draw. */
+export interface RoadBridgeFeature {
+  type: 'Feature';
+  geometry: { type: 'MultiLineString'; coordinates: Array<Array<[number, number]>> };
+  properties: {
+    id: number;
+    way: number;
+    src: 'osm' | 'inferred';
+    name: string;
+    road: string;
+    class: string;
+    width_m: number;
+    lanes: number;
+    juris: string;
+    length_m: number;
+    waterway: string;
+    waterway_name: string;
+    segments: number[];
+  };
+}
+export interface RoadBridgeCollection {
+  type: 'FeatureCollection';
+  features: RoadBridgeFeature[];
 }
 
 export interface RoadInventoryFile {
@@ -97,6 +136,9 @@ export interface RoadSegment {
   tunnel: number;
   layer: number;
   bridge_name: string;
+  /** osm | inferred, empty when not a bridge; culvert 1 where the road crosses water through a culvert. */
+  bridge_src?: string;
+  culvert?: number;
   cap_dir: number;
   length_m: number;
   brgy: string;
@@ -162,6 +204,18 @@ export function loadRoadInventory(slug: string = PLACE_SLUG): Promise<RoadInvent
   if (!p) {
     p = fetchJson<RoadInventoryFile>(dataUrl('road_inventory.json', slug));
     inventoryCache.set(slug, p);
+  }
+  return p;
+}
+
+const bridgesCache = new Map<string, Promise<RoadBridgeCollection | null>>();
+
+/** The place's bridge spans (road_bridges.geojson), or null when the inventory predates them. */
+export function loadRoadBridges(slug: string = PLACE_SLUG): Promise<RoadBridgeCollection | null> {
+  let p = bridgesCache.get(slug);
+  if (!p) {
+    p = fetchJson<RoadBridgeCollection>(dataUrl('road_bridges.geojson', slug));
+    bridgesCache.set(slug, p);
   }
   return p;
 }

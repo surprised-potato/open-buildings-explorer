@@ -11,8 +11,10 @@ import {
   JURISDICTION_LABEL,
   SOURCE_LABEL,
   loadEdgeInventoryLink,
+  loadRoadInventory,
   roadClassLabel,
   type AttrSource,
+  type RoadBridge,
 } from '../../utils/roadInventory';
 import { JUNCTION_CONTROL_COLORS, STATUS, roadClassColor } from '../../theme/palette';
 
@@ -119,10 +121,35 @@ function Tabs({ tabs, tab, onTab }: { tabs: RoadTab[]; tab: RoadTab; onTab: (t: 
   );
 }
 
+/** The bridges (OSM or inferred) on inventory segment `seg`, from road_inventory.json. */
+function useSegmentBridges(seg: number | null): RoadBridge[] {
+  const [list, setList] = useState<RoadBridge[]>([]);
+  useEffect(() => {
+    setList([]);
+    if (seg === null) return;
+    let alive = true;
+    void loadRoadInventory().then((f) => {
+      if (alive && f) setList(f.bridges.filter((b) => b.segments.includes(seg)));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [seg]);
+  return list;
+}
+
+/** "Lupit River bridge · inferred from a river crossing · ~24 m" */
+function bridgeLine(b: RoadBridge): string {
+  const over = b.waterway ? ` over ${b.waterway_name || `a ${b.waterway}`}` : '';
+  const how = b.src === 'inferred' ? ` · inferred (no OSM bridge tag), span estimated ~${Math.round(b.length_m)} m` : ` · ${Math.round(b.length_m)} m`;
+  return `${b.name || 'Unnamed'}${over}${how}`;
+}
+
 export function RoadInspector({ props }: { props: Record<string, unknown> }) {
   const isJunction = typeof props.control === 'string';
   const seg = isJunction ? null : num(props.seg);
   const live = useLiveLoad(seg);
+  const segBridges = useSegmentBridges(seg);
   const plan = usePlanState();
   // Plan view: the scenario controls for what was clicked
   const planOn = plan.viewActive && plan.scenario !== null && plan.base !== null;
@@ -290,12 +317,15 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
   if (str(props.turn_fwd) || str(props.turn_bwd))
     rows.push(['Turn lanes', [str(props.turn_fwd), str(props.turn_bwd)].filter(Boolean).join(' · ').replace(/\|/g, ' | ')]);
   if (str(props.access)) rows.push(['Access', str(props.access)]);
-  if (bridge || tunnel) {
+  if (segBridges.length > 0) {
+    for (const b of segBridges) rows.push([b.src === 'inferred' ? 'Bridge (inferred)' : 'Bridge', bridgeLine(b)]);
+  } else if (bridge || tunnel) {
     rows.push([
       bridge ? 'Bridge' : 'Tunnel',
       `${str(props.bridge_name) || 'Unnamed'}${num(props.layer) ? ` · layer ${num(props.layer)}` : ''}`,
     ]);
   }
+  if (num(props.culvert) === 1) rows.push(['Water crossing', 'Culvert (the road crosses a stream, drain or culverted waterway)']);
   if (str(props.sidewalk)) rows.push(['Sidewalk', str(props.sidewalk)]);
   if (str(props.lit)) rows.push(['Street lights', str(props.lit)]);
   if (str(props.brgy)) rows.push(['Barangay', str(props.brgy)]);

@@ -25,6 +25,8 @@ import {
   ROAD_INV_MINOR_ID,
   ROAD_INV_SELECTED_ID,
   ROAD_INV_SOURCE_ID,
+  ROAD_INV_BRIDGE_INFERRED_ID,
+  ROAD_INV_BRIDGE_SOURCE_ID,
 } from '../../layers/builtins/roadInventoryLayer';
 import { DATA_BASE } from '../../utils/appBase';
 
@@ -36,6 +38,7 @@ export const PLACE_SCOPED_LAYERS = [
   CONTOURS_MAJOR_LAYER_ID,
   CONTOURS_MINOR_LAYER_ID,
   ROAD_INV_BRIDGE_ID,
+  ROAD_INV_BRIDGE_INFERRED_ID,
   ROAD_INV_MINOR_ID,
   ROAD_INV_LINE_ID,
   ROAD_INV_SELECTED_ID,
@@ -48,6 +51,7 @@ export const PLACE_SCOPED_SOURCES = [
   CONTOURS_SOURCE_ID,
   ROAD_INV_SOURCE_ID,
   ROAD_INV_JUNCTION_SOURCE_ID,
+  ROAD_INV_BRIDGE_SOURCE_ID,
 ];
 /** Congestion and queue colours: the shared status palette as RGB for deck.gl. */
 export const LOS_RGB = {

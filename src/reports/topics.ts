@@ -1207,6 +1207,29 @@ const LANE_SRC_LABEL: Record<string, string> = { osm: 'Tagged in OSM', derived: 
 const FRICTION_LABEL: Record<string, string> = { VL: 'Very low', L: 'Low', M: 'Medium', H: 'High', VH: 'Very high' };
 
 /** Where lane counts come from, side friction and capacity (simulated roads), for the Roads report. */
+const bridgeSrcLabel = (src: string | undefined) => (src === 'inferred' ? 'Inferred' : 'OSM');
+const crossesLabel = (b: { waterway?: string; waterway_name?: string }) => (b.waterway ? b.waterway_name || `(${b.waterway})` : '–');
+
+/** Bridges found against NOSEPT 2022 Table 12.8 (DPWH national bridges, 2021), and culvert crossings. */
+function bridgeCheckSections(sum_: RoadInventorySummary): ReportSection[] {
+  if (sum_.bridges_osm === undefined) return [];
+  const facts: Array<[string, string]> = [
+    ['Bridges in OpenStreetMap', n0(sum_.bridges_osm)],
+    ['Inferred from road–waterway crossings', n0(sum_.bridges_inferred ?? 0)],
+    ['Culvert crossings (streams, drains, culverted waterways)', n0(sum_.culverts ?? 0)],
+    ['Bridges on national roads (found here)', `${n0(sum_.bridges_national ?? 0)} · ${n0(sum_.bridges_national_m ?? 0)} m`],
+  ];
+  if (sum_.nosept) facts.push(['National bridges, NOSEPT 2022 (DPWH, 2021)', `${n0(sum_.nosept.national)} · ${n0(sum_.nosept.national_m)} m`]);
+  const n = sum_.nosept;
+  const found = sum_.bridges_national ?? 0;
+  const note = !n
+    ? 'NOSEPT 2022 does not list this city’s bridges (highly urbanised cities are inventoried by their DPWH district).'
+    : found < n.national
+      ? `${n0(n.national - found)} fewer national bridges here than DPWH lists: some are probably on roads OSM does not mark as national, or crossings mapped as culverts.`
+      : 'Twin bridges (one per carriageway) and short spans DPWH may count as one structure can make the count here higher than DPWH’s.';
+  return [{ heading: 'Bridge check', facts, note }];
+}
+
 function lanesSections(q: RoadInventorySummary['lanes_qa']): ReportSection[] {
   if (!q) return [];
   const km = Object.values(q.km_by_lanes_src).reduce((a, b) => a + b, 0);
@@ -1306,7 +1329,7 @@ const roads: Topic = {
             ? [{ heading: 'Named roads', table: { columns: ['Road', 'Class', 'Length in barangay (m)'], rows: named.slice(0, 25).map(([n, hw, m]) => [n, roadClassLabel(hw), n0(m)]) } } as ReportSection]
             : []),
           ...(bridgeRows.length
-            ? [{ heading: 'Bridges and flyovers', table: { columns: ['Name', 'Road', 'Length (m)', 'Lanes'], rows: bridgeRows.map((x) => [x.name || '(unnamed)', x.road || '–', n0(x.length_m), x.lanes]) } } as ReportSection]
+            ? [{ heading: 'Bridges and flyovers', table: { columns: ['Name', 'Road', 'Source', 'Crosses', 'Length (m)', 'Lanes'], rows: bridgeRows.map((x) => [x.name || '(unnamed)', x.road || '–', bridgeSrcLabel(x.src), crossesLabel(x), n0(x.length_m), x.lanes]) } } as ReportSection]
             : []),
         ],
         caveats,
@@ -1329,7 +1352,7 @@ const roads: Topic = {
           { label: 'Trunk to tertiary', value: `${n0(majorKm)} km`, sub: `${p1((100 * majorKm) / sum_.km)} of length` },
           { label: 'National roads', value: `${n1(sum_.km_by_jurisdiction.national ?? 0)} km` },
           { label: 'Paved (where recorded)', value: paved + unpaved > 0 ? p0((100 * paved) / (paved + unpaved)) : '–', sub: `${p0((100 * (sum_.km_by_paved.unknown ?? 0)) / sum_.km)} of length not recorded` },
-          { label: 'Bridges and flyovers', value: n0(file.bridges.length) },
+          { label: 'Bridges and flyovers', value: n0(file.bridges.length), sub: sum_.bridges_inferred ? `${n0(sum_.bridges_osm ?? 0)} OSM · ${n0(sum_.bridges_inferred)} inferred` : undefined },
           { label: 'Signalised junctions', value: n0(signals), sub: `of ${n0(sum_.junctions)} junctions` },
         ]),
         {
@@ -1364,11 +1387,14 @@ const roads: Topic = {
         {
           heading: 'Bridges and flyovers',
           table: {
-            columns: ['Name', 'Road', 'Class', 'Length (m)', 'Lanes', 'Barangay'],
-            rows: file.bridges.slice(0, 40).map((x) => [x.name || '(unnamed)', x.road || '–', roadClassLabel(x.class), n0(x.length_m), x.lanes, x.barangay || '–']),
+            columns: ['Name', 'Road', 'Class', 'Source', 'Crosses', 'Length (m)', 'Lanes', 'Barangay'],
+            rows: file.bridges.slice(0, 40).map((x) => [x.name || '(unnamed)', x.road || '–', roadClassLabel(x.class), bridgeSrcLabel(x.src), crossesLabel(x), n0(x.length_m), x.lanes, x.barangay || '–']),
           },
-          note: file.bridges.length > 40 ? `The 40 longest of ${file.bridges.length}. Names ending in “bridge” are made from the road name.` : 'Names ending in “bridge” are made from the road name.',
+          note:
+            (file.bridges.length > 40 ? `The 40 longest of ${file.bridges.length}. ` : '') +
+            'Names ending in “bridge” are made from the river or road name. Inferred bridges are roads crossing a river or canal (or a stream under a major road) with no bridge tag in OSM; their length is an estimate.',
         },
+        ...bridgeCheckSections(sum_),
         {
           heading: 'Junction control',
           facts: Object.entries(sum_.junctions_by_control).map(([k, v]) => [k === 'none' ? 'No mapped control' : k === 'signal' ? 'Traffic signals' : 'Roundabouts', n0(v)] as [string, string]),

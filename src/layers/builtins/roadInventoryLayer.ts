@@ -19,6 +19,10 @@ export const ROAD_INV_LINE_ID = 'road-inventory-line';
 /** Tracks and service roads: in the inventory, not in the traffic simulation (dashed). */
 export const ROAD_INV_MINOR_ID = 'road-inventory-minor';
 export const ROAD_INV_BRIDGE_ID = 'road-inventory-bridge';
+/** Bridges inferred from road and waterway crossings (no OSM bridge tag): dashed casing. */
+export const ROAD_INV_BRIDGE_INFERRED_ID = 'road-inventory-bridge-inferred';
+/** Bridge spans (road_bridges.geojson): an inferred bridge outlines only its span, not its whole segment. */
+export const ROAD_INV_BRIDGE_SOURCE_ID = 'road-inventory-bridges';
 export const ROAD_INV_JUNCTION_ID = 'road-inventory-junction';
 export const ROAD_INV_JUNCTION_MINOR_ID = 'road-inventory-junction-minor';
 export const ROAD_INV_SELECTED_ID = 'road-inventory-selected';
@@ -128,7 +132,8 @@ export function getRoadInventoryLegend(by: RoadInventoryColorBy, theme: Theme): 
         line('Service road (urban public ones simulated)', ROAD_CLASS_COLORS.service),
         line('Track', ROAD_CLASS_COLORS.track),
         { label: 'Dashed: not in the traffic simulation', color: NEUTRAL.other, shape: 'line' },
-        { label: 'Bridge / flyover', color: '#f8fafc', shape: 'line' },
+        { label: 'Bridge / flyover (OSM)', color: '#f8fafc', shape: 'line' },
+        { label: 'Bridge (inferred from a river crossing, dashed)', color: '#cbd5e1', shape: 'line' },
         { label: 'Signalised junction', color: JUNCTION_CONTROL_COLORS.signal, shape: 'swatch' },
       ];
   }
@@ -144,15 +149,18 @@ const widthExpr = [
   ['match', hwExpr, MAJOR_HW, 7, MID_HW, 4.5, 2.2],
 ];
 
-const bridgeWidthExpr = [
+const bridgeWidthOf = (cls: unknown) => [
   'interpolate',
   ['linear'],
   ['zoom'],
   11,
-  ['match', hwExpr, MAJOR_HW, 4, MID_HW, 3, 2.5],
+  ['match', cls, MAJOR_HW, 4, MID_HW, 3, 2.5],
   16,
-  ['match', hwExpr, MAJOR_HW, 11, MID_HW, 8, 5.5],
+  ['match', cls, MAJOR_HW, 11, MID_HW, 8, 5.5],
 ];
+const bridgeWidthExpr = bridgeWidthOf(hwExpr);
+/** Bridge spans carry the road class as `class`. */
+const spanWidthExpr = bridgeWidthOf(['coalesce', ['get', 'class'], '']);
 
 /**
  * Road inventory: every drivable OSM segment with its attributes (scripts/build_road_inventory.py), coloured
@@ -176,25 +184,33 @@ export const roadInventoryLayer: TwinLayerDefinition = {
     if (!map.getSource(ROAD_INV_SOURCE_ID)) {
       map.addSource(ROAD_INV_SOURCE_ID, { type: 'vector', url: `pmtiles://${origin}${base}${placeFile('road_inventory.pmtiles')}` });
       map.addSource(ROAD_INV_JUNCTION_SOURCE_ID, { type: 'geojson', data: `${base}${placeFile('road_junctions.geojson')}` });
+      map.addSource(ROAD_INV_BRIDGE_SOURCE_ID, { type: 'geojson', data: `${base}${placeFile('road_bridges.geojson')}` });
     }
     const visibility = visible ? 'visible' : 'none';
     const beforeId = map.getLayer('buildings-3d') ? 'buildings-3d' : undefined;
     const color = roadInventoryColorExpr(by, theme) as never;
 
     if (!map.getLayer(ROAD_INV_LINE_ID)) {
+      const casing = theme === 'light' ? '#0f172a' : '#f8fafc';
       map.addLayer(
         {
           id: ROAD_INV_BRIDGE_ID,
           type: 'line',
-          source: ROAD_INV_SOURCE_ID,
-          'source-layer': 'road_inventory',
-          filter: ['==', ['to-number', ['get', 'bridge'], 0], 1],
+          source: ROAD_INV_BRIDGE_SOURCE_ID,
+          filter: ['==', ['get', 'src'], 'osm'],
           layout: { visibility, 'line-cap': 'butt', 'line-join': 'round' },
-          paint: {
-            'line-color': theme === 'light' ? '#0f172a' : '#f8fafc',
-            'line-width': bridgeWidthExpr as never,
-            'line-opacity': opacity,
-          },
+          paint: { 'line-color': casing, 'line-width': spanWidthExpr as never, 'line-opacity': opacity },
+        },
+        beforeId
+      );
+      map.addLayer(
+        {
+          id: ROAD_INV_BRIDGE_INFERRED_ID,
+          type: 'line',
+          source: ROAD_INV_BRIDGE_SOURCE_ID,
+          filter: ['==', ['get', 'src'], 'inferred'],
+          layout: { visibility, 'line-cap': 'butt', 'line-join': 'round' },
+          paint: { 'line-color': casing, 'line-width': spanWidthExpr as never, 'line-opacity': opacity, 'line-dasharray': [1, 0.6] },
         },
         beforeId
       );
@@ -277,7 +293,14 @@ export const roadInventoryLayer: TwinLayerDefinition = {
       map.setPaintProperty(ROAD_INV_LINE_ID, 'line-color', color);
       map.setPaintProperty(ROAD_INV_MINOR_ID, 'line-color', color);
     }
-    for (const id of [ROAD_INV_BRIDGE_ID, ROAD_INV_MINOR_ID, ROAD_INV_LINE_ID, ROAD_INV_SELECTED_ID, ROAD_INV_JUNCTION_MINOR_ID, ROAD_INV_JUNCTION_ID]) {
+    // Over 3D terrain the bridge decks (deck.gl) carry OSM bridges, so the draped segments and their casing step
+    // aside; an inferred bridge is a short span on a longer segment, so its segment stays.
+    const terrain = Boolean(ctx.terrainEnabled);
+    const notDecked = ['!', ['all', ['==', ['to-number', ['get', 'bridge'], 0], 1], ['!=', ['coalesce', ['get', 'bridge_src'], ''], 'inferred']]];
+    map.setFilter(ROAD_INV_LINE_ID, (terrain ? ['all', SIM_FILTER, notDecked] : SIM_FILTER) as never);
+    map.setFilter(ROAD_INV_MINOR_ID, (terrain ? ['all', MINOR_FILTER, notDecked] : MINOR_FILTER) as never);
+    for (const id of [ROAD_INV_BRIDGE_ID, ROAD_INV_BRIDGE_INFERRED_ID]) map.setLayoutProperty(id, 'visibility', visible && !terrain ? 'visible' : 'none');
+    for (const id of [ROAD_INV_MINOR_ID, ROAD_INV_LINE_ID, ROAD_INV_SELECTED_ID, ROAD_INV_JUNCTION_MINOR_ID, ROAD_INV_JUNCTION_ID]) {
       map.setLayoutProperty(id, 'visibility', visibility);
     }
     const sel = ctx.selectedFeature;
@@ -286,6 +309,7 @@ export const roadInventoryLayer: TwinLayerDefinition = {
     map.setPaintProperty(ROAD_INV_LINE_ID, 'line-opacity', opacity);
     map.setPaintProperty(ROAD_INV_MINOR_ID, 'line-opacity', opacity);
     map.setPaintProperty(ROAD_INV_BRIDGE_ID, 'line-opacity', opacity);
+    map.setPaintProperty(ROAD_INV_BRIDGE_INFERRED_ID, 'line-opacity', opacity);
     map.setPaintProperty(ROAD_INV_JUNCTION_ID, 'circle-opacity', opacity);
     map.setPaintProperty(ROAD_INV_JUNCTION_MINOR_ID, 'circle-opacity', opacity);
     return [ROAD_INV_LINE_ID, ROAD_INV_MINOR_ID, ROAD_INV_JUNCTION_ID, ROAD_INV_JUNCTION_MINOR_ID];
