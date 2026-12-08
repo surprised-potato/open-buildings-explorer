@@ -362,12 +362,13 @@ export interface DemManifest {
       [number, number],
     ];
   };
+  /** null when the published site leaves the contours out (scripts/publish_data.py trims the shared province set). */
   contours: {
     file: string;
     interval_m: number;
     major_interval_m: number;
     feature_count: number;
-  };
+  } | null;
   terrarium: {
     tiles_template: string;
     minzoom: number;

@@ -17,6 +17,7 @@ Run: uv run python scripts/publish_data.py [--remote r2:bucket] [--dry-run]
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -65,6 +66,42 @@ def superseded_by_region() -> set[Path]:
     return out
 
 
+# Optional extras left off the Pages site to keep it well under the 1 GB cap (a ~950 MB site timed out in the
+# Pages deploy step). They stay in public/data for local use and for --remote, which has no such limit.
+#   _region/contours.pmtiles   province 20 m contours (Bacolod keeps its own 5 m set); manifests pointing at it get
+#                              "contours": null so the layer draws nothing (contoursLayer.ts)
+#   _region/dem/fabdem, gedtm30   the alternative elevation models; terrain.json keeps only Copernicus, so their
+#                              buttons in the layer dock are disabled
+PAGES_TRIM_FILES = ("_region/contours.pmtiles",)
+PAGES_TRIM_DIRS = ("_region/dem/fabdem", "_region/dem/gedtm30")
+PAGES_TRIM_VARIANTS = ("fabdem", "gedtm30")
+
+
+def pages_trimmed() -> set[Path]:
+    out = {DATA / f for f in PAGES_TRIM_FILES if (DATA / f).exists()}
+    for d in PAGES_TRIM_DIRS:
+        out.update(p for p in (DATA / d).rglob("*") if p.is_file())
+    return out
+
+
+def rewrite_trimmed_manifests(root: Path) -> None:
+    """In the published copy at root/data: drop the trimmed DEM variants and the contours that point at removed files."""
+    data = root / "data"
+    terrain = data / "_region" / "terrain.json"
+    if terrain.exists():
+        t = json.loads(terrain.read_text(encoding="utf-8"))
+        for v in PAGES_TRIM_VARIANTS:
+            (t.get("variants") or {}).pop(v, None)
+        if (t.get("contours") or {}).get("file", "").removeprefix("data/") in PAGES_TRIM_FILES:
+            t["contours"] = None
+        terrain.write_text(json.dumps(t, indent=1), encoding="utf-8")
+    for m in data.glob("*/dem/dem_manifest.json"):
+        d = json.loads(m.read_text(encoding="utf-8"))
+        if (d.get("contours") or {}).get("file", "").removeprefix("data/") in PAGES_TRIM_FILES:
+            d["contours"] = None
+            m.write_text(json.dumps(d, indent=2), encoding="utf-8")
+
+
 def sync_remote(files: list[Path], remote: str, dry_run: bool) -> int:
     """rclone sync of exactly `files` (paths relative to public/data) to `remote` (e.g. r2:open-buildings/data)."""
     if shutil.which("rclone") is None:
@@ -95,6 +132,14 @@ def main() -> int:
     print(f"{len(files):,} files, {total:.0f} MB")
     if args.remote:
         return sync_remote(files, args.remote, args.dry_run)
+    trimmed = pages_trimmed()
+    if trimmed:
+        print(f"Leaving out {len(trimmed)} optional files for the Pages size cap ({sum(p.stat().st_size for p in trimmed) / 1e6:.0f} MB): "
+              f"{', '.join(PAGES_TRIM_FILES + PAGES_TRIM_DIRS)}")
+        skip |= trimmed
+        files = [p for p in files if p not in trimmed]
+        total = sum(p.stat().st_size for p in files) / 1e6
+        print(f"{len(files):,} files, {total:.0f} MB on the data branch")
     big = [(str(p.relative_to(DATA)), round(p.stat().st_size / 1e6)) for p in files if p.stat().st_size / 1e6 > FILE_LIMIT_MB]
     if big:
         raise SystemExit(f"Files over {FILE_LIMIT_MB} MB (GitHub rejects them): {big}")
@@ -113,6 +158,7 @@ def main() -> int:
         work = Path(tmp)
         git("init", "-q", "-b", "data", cwd=work)
         shutil.copytree(DATA, work / "data", ignore=lambda d, names: [n for n in names if Path(d) / n in skip])
+        rewrite_trimmed_manifests(work)
         (work / "README.md").write_text("Generated data for the Pages site (scripts/publish_data.py). Replaced on every refresh.\n")
         git("add", "-A", cwd=work)
         git("-c", "user.name=pipeline", "-c", "user.email=pipeline@localhost", "commit", "-q", "-m", "Data snapshot", cwd=work)
