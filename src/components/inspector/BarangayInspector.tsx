@@ -17,6 +17,7 @@ import { NEUTRAL } from '../../theme/palette';
 import { BarList, ChartCard, Columns, DetailSection, KvTable, ShareLines, StackBar, StatTile, compact } from './charts';
 import { SURGE_COLORS, electricityColors } from '../../theme/palette';
 import { formatPhp } from './format';
+import { BirZonalPanel } from './BirZonalPanel';
 import { BarangayJobsCard, BarangayJobsDetails } from './EmploymentPanels';
 import { useLatestMayor } from './ElectionPanels';
 import { DATA_BASE } from '../../utils/appBase';
@@ -352,6 +353,8 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
           {s.table && <KvTable columns={s.table.columns} rows={s.table.rows.map((r) => r.map((c) => String(c)))} />}
         </DetailSection>
       ))}
+
+      <BirZonalPanel name={name} place={place} meta={bundle.place} />
 
       {view.value && (
         <DetailSection title="Property value by land use">

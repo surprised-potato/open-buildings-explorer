@@ -343,10 +343,13 @@ def build_payload(
     rows: list[Sequence[Any]],
     boundary_names: list[str],
     boundaries_path: Path | None = None,
+    entries_out: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     entries = parse_rows(rows)
     if boundaries_path is not None:
         retarget(entries, boundaries_path)
+    if entries_out is not None:
+        entries_out.extend(entries)  # the retargeted rows, for bir_zonal_entries.json
     agg = aggregate(entries)
     wanted = {barangay_key(n): n for n in boundary_names}
     agg.pop("", None)  # rows whose barangay name reduces to nothing (e.g. 'REGULAR LOTS/BARANGAY PROPER')
@@ -401,6 +404,49 @@ def build_payload(
         "barangays": barangays,
         "unmatched_bir_barangays": unmatched_bir,
         "barangays_without_values": missing,
+    }
+
+
+def entries_payload(entries: list[dict[str, Any]], payload: dict[str, Any], street_names: list[str] | None) -> dict[str, Any]:
+    """Every schedule row per barangay, for the inspector's street table.
+
+    `mapped` is true when the street's name is also a named road in the OSM road network (None when the
+    network's street names are not built yet), so the inspector can say how many streets are drawn.
+    """
+    from estimate_building_zonal_values import normalize_street
+
+    drawn: set[str] | None = None
+    if street_names is not None:
+        drawn = {normalize_street(n) for n in street_names}
+    by_key: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for e in entries:
+        by_key[barangay_key(e["barangay"])].append(e)
+    out: dict[str, list[dict[str, Any]]] = {}
+    for name, rec in payload["barangays"].items():
+        rows = []
+        seen: set[tuple[Any, ...]] = set()
+        for e in by_key.get(rec.get("bir_key", ""), []):
+            row = {
+                "street": e["street"],
+                "vicinity": e["vicinity"],
+                "code": e["code"],
+                "group": e["group"],
+                "value": round(e["value"]),
+            }
+            if drawn is not None:
+                row["mapped"] = normalize_street(e["street"]) in drawn
+            k = tuple(row.values())
+            if k not in seen:
+                seen.add(k)
+                rows.append(row)
+        out[name] = rows
+    return {
+        "source": payload["source"],
+        "department_order": payload["department_order"],
+        "revision": payload["revision"],
+        "effectivity": payload["effectivity"],
+        "unit": payload["unit"],
+        "barangays": out,
     }
 
 
@@ -473,8 +519,17 @@ def main() -> None:
         print(f"No BIR workbook for {PLACE.slug} ({args.xls}); wrote an empty bir_zonal_values.json.")
         return
     rows = read_xls_rows(args.xls)
-    payload = build_payload(rows, load_boundary_names(args.boundaries), args.boundaries)
+    all_entries: list[dict[str, Any]] = []
+    payload = build_payload(rows, load_boundary_names(args.boundaries), args.boundaries, all_entries)
     args.out.write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    # The full schedule rows per barangay (retargeted entries, so they match the payload's barangay names).
+    streets_path = args.out.with_name("mobility_edge_streets.json")
+    street_names = json.loads(streets_path.read_text(encoding="utf-8"))["names"] if streets_path.exists() else None
+    entries_path = args.out.with_name("bir_zonal_entries.json")
+    entries_path.write_text(
+        json.dumps(entries_payload(all_entries, payload, street_names), separators=(",", ":"), ensure_ascii=False),
+        encoding="utf-8",
+    )
     if not args.no_enrich:
         enrich_outputs(payload, args.analytics, args.boundaries)
     print(
