@@ -17,6 +17,7 @@ import {
   type RoadBridge,
 } from '../../utils/roadInventory';
 import { JUNCTION_CONTROL_COLORS, STATUS, roadClassColor } from '../../theme/palette';
+import { streetSmv, streetSmvText, useSmvFile } from '../../utils/useStreetSmv';
 
 const SOURCE_BADGE: Record<AttrSource, string> = {
   osm: 'badge badge-measured',
@@ -151,6 +152,8 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
   const live = useLiveLoad(seg);
   const segBridges = useSegmentBridges(seg);
   const plan = usePlanState();
+  const smvFile = useSmvFile();
+  const smv = streetSmv(smvFile, isJunction ? null : str(props.name), str(props.brgy));
   // Plan view: the scenario controls for what was clicked
   const planOn = plan.viewActive && plan.scenario !== null && plan.base !== null;
   const canEdit = planOn && (isJunction ? num(props.sim_node) !== null : seg !== null && num(props.sim) !== 0);
@@ -329,6 +332,7 @@ export function RoadInspector({ props }: { props: Record<string, unknown> }) {
   if (str(props.sidewalk)) rows.push(['Sidewalk', str(props.sidewalk)]);
   if (str(props.lit)) rows.push(['Street lights', str(props.lit)]);
   if (str(props.brgy)) rows.push(['Barangay', str(props.brgy)]);
+  if (smv) rows.push(['Market value, proposed 2028', streetSmvText(smv)]);
   rows.push([
     'Data',
     <span key="d">

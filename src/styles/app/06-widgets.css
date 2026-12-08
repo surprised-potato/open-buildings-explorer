@@ -490,3 +490,10 @@
 .zv-table thead th:last-child { text-align: right; }
 .zv-vicinity { font-size: 11px; color: var(--text-muted); }
 .zv-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
+
+/* Proposed 2028 SMV (barangay panel and LGU schedules) */
+.smv-table td:nth-child(2) { color: var(--text-muted); white-space: nowrap; }
+.smv-table td:nth-child(n+3), .smv-table th:nth-child(n+3) { text-align: right; }
+.smv-schedule { margin: 6px 0; border-top: 1px solid var(--border-subtle); padding-top: 6px; }
+.smv-schedule > summary { cursor: pointer; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+.smv-schedule select { max-width: 100%; font-size: 12px; }

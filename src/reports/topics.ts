@@ -36,6 +36,7 @@ import { ELECTION_VIEWS, electionsReport } from './electionsReport';
 import type { ReportContext, ReportOutput, ReportSection, ReportTable, ReportTile, UnelectrifiedCluster } from './types';
 import { CLASS_LABELS, PURPOSE_LABELS, d, rankAmong, type ReportUnit, type ScopeData, type ScopeLevel } from './units';
 import { POP_CITATION, POP_LABEL } from '../utils/censusSource';
+import { median } from '../utils/smv';
 
 // ---------------------------------------------------------------- formatting
 
@@ -632,6 +633,25 @@ const property: Topic = {
         table: it.zonal_top_commercial?.length
           ? { columns: ['Top commercial street', 'Vicinity', '₱/m²'], rows: it.zonal_top_commercial.map((t) => [t.street, t.vicinity, n0(t.value)]) }
           : undefined,
+      });
+    }
+    if (s.facts.has.smv > 0) {
+      const sm = s.facts.smv;
+      const c28 = median(sm.com28);
+      const c17 = median(sm.com17);
+      const chg = median(sm.comChg);
+      const sd = median(sm.sd28);
+      const bir = it_birCom(s);
+      sections.push({
+        heading: 'Proposed 2028 SMV (Bacolod)',
+        facts: [
+          ['Street rows (median)', c28 ? `₱${n0(c28)}/m²` : '–'],
+          ['Same rows in 2017 (median)', c17 ? `₱${n0(c17)}/m²` : '–'],
+          ['Median change vs 2017', chg !== null && chg !== undefined ? `${chg >= 0 ? '+' : ''}${n0(chg)}%` : '–'],
+          ['Residential subdivisions (median)', sd ? `₱${n0(sd)}/m²` : '–'],
+          ['BIR commercial median, for comparison', bir ? `₱${n0(bir)}/m²` : '–'],
+        ],
+        note: 'Proposed 2028 values, not yet adopted. BIR zonal values are a separate schedule.',
       });
     }
     sections.push(
@@ -1638,4 +1658,8 @@ export const TOPICS: Topic[] = [overview, people, buildings, jobs, property, ele
 
 export function findTopic(id: string | null | undefined): Topic {
   return TOPICS.find((t) => t.id === id) ?? TOPICS[0];
+}
+
+function it_birCom(s: ReportUnit): number | null {
+  return s.item?.zonal_com_median || null;
 }

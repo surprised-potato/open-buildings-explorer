@@ -75,6 +75,8 @@ export const QUESTION_TRACKS: QuestionTrackMeta[] = [
 export interface QuestionMapPreset {
   buildingColorMode?: BuildingColorMode;
   choropleth?: BarangayChoroplethMetric;
+  /** Lens-map choice (`indicator` or `indicator@level`); turns the lens map on and the older choropleth off. */
+  lensMapIndicator?: string;
   enableLayers?: string[];
   disableLayers?: string[];
 }
@@ -129,12 +131,13 @@ export const GOVERNANCE_QUESTIONS: GovernanceQuestion[] = [
     id: 'smv-vs-bir',
     track: 'governance',
     title: 'How do BIR Zonal Values compare to actual LGU SMV?',
-    subtitle: 'Override BIR tax-floor estimates with your LGU Schedule of Market Values (SMV) or official appraisals and see live valuation impact.',
+    subtitle: 'Map the proposed 2028 SMV against the BIR zonal floor (Bacolod), and override BIR estimates with your LGU SMV or official appraisals to see the live valuation impact.',
     persona: 'Assessor Valuation Committee',
     actionHint: 'Click any building to override SMV (₱/m²) or official Assessed Value and inspect the live delta.',
     preset: {
       buildingColorMode: 'class',
       choropleth: 'zonal_com_median',
+      lensMapIndicator: 'smv-vs-bir@barangay',
       enableLayers: ['buildings', 'boundaries', 'records-overlay'],
       disableLayers: ['new-building-sites', 'poi-heatmap'],
     },

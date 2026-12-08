@@ -9,6 +9,7 @@ import type { BuildingFirstSeenMeta } from './buildingFirstSeen';
 import type { BuildingPopulationMeta } from './buildingPopulation';
 import { placeFile, type PlaceMeta } from './place';
 import { cachedByPlace } from './placeCache';
+import type { BarangaySmvData } from './smv';
 
 export interface LandcoverData {
   classes?: Record<string, string>;
@@ -68,6 +69,8 @@ export interface BarangayBundle {
   place: PlaceMeta | null;
   /** manifest.json: pipeline counts (height sources, classification, POI matching). */
   manifest: LguManifest | null;
+  /** barangay_smv.json: Bacolod's proposed 2028 SMV per barangay; absent for other LGUs. */
+  smv?: BarangaySmvData | null;
   /** building_zonal.json: zonal match tiers for the whole LGU. */
   zonal: { available?: boolean; tierCounts?: number[]; tierLabels?: string[] } | null;
 }
@@ -98,7 +101,7 @@ function fetchBundle(base: string, slug: string): Promise<BarangayBundle> {
       fetch(`${base}${placeFile(name, slug)}`)
         .then((r) => (r.ok ? (r.json() as Promise<T>) : null))
         .catch(() => null);
-    const [analytics, demographics, demand, typology, landcover, property, electrification, firstSeen, population, place, manifest, zonal, employment] =
+    const [analytics, demographics, demand, typology, landcover, property, electrification, firstSeen, population, place, manifest, zonal, employment, smv] =
       await Promise.all([
         get<BarangayAnalyticsDataset>('barangay_analytics.json'),
         get<PurposeMixData['demographics']>('barangay_demographics.json'),
@@ -113,8 +116,9 @@ function fetchBundle(base: string, slug: string): Promise<BarangayBundle> {
         get<LguManifest>('manifest.json'),
         get<BarangayBundle['zonal']>('building_zonal.json'),
         get<BarangayEmploymentData>('barangay_employment.json'),
+        get<BarangaySmvData>('barangay_smv.json'),
       ]);
-    return { slug, analytics, demographics, demand, typology, landcover, employment, property, electrification, firstSeen, population, place, manifest, zonal };
+    return { slug, analytics, demographics, demand, typology, landcover, employment, property, electrification, firstSeen, population, place, manifest, zonal, smv };
   })();
 }
 

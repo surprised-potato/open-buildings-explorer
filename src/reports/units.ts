@@ -95,7 +95,10 @@ export interface UnitFacts {
   /** Estimated electricity use, MWh per year (_region/power_use.json). */
   mwh: number;
   /** Number of barangays that had each data file. */
-  has: { analytics: number; population: number; property: number; surge: number; el: number; firstSeen: number; demand: number; landcover: number; employment: number; socio: number; power: number };
+  has: { analytics: number; population: number; property: number; surge: number; el: number; firstSeen: number; demand: number; landcover: number; employment: number; socio: number; power: number; smv: number };
+  /** Bacolod's proposed 2028 SMV rows (₱/m²): street rows' 2028 and 2017 values and % changes, subdivisions' 2028 values,
+   *  and the BIR zonal commercial median of each barangay, for LGU or province medians. */
+  smv: { com28: number[]; com17: number[]; comChg: number[]; sd28: number[]; birCom: number[] };
 }
 
 /** Figures that exist only per LGU (no barangay split): roads and the province travel model. */
@@ -208,7 +211,8 @@ export function emptyFacts(years = 8): UnitFacts {
     pupils: 0,
     beds: 0,
     mwh: 0,
-    has: { analytics: 0, population: 0, property: 0, surge: 0, el: 0, firstSeen: 0, demand: 0, landcover: 0, employment: 0, socio: 0, power: 0 },
+    has: { analytics: 0, population: 0, property: 0, surge: 0, el: 0, firstSeen: 0, demand: 0, landcover: 0, employment: 0, socio: 0, power: 0, smv: 0 },
+    smv: { com28: [], com17: [], comChg: [], sd28: [], birCom: [] },
   };
 }
 
@@ -310,6 +314,17 @@ export function barangayFacts(b: BarangayBundle, name: string, regional?: Region
       surgeValue: addInto(zeros(5), prop.surgeValue),
     };
   }
+  const smv = b.smv?.barangays[name];
+  if (smv && (smv.com || smv.subd)) {
+    f.has.smv = 1;
+    f.smv = {
+      com28: [...(smv.com?.v28 ?? [])],
+      com17: [...(smv.com?.v17 ?? [])],
+      comChg: [...(smv.com?.chg ?? [])],
+      sd28: [...(smv.subd?.v28 ?? [])],
+      birCom: item?.zonal_com_median ? [item.zonal_com_median] : [],
+    };
+  }
   const el = b.electrification?.perBarangay[name];
   if (el) {
     f.has.el = 1;
@@ -389,6 +404,11 @@ export function sumFacts(list: UnitFacts[]): UnitFacts {
     addInto(out.firstSeen, f.firstSeen);
     out.newSites += f.newSites;
     addInto(out.trips, f.trips);
+    out.smv.com28.push(...f.smv.com28);
+    out.smv.com17.push(...f.smv.com17);
+    out.smv.comChg.push(...f.smv.comChg);
+    out.smv.sd28.push(...f.smv.sd28);
+    out.smv.birCom.push(...f.smv.birCom);
     out.population2020 += f.population2020;
     out.households += f.households;
     out.poorHouseholds += f.poorHouseholds;

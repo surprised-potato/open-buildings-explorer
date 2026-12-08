@@ -15,6 +15,7 @@
  */
 import { DARK_CLASSES } from '../utils/barangayData';
 import { POP_LABEL } from '../utils/censusSource';
+import { median } from '../utils/smv';
 import { d, onProvinceBuilt, type ProvinceData, type ReportUnit, type UnitLevel } from '../reports/units';
 import { LATEST_YEAR, PRESIDENTIAL_YEARS, adults18, displayName, ranked, slugOf, type LocalRace, type RaceId } from '../reports/elections';
 
@@ -124,6 +125,7 @@ const PROVENANCE: Record<string, [Native, Flow]> = {
   households: ['barangay', 'hybrid'], poverty: ['lgu', 'down'],
   buildings: ['building', 'up'], 'new-buildings': ['building', 'up'], 'new-buildings-share': ['building', 'up'],
   'floor-per-resident': ['building', 'rule'], value: ['building', 'rule'], 'value-per-resident': ['building', 'rule'],
+  'smv-com': ['building', 'up'], 'smv-subd': ['building', 'up'], 'smv-change': ['building', 'up'], 'smv-vs-bir': ['building', 'up'],
   'nonfarm-jobs': ['building', 'hybrid'], 'nonfarm-share': ['building', 'hybrid'], 'jobs-per-resident': ['building', 'hybrid'],
   'pois-per-1000': ['building', 'up'], 'commercial-buildings': ['building', 'rule'],
   cropland: ['building', 'up'], 'farm-jobs': ['building', 'hybrid'], 'farm-share': ['building', 'hybrid'], 'farm-jobs-per-ha': ['building', 'hybrid'],
@@ -220,6 +222,34 @@ const DEFS: Def[] = [
     id: 'value-per-resident', lens: 'housing', label: 'Estimated value per resident', format: 'peso', kind: 'E', rollup: 'ratio',
     levels: BOTH, rankAt: BOTH, direction: 0, tier: 'C', source: 'BIR zonal values × inferred lots + assumed build cost',
     get: (u) => when(u.facts.has.property > 0, per(d(u).valueTotal, u.facts.population)),
+  },
+  {
+    id: 'smv-com', lens: 'housing', label: 'Proposed 2028 SMV, street rows (median)', unit: '/m²', format: 'peso', kind: 'A', rollup: 'weighted-mean',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'A', source: 'Bacolod City proposed Schedule of Market Values 2028 (urban street rows)',
+    note: 'Proposed, not adopted. Median over the barangay\'s street rows; a row that lists several barangays counts in each. Bacolod City only.',
+    get: (u) => when(u.facts.has.smv > 0, median(u.facts.smv.com28)),
+  },
+  {
+    id: 'smv-subd', lens: 'housing', label: 'Proposed 2028 SMV, residential subdivisions (median)', unit: '/m²', format: 'peso', kind: 'A', rollup: 'weighted-mean',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'A', source: 'Bacolod City proposed Schedule of Market Values 2028 (residential subdivisions)',
+    note: 'Proposed, not adopted. Barangays with no listed subdivision have no value. Bacolod City only.',
+    get: (u) => when(u.facts.has.smv > 0, median(u.facts.smv.sd28)),
+  },
+  {
+    id: 'smv-change', lens: 'housing', label: 'Proposed SMV change since 2017 (median)', format: 'pct', kind: 'A', rollup: 'weighted-mean',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'A', source: 'Bacolod City proposed Schedule of Market Values 2028 vs the 2017 values it lists',
+    note: 'Proposed, not adopted. Street rows that had a 2017 value; new rows are left out. Bacolod City only.',
+    get: (u) => when(u.facts.has.smv > 0, median(u.facts.smv.comChg)),
+  },
+  {
+    id: 'smv-vs-bir', lens: 'housing', label: 'Proposed SMV vs BIR zonal value (commercial)', unit: '× BIR', format: 'decimal', kind: 'A', rollup: 'ratio',
+    levels: BOTH, rankAt: BOTH, direction: 0, tier: 'B', source: 'Bacolod proposed SMV 2028 street rows ÷ BIR zonal values (DO 058-2023), commercial',
+    note: 'Median of the SMV street rows over the median BIR commercial value of the barangay; the two schedules list different streets, so read it as a level, not a match. Proposed, not adopted. Bacolod City only.',
+    get: (u) => {
+      const smv = median(u.facts.smv.com28);
+      const bir = median(u.facts.smv.birCom);
+      return when(u.facts.has.smv > 0 && smv !== null && bir !== null && bir > 0, smv !== null && bir ? smv / bir : null);
+    },
   },
 
   // ------------------------------------------------------------------ commerce & industry

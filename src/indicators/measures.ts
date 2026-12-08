@@ -30,6 +30,7 @@ const MULTI: Def[] = [
   ['population', 'people', 'Residents', [['population', 'Total'], ['pop-density', 'Per km²']]],
   ['new-buildings', 'housing', 'New buildings 2017–2023', [['new-buildings', 'Total'], ['new-buildings-share', 'Share of buildings']]],
   ['value', 'housing', 'Estimated property value', [['value', 'Total'], ['value-per-resident', 'Per resident']]],
+  ['smv-com', 'housing', 'Proposed 2028 SMV (Bacolod)', [['smv-com', 'Street rows'], ['smv-subd', 'Subdivisions'], ['smv-change', 'Change since 2017'], ['smv-vs-bir', 'Versus BIR']]],
   ['nonfarm-jobs', 'economy', 'Industry and services jobs', [['nonfarm-jobs', 'Total'], ['nonfarm-share', 'Share of jobs']]],
   ['farm-jobs', 'agriculture', 'Farm and fishing jobs', [['farm-jobs', 'Total'], ['farm-share', 'Share of jobs'], ['farm-jobs-per-ha', 'Per ha of cropland']]],
   ['pupils', 'education', 'School pupils', [['pupils', 'Total'], ['pupils-per-1000', 'Per 1,000 residents']]],

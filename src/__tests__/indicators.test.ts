@@ -23,6 +23,7 @@ function bundle(slug: string): BarangayBundle {
     place: read(slug, 'place.json'),
     manifest: read(slug, 'manifest.json'),
     zonal: read(slug, 'building_zonal.json'),
+    smv: read(slug, 'barangay_smv.json'),
   };
 }
 

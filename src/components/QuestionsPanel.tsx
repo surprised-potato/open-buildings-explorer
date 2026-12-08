@@ -66,6 +66,7 @@ export function QuestionsPanel({ open, embedded = false, onClose, onNotify }: Qu
     barangayAnalytics,
     setBuildingColorMode,
     setBarangayChoropleth,
+    setLensMapIndicator,
     toggleLayer,
     placeVersion,
   } = useTwinStore();
@@ -116,7 +117,12 @@ export function QuestionsPanel({ open, embedded = false, onClose, onNotify }: Qu
   const applyQuestion = (q: GovernanceQuestion) => {
     setActiveQuestionId(q.id);
     if (q.preset.buildingColorMode) setBuildingColorMode(q.preset.buildingColorMode);
-    if (q.preset.choropleth) setBarangayChoropleth(q.preset.choropleth);
+    if (q.preset.lensMapIndicator) {
+      // A lens-map preset replaces the older choropleth (it would paint under the lens map).
+      setLensMapIndicator(q.preset.lensMapIndicator);
+      setBarangayChoropleth('off');
+      toggleLayer('lens-map', true);
+    } else if (q.preset.choropleth) setBarangayChoropleth(q.preset.choropleth);
     for (const id of q.preset.enableLayers ?? []) toggleLayer(id, true);
     for (const id of q.preset.disableLayers ?? []) toggleLayer(id, false);
     onNotify(`Applied lens: ${q.title}`);

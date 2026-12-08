@@ -56,6 +56,10 @@
       "trafficsim_state_dir": "vendor/trafficsim/states/bacolod",
       "landcover_tif": "data/landcover/worldcover_2021_bacolod.tif",
       "noah_province": "NegrosOccidental",
+      "smv": {
+        "dir": "data/sources/bacolod-smv-2028",
+        "source_url": "https://bacolodcity.gov.ph/bacolod-city-proposed-schedule-of-market-values-for-real-properties-2028/"
+      },
       "bir": {
         "xls": "data/bir_zonal/RDO77_Bacolod_DO058-2023.xls",
         "rdo": 77,

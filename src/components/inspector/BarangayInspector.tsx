@@ -18,6 +18,7 @@ import { BarList, ChartCard, Columns, DetailSection, KvTable, ShareLines, StackB
 import { SURGE_COLORS, electricityColors } from '../../theme/palette';
 import { formatPhp } from './format';
 import { BirZonalPanel } from './BirZonalPanel';
+import { SmvPanel } from './SmvPanel';
 import { BarangayJobsCard, BarangayJobsDetails } from './EmploymentPanels';
 import { useLatestMayor } from './ElectionPanels';
 import { DATA_BASE } from '../../utils/appBase';
@@ -156,6 +157,18 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
             title="Residents of buildings classed as likely unelectrified, unelectrified and remote, or remote without a settlement score (HREA 2020). A place to check, not a fact."
           />
         </div>
+        {bundle.smv?.barangays[name]?.com && (
+          <div className="insp-tiles">
+            <StatTile
+              label="Proposed 2028 SMV"
+              value={`₱${Math.round(bundle.smv.barangays[name].com!.median2028).toLocaleString('en-PH')}/m²`}
+              sub={`median of ${bundle.smv.barangays[name].com!.n} street rows${
+                bundle.smv.barangays[name].com!.change_pct !== null ? ` · ${bundle.smv.barangays[name].com!.change_pct! >= 0 ? '+' : ''}${bundle.smv.barangays[name].com!.change_pct!.toFixed(0)}% vs 2017` : ''
+              }`}
+              title="Bacolod City's proposed Schedule of Market Values for 2028: proposed, not adopted. Details tab has the street rows."
+            />
+          </div>
+        )}
         {(socio?.brgy || (facilities && (facilities.pupils > 0 || facilities.beds > 0))) && (
           <div className="insp-tiles">
             {socio?.brgy && (
@@ -355,6 +368,8 @@ export function BarangayInspector({ mode, name, place, onFitBounds }: BarangayIn
       ))}
 
       <BirZonalPanel name={name} place={place} meta={bundle.place} />
+
+      <SmvPanel name={name} place={place} />
 
       {view.value && (
         <DetailSection title="Property value by land use">

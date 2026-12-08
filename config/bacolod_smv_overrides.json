@@ -1,0 +1,58 @@
+{
+  "_note": "Hand corrections for rows scripts/parse_bacolod_smv.py cannot read from the SMV PDFs. Each is checked against the source text.",
+  "line_fixes": [
+    {
+      "section": "urban",
+      "find": "C-12 COMPOUND5,300",
+      "replace": "C-12 5,300"
+    },
+    {
+      "section": "urban",
+      "find": "2932,37",
+      "replace": "29,32,37"
+    }
+  ],
+  "subdivision_ignore": [
+    "DAALCO LOT 928-A &B-7-A,7-B-,932-1&B,1622-B-21623-E-2 &TACULING",
+    "2,500",
+    "PHASE II 1624-B-2",
+    "4,000 SEC.24"
+  ],
+  "subdivision_rows": [
+    {
+      "name": "DAALCO LOT 928-A & B-7-A, 7-B, 932-1 & B, 1622-B-2, 1623-E-2 & TACULING PHASE II 1624-B-2 SEC. 24",
+      "zone": "TACULING",
+      "barangays": [
+        "Taculing"
+      ],
+      "smv2017": 2500,
+      "smv2028": 4000
+    }
+  ],
+  "barangay_aliases": {},
+  "condo_projects": {
+    "ONE NARRA BLDG": "NARRA RESIDENCES By Rockwell",
+    "TWO NARRA BLDG": "NARRA RESIDENCES By Rockwell"
+  },
+  "cemetery_parks": [
+    "SACRED HEART MEMORIAL PARK",
+    "ROLLING HILLS MEMORIAL PARK",
+    "ROSE LAWNS MEMORIAL PARK",
+    "BACOLOD MEMORIAL PARK",
+    "VALLEY OF PEACE",
+    "PALM HAVEN",
+    "SANTUARIO DE BACOLOD",
+    "STONE HILL GARDENS MEMORIAL PARK",
+    "FOREST LAKE MEMORIAL PARK",
+    "GREENHILLS MEM PARK",
+    "GREEN HILLS MEMORIAL PARK"
+  ],
+  "cemetery_label_fixes": {
+    "THREE (3) ABOVEGRO UND AZURE 1 INTERMENT Drive": "Azure 1, three above-ground interments, drive",
+    "THREE (3) ABOVEGRO UND AZURE 2 INTERMENT Drive": "Azure 2, three above-ground interments, drive",
+    "UNLIMITED ABOVEGRO UND NIRVANA INTERMENT Drive": "Nirvana, unlimited above-ground interments, drive",
+    "Lawn lots DIMENSION sqm (1m x 2.5m plot area)": "Lawn lots (1m x 2.5m plot, 2.5 sqm)",
+    "Mausoleum DIMENSION sqm 24-Lotter: 8m x 7.5m)": "Mausoleum (12-lotter 4m x 7.5m, 15-lotter 5m x 7.5m, 24-lotter 8m x 7.5m; 30 sqm)",
+    "Garden Lots Mausoleum sqm": "Mausoleum 60 sqm"
+  }
+}

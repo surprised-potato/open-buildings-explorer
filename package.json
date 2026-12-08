@@ -30,6 +30,7 @@
     "data:power-plants": "uv run python -I scripts/build_power_plants.py",
     "data:power": "uv run python -I scripts/build_power_plants.py && uv run python -I scripts/build_power_grid.py",
     "data:zonal": "uv run python -I scripts/parse_bir_zonal_values.py",
+    "data:smv": "uv run python -I scripts/parse_bacolod_smv.py",
     "ml:labels": "uv run python -I ml/power_grid/extract_ph_labels.py",
     "ml:chips": "uv run python ml/power_grid/build_chips.py",
     "ml:train": "uv run python ml/power_grid/train.py",

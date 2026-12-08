@@ -16,6 +16,7 @@ import { ChartCard, DetailSection, KvTable, StatTile, compact } from './charts';
 import { formatPhp } from './format';
 import { LguJobsDetails, LguJobsTiles } from './EmploymentPanels';
 import { LguElectionDetails } from './ElectionPanels';
+import { SmvLguSection } from './SmvLguSection';
 import { DATA_BASE } from '../../utils/appBase';
 import { POP_LABEL } from '../../utils/censusSource';
 
@@ -219,6 +220,7 @@ export function LguInspector({ mode, place, onFitBounds, onSelectBarangay }: Lgu
           </p>
         </DetailSection>
       )}
+      <SmvLguSection place={place} />
       <LguJobsDetails bundle={bundle} />
       <LguElectionDetails slug={place} name={bundle.place?.displayName ?? place} />
       {profile?.caveats.length ? <p className="insp-chart-note">{profile.caveats.join(' ')}</p> : null}

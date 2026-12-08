@@ -72,6 +72,7 @@ import { DISTRICTS } from '../../indicators/groupings';
 import { useLatestMayor } from './ElectionPanels';
 import { POWER_FUEL_LABELS } from '../../theme/palette';
 import { POP_LABEL } from '../../utils/censusSource';
+import { streetSmv, streetSmvText, useSmvFile } from '../../utils/useStreetSmv';
 
 const gersIndexCache = new WeakMap<MobilityBuildings, Map<string, number>>();
 
@@ -415,6 +416,9 @@ export function BuildingInspector({
     : (props.height_source ?? host?.height_source)) as string | undefined;
   const heightEditedHere = edit?.actualHeightM != null && edit?.actualFloors == null;
   const floorsUsed = floors ?? (heightEditedHere || estFloors === null ? (height !== null ? Math.max(1, Math.round(height / 3.2)) : null) : estFloors);
+  const smvFile = useSmvFile(place);
+  const smvStreet = zonal?.street ? streetSmv(smvFile, zonal.street, population?.barangay) : null;
+  const smvBarangay = smvFile && !smvStreet ? bundle?.smv?.barangays[population?.barangay ?? '']?.com ?? null : null;
   const zonalEff = zonal && edit?.smvPerM2 != null ? { ...zonal, value: edit.smvPerM2, tierLabel: 'Your zonal value', street: null } : zonal;
   const valueEst = zonalEff && area !== null ? estimateBuildingValue(zonalEff, bclass, area, floorsUsed) : null;
   /** " (edited, was X)" for a field you changed from the original. */
@@ -820,6 +824,11 @@ export function BuildingInspector({
             rows={[
               ['Zonal value', `${formatPhpFull(zonalEff.value)}/m²`],
               ['Matched to', `${zonalEff.tierLabel}${zonalEff.street ? ` (${zonalEff.street})` : ''}`],
+              ...(smvStreet
+                ? [['Proposed 2028 SMV, same street', streetSmvText(smvStreet)]]
+                : smvBarangay
+                  ? [['Proposed 2028 SMV, barangay', `₱${Math.round(smvBarangay.median2028).toLocaleString('en-PH')}/m² median of ${smvBarangay.n} street rows (proposed)`]]
+                  : []),
               ['Land use group', g],
               ...(valueEst && v
                 ? [

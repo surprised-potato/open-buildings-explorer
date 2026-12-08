@@ -79,6 +79,11 @@ def _bir(p: Place) -> list[Path]:
     return [REPO_ROOT / xls] if xls else []
 
 
+def _smv(p: Place) -> list[Path]:
+    d = (p.setting("smv") or {}).get("dir")
+    return [*sorted((REPO_ROOT / d).glob("*.pdf")), REPO_ROOT / "config" / "bacolod_smv_overrides.json"] if d else []
+
+
 def _psa(p: Place) -> list[Path]:
     return [REPO_ROOT / "data" / "psa" / "2020_popn_single_age_admin4.xlsx", REPO_ROOT / "data" / "psa" / "2024_popcen_NIR_admin4.xlsx",
             REPO_ROOT / "data" / "psa" / "2024_household_pop_age_NIR.csv"]
@@ -163,6 +168,9 @@ STAGES: list[Stage] = [
     Stage("zonal", "parse_bir_zonal_values.py", ("analytics",), _o("bir_zonal_values.json"), raw_inputs=_bir,
           applies=lambda p: bool(p.setting("bir")),
           description="BIR zonal values per barangay (only places with a workbook; see scripts/bir_pipeline.py)"),
+    Stage("smv", "parse_bacolod_smv.py", ("overrides",), _o("smv_2028.json", "barangay_smv.json"), raw_inputs=_smv,
+          applies=lambda p: bool(p.setting("smv")),
+          description="Bacolod City proposed 2028 Schedule of Market Values (PDFs in data/sources/bacolod-smv-2028)"),
     Stage("poi-votes", "score_poi_votes.py", ("osm", "analytics"), _o("building_pois.json"),
           helpers=("estimate_building_zonal_values.py", "parse_bir_zonal_values.py"),
           description="POI location trust votes"),
