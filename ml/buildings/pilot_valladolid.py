@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import Any
 
 import cv2
-import duckdb
 import numpy as np
 from scipy.ndimage import distance_transform_edt
 from shapely import STRtree
@@ -28,6 +27,7 @@ from shapely.geometry import Polygon, mapping, shape
 from shapely.ops import unary_union
 from ultralytics import SAM
 
+from ml.buildings.baseline import load_baseline_buildings
 from ml.power_grid.geo_utils import WindowSpec, meters_per_pixel
 from ml.power_grid.imagery import XyzTileProvider
 
@@ -45,51 +45,6 @@ DEFAULT_ESRI_URL = (
 def load_place(place_json: Path) -> dict[str, Any]:
     with place_json.open("r", encoding="utf-8") as f:
         return json.load(f)
-
-
-def load_baseline_buildings(
-    parquet_path: Path,
-    bbox: list[float],
-) -> list[dict[str, Any]]:
-    """Load Overture buildings inside [west, south, east, north] with geodesic area (m²)."""
-    west, south, east, north = bbox
-    con = duckdb.connect()
-    con.execute("INSTALL spatial; LOAD spatial; SET geometry_always_xy = true;")
-    rows = con.execute(
-        """
-        SELECT
-          id,
-          subtype,
-          class,
-          ST_Area_Spheroid(geometry) AS area_m2,
-          ST_AsGeoJSON(geometry) AS geom_json,
-          ST_X(ST_Centroid(geometry)) AS cx,
-          ST_Y(ST_Centroid(geometry)) AS cy
-        FROM read_parquet(?)
-        WHERE bbox.xmin >= ? AND bbox.xmax <= ?
-          AND bbox.ymin >= ? AND bbox.ymax <= ?
-        """,
-        [str(parquet_path), west, east, south, north],
-    ).fetchall()
-    out: list[dict[str, Any]] = []
-    for bid, subtype, bclass, area_m2, geom_json, cx, cy in rows:
-        geom = shape(json.loads(geom_json))
-        if geom.is_empty or not geom.is_valid:
-            geom = geom.buffer(0)
-        if geom.is_empty:
-            continue
-        out.append(
-            {
-                "id": str(bid),
-                "subtype": subtype,
-                "class": bclass,
-                "area_m2": float(area_m2),
-                "geom": geom,
-                "cx": float(cx),
-                "cy": float(cy),
-            }
-        )
-    return out
 
 
 def polygon_to_px_mask(geom: Any, spec: WindowSpec) -> np.ndarray:

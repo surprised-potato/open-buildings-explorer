@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import math
+import random
 import threading
 import time
 from pathlib import Path
@@ -39,6 +40,10 @@ def is_usable_chip(
     return True
 
 
+class TileBlocked(RuntimeError):
+    """The tile server refused us (HTTP 403/429): back off instead of hammering it."""
+
+
 class ImageryProvider:
     def fetch_window_rgb(self, spec: WindowSpec) -> np.ndarray | None:
         raise NotImplementedError
@@ -53,6 +58,9 @@ class XyzTileProvider(ImageryProvider):
         cache_dir: Path = DEFAULT_TILE_CACHE,
         max_rps: float = 12.0,
         timeout_s: float = 15.0,
+        jitter: float = 0.0,
+        user_agent: str = "NegrosPowerGridResearch/1.0",
+        raise_on_block: bool = False,
     ) -> None:
         self.source = source.strip()
         self.is_remote = self.source.startswith(("http://", "https://"))
@@ -60,6 +68,10 @@ class XyzTileProvider(ImageryProvider):
         self.cache_dir = cache_dir
         self.min_interval = 1.0 / max(0.5, max_rps)
         self.timeout_s = timeout_s
+        self.jitter = max(0.0, min(0.95, jitter))
+        self.user_agent = user_agent
+        self.raise_on_block = raise_on_block
+        self.fetched = 0  # tiles downloaded (not served from the cache)
         self._rate_lock = threading.Lock()
         self._next_allowed = 0.0
         self._local = threading.local()
@@ -68,7 +80,7 @@ class XyzTileProvider(ImageryProvider):
         sess = getattr(self._local, "session", None)
         if sess is None:
             sess = requests.Session()
-            sess.headers.update({"User-Agent": "NegrosPowerGridResearch/1.0"})
+            sess.headers.update({"User-Agent": self.user_agent})
             self._local.session = sess
         return sess
 
@@ -79,7 +91,10 @@ class XyzTileProvider(ImageryProvider):
             if wait > 0:
                 time.sleep(wait)
                 now = time.monotonic()
-            self._next_allowed = now + self.min_interval
+            interval = self.min_interval
+            if self.jitter:
+                interval *= random.uniform(1.0 - self.jitter, 1.0 + self.jitter)
+            self._next_allowed = now + interval
 
     def _load_single_tile(self, z: int, x: int, y: int) -> Image.Image | None:
         n = 2**z
@@ -117,8 +132,14 @@ class XyzTileProvider(ImageryProvider):
         self._throttle()
         try:
             resp = self._session().get(url, timeout=self.timeout_s)
+        except Exception:
+            return None
+        if self.raise_on_block and resp.status_code in (403, 429):
+            raise TileBlocked(f"HTTP {resp.status_code} from tile server")
+        try:
             if resp.status_code != 200 or not resp.content:
                 return None
+            self.fetched += 1
             im = Image.open(io.BytesIO(resp.content)).convert("RGB")
             if im.size != (TILE_SIZE, TILE_SIZE):
                 im = im.resize((TILE_SIZE, TILE_SIZE), Image.Resampling.BILINEAR)
