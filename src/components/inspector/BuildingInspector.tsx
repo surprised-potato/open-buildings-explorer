@@ -40,6 +40,7 @@ import {
 import {
   estimateBuildingValue,
   landUseGroup,
+  loadBuildingSmv,
   loadBuildingZonal,
   lookupBuildingZonal,
   type BuildingZonalEstimate,
@@ -73,6 +74,7 @@ import { useLatestMayor } from './ElectionPanels';
 import { POWER_FUEL_LABELS } from '../../theme/palette';
 import { POP_LABEL } from '../../utils/censusSource';
 import { streetSmv, streetSmvText, useSmvFile } from '../../utils/useStreetSmv';
+import { setValuationBasis, useValuationBasis, VALUATION_BASIS_LABEL, type ValuationBasis } from '../../utils/valuationBasis';
 
 const gersIndexCache = new WeakMap<MobilityBuildings, Map<string, number>>();
 
@@ -276,6 +278,7 @@ export function BuildingInspector({
   const { byTargetId } = useRecordsState();
   const existingOverlay = gersId ? byTargetId[gersId] ?? null : null;
   const [zonal, setZonal] = useState<BuildingZonalEstimate | null>(null);
+  const [smvEst, setSmvEst] = useState<BuildingZonalEstimate | null>(null);
   const [hazard, setHazard] = useState<BuildingHazard | null>(null);
   const [population, setPopulation] = useState<BuildingPopulation | null>(null);
   const [populationWp, setPopulationWp] = useState<BuildingPopulation | null>(null);
@@ -310,6 +313,7 @@ export function BuildingInspector({
 
   useEffect(() => {
     setZonal(null);
+    setSmvEst(null);
     setFloorEst(null);
     setHazard(null);
     setPopulation(null);
@@ -323,6 +327,7 @@ export function BuildingInspector({
     if (!gersId) return;
     let live = true;
     void loadBuildingZonal(DATA_BASE, place).then((t) => live && t && setZonal(lookupBuildingZonal(t, gersId)));
+    void loadBuildingSmv(DATA_BASE, place).then((t) => live && t && setSmvEst(lookupBuildingZonal(t, gersId)));
     void loadBuildingPopulation(DATA_BASE, 'psa', place).then((t) => live && t && setPopulation(lookupBuildingPopulation(t, gersId)));
     void loadBuildingPopulation(DATA_BASE, 'worldpop', place).then((t) => live && t && setPopulationWp(lookupBuildingPopulation(t, gersId)));
     void loadBuildingElectrification(DATA_BASE, place).then((t) => live && t && setElectricity(lookupBuildingElectrification(t, gersId)));
@@ -417,10 +422,19 @@ export function BuildingInspector({
   const heightEditedHere = edit?.actualHeightM != null && edit?.actualFloors == null;
   const floorsUsed = floors ?? (heightEditedHere || estFloors === null ? (height !== null ? Math.max(1, Math.round(height / 3.2)) : null) : estFloors);
   const smvFile = useSmvFile(place);
-  const smvStreet = zonal?.street ? streetSmv(smvFile, zonal.street, population?.barangay) : null;
-  const smvBarangay = smvFile && !smvStreet ? bundle?.smv?.barangays[population?.barangay ?? '']?.com ?? null : null;
+  // Proposed SMV for this building (building_smv.bin): its street's row for shops, the barangay's subdivision median
+  // for houses. The street detail (sub-class, change since 2017) comes from the schedule itself.
+  const smvAvail = smvEst && smvEst.value > 0 ? smvEst : null;
+  const smvStreet = smvAvail?.street ? streetSmv(smvFile, smvAvail.street, population?.barangay) : null;
+  const basisPref = useValuationBasis();
+  const basis: ValuationBasis = basisPref === 'smv' && smvAvail ? 'smv' : 'bir';
   const zonalEff = zonal && edit?.smvPerM2 != null ? { ...zonal, value: edit.smvPerM2, tierLabel: 'Your zonal value', street: null } : zonal;
-  const valueEst = zonalEff && area !== null ? estimateBuildingValue(zonalEff, bclass, area, floorsUsed) : null;
+  // The land value the estimate uses: your own value when you entered one, else the chosen basis.
+  const landEst = edit?.smvPerM2 != null ? zonalEff : basis === 'smv' ? smvAvail : zonal;
+  const valueEst = landEst && area !== null ? estimateBuildingValue(landEst, bclass, area, floorsUsed) : null;
+  const valueBir = zonal && area !== null ? estimateBuildingValue(zonal, bclass, area, floorsUsed) : null;
+  const valueSmv = smvAvail && area !== null ? estimateBuildingValue(smvAvail, bclass, area, floorsUsed) : null;
+  const basisLabel = edit?.smvPerM2 != null ? 'your value' : VALUATION_BASIS_LABEL[basis];
   /** " (edited, was X)" for a field you changed from the original. */
   const wasNote = (changed: boolean, was: string) => (changed ? ` · edited, was ${was}` : '');
   const classEdited = Boolean(edit?.actualClass && edit.actualClass !== baseClass);
@@ -576,8 +590,8 @@ export function BuildingInspector({
           <StatTile
             label="Est. value"
             value={valueEst ? formatPhp(valueEst.total) : '–'}
-            sub={zonalEff ? `₱${zonalEff.value.toLocaleString('en-PH')}/m² land${zonalEdited ? ' · edited' : ''}` : 'No zonal value here'}
-            title="Land (lot area × BIR zonal value) plus structure (floor area × build cost). A rough estimate, not a market price."
+            sub={landEst ? `₱${landEst.value.toLocaleString('en-PH')}/m² land · ${basisLabel}${zonalEdited ? ' · edited' : ''}` : 'No zonal value here'}
+            title={`Land (lot area × ${basis === 'smv' ? 'proposed 2028 SMV' : 'BIR zonal value'}) plus structure (floor area × build cost). A rough estimate, not a market price.`}
           />
           {facility?.school ? (
             <StatTile
@@ -666,11 +680,22 @@ export function BuildingInspector({
         )}
 
         {valueEst && (
-          <ChartCard title={`Property value, ${formatPhp(valueEst.total)}`}>
+          <ChartCard
+            title={`Property value, ${formatPhp(valueEst.total)}`}
+            note={valueBir && valueSmv ? `Land priced with the ${basisLabel}. SMV values are proposed, not yet adopted.` : undefined}
+          >
+            {valueBir && valueSmv && edit?.smvPerM2 == null && <ValuationBasisToggle basis={basis} />}
             <StackBar
               ariaLabel="Estimated value: land and structure"
               series={['Land', 'Structure']}
-              rows={[{ label: 'Value', values: [valueEst.landValue, valueEst.structureValue] }]}
+              rows={
+                valueBir && valueSmv && edit?.smvPerM2 == null
+                  ? [
+                      { label: 'BIR zonal', values: [valueBir.landValue, valueBir.structureValue] },
+                      { label: 'SMV 2028', values: [valueSmv.landValue, valueSmv.structureValue] },
+                    ]
+                  : [{ label: 'Value', values: [valueEst.landValue, valueEst.structureValue] }]
+              }
               format={(v) => formatPhp(v)}
             />
           </ChartCard>
@@ -818,24 +843,48 @@ export function BuildingInspector({
         </DetailSection>
       )}
 
-      {zonalEff && (
+      {(zonalEff || smvAvail) && (
         <DetailSection title="Property value (estimate)">
+          {zonal && smvAvail && edit?.smvPerM2 == null && <ValuationBasisToggle basis={basis} />}
           <KvTable
             rows={[
-              ['Zonal value', `${formatPhpFull(zonalEff.value)}/m²`],
-              ['Matched to', `${zonalEff.tierLabel}${zonalEff.street ? ` (${zonalEff.street})` : ''}`],
-              ...(smvStreet
-                ? [['Proposed 2028 SMV, same street', streetSmvText(smvStreet)]]
-                : smvBarangay
-                  ? [['Proposed 2028 SMV, barangay', `₱${Math.round(smvBarangay.median2028).toLocaleString('en-PH')}/m² median of ${smvBarangay.n} street rows (proposed)`]]
-                  : []),
+              ...(zonalEff
+                ? [
+                    [
+                      edit?.smvPerM2 != null ? 'Your zonal value' : 'BIR zonal value',
+                      `${formatPhpFull(zonalEff.value)}/m² · ${zonalEff.tierLabel}${zonalEff.street ? ` (${zonalEff.street})` : ''}`,
+                    ],
+                  ]
+                : []),
+              ...(smvAvail
+                ? [
+                    [
+                      'Proposed 2028 SMV',
+                      smvStreet
+                        ? `${streetSmvText(smvStreet)} · ${smvAvail.tierLabel}`
+                        : `${formatPhpFull(smvAvail.value)}/m² · ${smvAvail.tierLabel}${smvAvail.street ? ` (${smvAvail.street})` : ''} (proposed)`,
+                    ],
+                  ]
+                : []),
               ['Land use group', g],
-              ...(valueEst && v
+              ...(valueEst && v && landEst
                 ? [
                     ['Lot area', `${Math.round(area ?? 0).toLocaleString('en-PH')} m² ÷ ${v.coverage[g]} coverage = ${Math.round(valueEst.lotAreaM2).toLocaleString('en-PH')} m²`],
-                    ['Land', `${Math.round(valueEst.lotAreaM2).toLocaleString('en-PH')} m² × ${formatPhpFull(zonalEff.value)} = ${formatPhpFull(valueEst.landValue)}`],
+                    [`Land (${basisLabel})`, `${Math.round(valueEst.lotAreaM2).toLocaleString('en-PH')} m² × ${formatPhpFull(landEst.value)} = ${formatPhpFull(valueEst.landValue)}`],
                     ['Structure', `${Math.round(area ?? 0).toLocaleString('en-PH')} m² × ${valueEst.floors} floors × ${formatPhpFull(v.costPerM2[g])}/m² = ${formatPhpFull(valueEst.structureValue)}`],
                     ['Total', formatPhpFull(valueEst.total)],
+                  ]
+                : []),
+              ...(valueBir && valueSmv && edit?.smvPerM2 == null
+                ? [
+                    [
+                      basis === 'smv' ? 'Total on BIR zonal' : 'Total on SMV 2028',
+                      (() => {
+                        const other = basis === 'smv' ? valueBir : valueSmv;
+                        const pct = ((other.total - (valueEst?.total ?? 0)) / Math.max(1, valueEst?.total ?? 1)) * 100;
+                        return `${formatPhpFull(other.total)} (${pct >= 0 ? '+' : ''}${pct.toFixed(0)}%)`;
+                      })(),
+                    ],
                   ]
                 : []),
             ]}
@@ -843,6 +892,7 @@ export function BuildingInspector({
           {v && (
             <p className="insp-chart-note">
               {v.note} {v.costSource} Zonal values are BIR tax floors, not market prices.
+              {smvAvail ? ' SMV values are the city\'s proposed 2028 schedule, not yet adopted; houses take their barangay\'s residential subdivision median.' : ''}
             </p>
           )}
         </DetailSection>
@@ -990,5 +1040,25 @@ export function BuildingInspector({
         <KvTable rows={entries.map(([k, val]) => [k, formatPropValue(val)])} />
       </DetailSection>
     </>
+  );
+}
+
+/** BIR zonal / SMV 2028 switch for the land value; shared across buildings (utils/valuationBasis). */
+function ValuationBasisToggle({ basis }: { basis: ValuationBasis }) {
+  return (
+    <div className="segmented-control valuation-basis" role="group" aria-label="Price land with">
+      {(['bir', 'smv'] as const).map((b) => (
+        <button
+          key={b}
+          type="button"
+          className={`segmented-btn ${basis === b ? 'active' : ''}`}
+          aria-pressed={basis === b}
+          onClick={() => setValuationBasis(b)}
+          title={b === 'bir' ? 'Price land with the BIR zonal value (tax floor, DO 058-2023)' : 'Price land with the proposed 2028 Schedule of Market Values (not yet adopted)'}
+        >
+          {VALUATION_BASIS_LABEL[b]}
+        </button>
+      ))}
+    </div>
   );
 }

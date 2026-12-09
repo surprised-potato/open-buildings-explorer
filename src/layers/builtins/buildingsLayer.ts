@@ -32,7 +32,7 @@ const getOriginAndBase = dataOriginAndBase;
 
 /** Colours each numeric colouring uses for its percentile bands, low to high. */
 const pctRamp = (mode: BuildingColorMode, theme: BasemapTheme): string[] =>
-  mode === 'population' ? POPULATION_RAMP : mode === 'landValue' ? LAND_VALUE_RAMP : seqSteps(5, theme);
+  mode === 'population' ? POPULATION_RAMP : mode === 'landValue' || mode === 'smv' ? LAND_VALUE_RAMP : seqSteps(5, theme);
 
 const PCT_UNIT: Record<string, (v: number) => string> = {
   height: (v) => `${v.toLocaleString('en-PH', { maximumFractionDigits: 1 })} m`,
@@ -117,6 +117,16 @@ export function getBuildingLegend(
         sw('₱4K–₱10K / m²', '#eab308'),
         sw('₱10K–₱25K / m²', '#f97316'),
         sw('₱25K+ / m² prime', '#ef4444'),
+      ];
+    case 'smv':
+      return [
+        sw('< ₱500 / m²', '#1e3a5f'),
+        sw('₱500–₱1.5K / m²', '#0d9488'),
+        sw('₱1.5K–₱4K / m²', '#10b981'),
+        sw('₱4K–₱10K / m²', '#eab308'),
+        sw('₱10K–₱25K / m²', '#f97316'),
+        sw('₱25K+ / m² prime', '#ef4444'),
+        sw('No SMV (only Bacolod has one)', NEUTRAL.clay(theme)),
       ];
     case 'hazard':
       return [
@@ -287,6 +297,20 @@ function buildBuildingColorExpression(
       '#f97316',
       25000,
       '#ef4444',
+    ];
+  } else if (mode === 'smv') {
+    // Per-building proposed 2028 SMV per m² from feature-state 'sv' (building_smv.bin), same bands as Land value so the
+    // two schedules compare at a glance.
+    baseExpr = [
+      'step',
+      ['coalesce', ['feature-state', 'sv'], -1],
+      NEUTRAL.clay(theme),
+      1, '#1e3a5f',
+      500, '#0d9488',
+      1500, '#10b981',
+      4000, '#eab308',
+      10000, '#f97316',
+      25000, '#ef4444',
     ];
   } else if (mode === 'hazard') {
     // Per-building storm surge advisory (1-4) & low-lying flood flag (5) from building_hazard.bin feature-state 'hz'.

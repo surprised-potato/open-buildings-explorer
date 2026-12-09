@@ -12,6 +12,8 @@ export type BuildingColorMode =
   | 'yearBuilt'
   | 'electricity'
   | 'landValue'
+  /** Proposed 2028 SMV per m² (building_smv.bin; Bacolod only). */
+  | 'smv'
   | 'hazard'
   | 'services';
 

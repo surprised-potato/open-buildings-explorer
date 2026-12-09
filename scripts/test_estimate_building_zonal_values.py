@@ -125,5 +125,43 @@ class HazardPacking(unittest.TestCase):
         self.assertEqual(a["surgeValue"], [15, 0, 150, 0, 0])
 
 
+# ---------------------------------------------------------------- proposed SMV per building
+SMV_FIXTURE = {
+    "urban": [
+        {"street": "Lacson Street", "street_key": "LACSON", "barangays": ["Barangay 1"], "smv2028": 52600},
+        {"street": "Lacson Street", "street_key": "LACSON", "barangays": ["Barangay 2"], "smv2028": 44900},
+        {"street": "Rizal St.", "street_key": "RIZAL", "barangays": ["Barangay 2"], "smv2028": 7000},
+        {"street": "No value", "street_key": "NO VALUE", "barangays": ["Barangay 2"], "smv2028": None},
+    ],
+    "subdivisions": [
+        {"name": "A", "barangays": ["Barangay 2"], "smv2028": 2000},
+        {"name": "B", "barangays": ["Barangay 2"], "smv2028": 4000},
+        {"name": "C", "barangays": ["Barangay 9"], "smv2028": 9000},
+    ],
+}
+
+
+class SmvEstimate(unittest.TestCase):
+    def test_smv_commercial_street_tiers(self):
+        t = z.build_smv_tables(SMV_FIXTURE)
+        self.assertEqual(z.resolve_smv(t, "Barangay 1", ["Lacson St."], "commercial"), (52600, 1, "Lacson St."))
+        # Listed in other barangays only: median of the street's rows.
+        self.assertEqual(z.resolve_smv(t, "Barangay 7", ["LACSON STREET"], "industrial"), (48750, 2, "LACSON STREET"))
+        # No listed street: the barangay median of street rows, then the city median.
+        self.assertEqual(z.resolve_smv(t, "Barangay 2", ["Unknown Rd"], "commercial"), (25950, 3, None))
+        self.assertEqual(z.resolve_smv(t, "Barangay 7", [], "commercial"), (44900, 4, None))
+
+    def test_smv_houses_take_subdivision_medians(self):
+        t = z.build_smv_tables(SMV_FIXTURE)
+        self.assertEqual(z.resolve_smv(t, "Barangay 2", ["Lacson St."], "residential"), (3000, 5, None))
+        self.assertEqual(z.resolve_smv(t, "Barangay 1", [], "residential"), (4000, 6, None))
+
+    def test_smv_empty_file_gives_no_value(self):
+        t = z.build_smv_tables({"urban": [], "subdivisions": []})
+        self.assertEqual(z.resolve_smv(t, "Barangay 1", ["Lacson"], "commercial"), (0.0, 0, None))
+        self.assertEqual(z.resolve_smv(t, "Barangay 1", [], "residential"), (0.0, 0, None))
+
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -176,6 +176,83 @@ def resolve_value(
     return city.get(group, city["residential"]), 4, None
 
 
+# ---------------------------------------------------------------- proposed SMV (Bacolod 2028)
+# The city's SMV lists street values for commercial frontage (sub-classes C-1..C-14) and values per residential
+# subdivision; it does not map the residential sub-classes to areas. So commercial and industrial buildings take their
+# street's row, and houses take their barangay's subdivision median (labelled as such: it is not a lot value).
+SMV_TIER_LABELS = [
+    "",
+    "SMV street row in barangay",
+    "SMV street row in another barangay",
+    "Barangay median of SMV street rows",
+    "City median of SMV street rows",
+    "Barangay median of residential subdivisions",
+    "City median of residential subdivisions",
+]
+
+
+def build_smv_tables(smv: dict[str, Any]) -> dict[str, Any]:
+    """Index smv_2028.json (parse_bacolod_smv.py): street rows by (barangay, street key) and by street key,
+    barangay and city medians of street rows and of residential subdivisions."""
+    by_street: dict[tuple[str, str], list[float]] = defaultdict(list)
+    by_name: dict[str, list[float]] = defaultdict(list)
+    brgy_rows: dict[str, list[float]] = defaultdict(list)
+    brgy_subd: dict[str, list[float]] = defaultdict(list)
+    all_rows: list[float] = []
+    all_subd: list[float] = []
+    for r in smv.get("urban", []):
+        v = r.get("smv2028")
+        if not v:
+            continue
+        k = r.get("street_key") or normalize_street(r.get("street", ""))
+        all_rows.append(v)
+        if k:
+            by_name[k].append(v)
+        for b in r.get("barangays", []):
+            brgy_rows[b].append(v)
+            if k:
+                by_street[(b, k)].append(v)
+    for r in smv.get("subdivisions", []):
+        v = r.get("smv2028")
+        if not v:
+            continue
+        all_subd.append(v)
+        for b in r.get("barangays", []):
+            brgy_subd[b].append(v)
+    med = statistics.median
+    return {
+        "street": {k: med(v) for k, v in by_street.items()},
+        "name": {k: med(v) for k, v in by_name.items()},
+        "brgy_rows": {k: med(v) for k, v in brgy_rows.items()},
+        "brgy_subd": {k: med(v) for k, v in brgy_subd.items()},
+        "city_rows": med(all_rows) if all_rows else None,
+        "city_subd": med(all_subd) if all_subd else None,
+    }
+
+
+def resolve_smv(tables: dict[str, Any], barangay: str, road_names: list[str], group: str) -> tuple[float, int, str | None]:
+    """(proposed 2028 SMV PHP/sqm, tier per SMV_TIER_LABELS, matched street) for one building; (0, 0, None) when none.
+    `barangay` is the boundary display name (the SMV file uses the same names); `road_names` nearest first."""
+    if group == "residential":
+        v = tables["brgy_subd"].get(barangay)
+        if v:
+            return v, 5, None
+        return (tables["city_subd"], 6, None) if tables["city_subd"] else (0.0, 0, None)
+    keys = [normalize_street(n) for n in road_names]
+    for raw, k in zip(road_names, keys):
+        v = tables["street"].get((barangay, k)) if k else None
+        if v:
+            return v, 1, raw
+    for raw, k in zip(road_names, keys):
+        v = tables["name"].get(k) if k else None
+        if v:
+            return v, 2, raw
+    v = tables["brgy_rows"].get(barangay)
+    if v:
+        return v, 3, None
+    return (tables["city_rows"], 4, None) if tables["city_rows"] else (0.0, 0, None)
+
+
 def pack_ids(ids: list[str]) -> list[tuple[bytes, int]]:
     """Valid UUID ids -> (16 raw bytes, original index), sorted by bytes for binary search."""
     out: list[tuple[bytes, int]] = []
@@ -197,6 +274,7 @@ def write_outputs(
     out_bin: Path,
     out_json: Path,
     meta: dict[str, Any],
+    tier_labels: list[str] | None = None,
 ) -> None:
     order = pack_ids(ids)
     n = len(order)
@@ -211,7 +289,7 @@ def write_outputs(
     s += b"\0" * (-len(s) % 4)
     out_bin.write_bytes(header + id_bytes + bytes(v) + t + s)
     out_json.write_text(
-        json.dumps({**meta, "streets": streets, "tierLabels": TIER_LABELS, "valueUnit": VALUE_UNIT}, separators=(",", ":"), ensure_ascii=False),
+        json.dumps({**meta, "streets": streets, "tierLabels": tier_labels or TIER_LABELS, "valueUnit": VALUE_UNIT}, separators=(",", ":"), ensure_ascii=False),
         encoding="utf-8",
     )
 
@@ -397,6 +475,15 @@ def main() -> None:
     if not have_bir:
         print(f"No BIR zonal workbook ({args.xls.name}); land values left at 0, structures and hazards still estimated.")
 
+    smv_path = args.out_dir / "smv_2028.json"
+    smv_tables = build_smv_tables(json.loads(smv_path.read_text(encoding="utf-8"))) if smv_path.exists() else None
+    smv_values: list[float] = []
+    smv_tiers: list[int] = []
+    smv_street_idx: list[int] = []
+    smv_streets: list[str] = []
+    smv_street_ix: dict[str, int] = {}
+    smv_tier_counts = [0] * len(SMV_TIER_LABELS)
+
     fc = json.loads(args.boundaries.read_text(encoding="utf-8"))
     # Barangays are told apart by names.match_key (keeps "Zone 1-A" vs "Zone 1-B"); BIR tables are keyed
     # by bir.normalize_barangay, applied to the display name only when looking values up.
@@ -477,6 +564,18 @@ def main() -> None:
         values.append(value)
         tiers.append(tier)
         tier_counts[tier] += 1
+        if smv_tables is not None:
+            sv, st, ss = resolve_smv(smv_tables, display_names[bkey], names, group)
+            smv_values.append(sv)
+            smv_tiers.append(st)
+            smv_tier_counts[st] += 1
+            if ss is None:
+                smv_street_idx.append(NO_STREET)
+            else:
+                if ss not in smv_street_ix:
+                    smv_street_ix[ss] = len(smv_streets)
+                    smv_streets.append(ss)
+                smv_street_idx.append(smv_street_ix[ss])
         if street is None:
             street_idx.append(NO_STREET)
         else:
@@ -501,6 +600,30 @@ def main() -> None:
         "note": "Estimate: building inherits its nearest matching street's BIR tax floor; not a parcel value or market price.",
     }
     write_outputs(ids, values, tiers, street_idx, streets, args.out_dir / "building_zonal.bin", args.out_dir / "building_zonal.json", meta)
+    smv_bin, smv_json = args.out_dir / "building_smv.bin", args.out_dir / "building_smv.json"
+    if smv_tables is not None:
+        smv_meta = json.loads(smv_path.read_text(encoding="utf-8")).get("meta", {})
+        write_outputs(
+            ids, smv_values, smv_tiers, smv_street_idx, smv_streets, smv_bin, smv_json,
+            {
+                "source": smv_meta.get("source", "Proposed Schedule of Market Values"),
+                "status": smv_meta.get("status", "proposed"),
+                "available": True,
+                "unit": "PHP per square metre",
+                "buildings": n,
+                "tierCounts": smv_tier_counts[1:],
+                "maxRoadM": MAX_ROAD_M,
+                "valuation": VALUATION,
+                "note": ("Proposed 2028 values, not yet adopted. Commercial and industrial buildings take the SMV row of their "
+                         "nearest listed street; houses take their barangay's residential subdivision median (the SMV does not "
+                         "map residential sub-classes to areas). An estimate, not a parcel value."),
+            },
+            SMV_TIER_LABELS,
+        )
+        print(f"SMV per building: tiers {dict(zip(SMV_TIER_LABELS[1:], smv_tier_counts[1:]))}")
+    else:
+        for f in (smv_bin, smv_json):
+            f.unlink(missing_ok=True)
     write_hazard_bin(
         ids, hazard_vals, args.out_dir / "building_hazard.bin", args.out_dir / "building_hazard.json",
         {

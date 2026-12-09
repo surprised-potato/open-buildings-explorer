@@ -123,3 +123,7 @@ export function zonalValueAt(table: BuildingZonalTable, index: number): number {
 
 /** Fetch once per LGU (the active one unless given), on first building inspection. Resolves null when the files are absent. */
 export const loadBuildingZonal = makeTableLoader('building_zonal.bin', 'building_zonal.json', parseBuildingZonal);
+
+/** The proposed SMV per building (building_smv.bin, same layout as building_zonal.bin; written by
+ *  estimate_building_zonal_values.py where the place has an SMV). Resolves null elsewhere. */
+export const loadBuildingSmv = makeTableLoader('building_smv.bin', 'building_smv.json', parseBuildingZonal);

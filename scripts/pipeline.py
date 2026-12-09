@@ -182,10 +182,11 @@ STAGES: list[Stage] = [
                       "plus auto-detected candidates named from building names"),
     Stage("hazards", "build_hazard_layers.py", ("overrides",), _o("hazards.geojson"), raw_inputs=_noah,
           description="Project NOAH flood and storm surge clipped to the place"),
-    Stage("building-values", "estimate_building_zonal_values.py", ("zonal", "hazards", "dem"),
+    Stage("building-values", "estimate_building_zonal_values.py", ("zonal", "smv", "hazards", "dem"),
           _o("building_zonal.bin", "building_zonal.json", "building_hazard.bin", "building_hazard.json", "barangay_property.json"),
           helpers=("parse_bir_zonal_values.py", "enrich_osm_buildings.py", "compute_barangay_analytics.py"),
-          description="Per-building zonal value, surge / elevation flags, barangay property totals"),
+          description="Per-building zonal value (and proposed SMV where the place has one: building_smv.*), "
+                      "surge / elevation flags, barangay property totals"),
     Stage("transport", "fetch_osm_transport.py", ("fetch",), _o("transport_osm.json", "transit_routes.geojson"),
           raw_inputs=lambda p: [REGION_OSM / "meta.json"], helpers=("osm_snapshot.py",),
           description="OSM signals, stops and bus / jeepney routes"),

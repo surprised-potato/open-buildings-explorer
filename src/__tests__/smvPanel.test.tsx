@@ -45,7 +45,11 @@ describe('SmvPanel', () => {
     render(createElement(SmvPanel, { name: 'Barangay 12', place: 'bacolod' }));
     await waitFor(() => expect(screen.getByText('Lacson St.')).toBeTruthy());
     expect(screen.getByText(/Proposed 2028 values, not yet adopted/)).toBeTruthy();
-    expect(screen.getAllByText('+53%').length).toBeGreaterThan(1); // the row and the median tile
+    expect(screen.getByText('+53%')).toBeTruthy(); // the row's change
+    expect(screen.getByText(/2 rows · \+53% since 2017/)).toBeTruthy(); // the median tile
+    expect(screen.getByText('+28% vs BIR')).toBeTruthy(); // 38,300 over 30,000 on the same street
+    expect(screen.getByText('0.76×')).toBeTruthy(); // median 22,650 over the BIR commercial median
+    expect(screen.getByText('new row')).toBeTruthy(); // Rizal has no 2017 value
     expect(screen.getByText('₱30,000')).toBeTruthy(); // BIR commercial on the same street
     expect(screen.queryByText('Other St.')).toBeNull(); // another barangay
     expect(screen.getByText('ACCO')).toBeTruthy();
@@ -60,6 +64,22 @@ describe('SmvPanel', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(second.container.textContent).toBe('');
     expect(container).toBeTruthy();
+  });
+});
+
+describe('SmvPanel sorting', () => {
+  it('sorts by value, change and street name', async () => {
+    smv!.urban.push(urban('Araneta St.', 'E - F', ['Barangay 12'], 1000, 5000));
+    render(createElement(SmvPanel, { name: 'Barangay 12', place: 'bacolod' }));
+    await waitFor(() => expect(screen.getByText('Lacson St.')).toBeTruthy());
+    const firstStreet = () => document.querySelector('.smv-table tbody tr td')?.textContent ?? '';
+    expect(firstStreet()).toContain('Lacson St.'); // highest 2028 value first
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    expect(firstStreet()).toContain('Araneta St.'); // +400%
+    fireEvent.click(screen.getByRole('button', { name: 'Street' }));
+    expect(firstStreet()).toContain('Araneta St.');
+    fireEvent.click(screen.getByRole('button', { name: 'Value' }));
+    expect(firstStreet()).toContain('Lacson St.');
   });
 });
 

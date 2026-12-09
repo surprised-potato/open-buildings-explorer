@@ -497,3 +497,17 @@
 .smv-schedule { margin: 6px 0; border-top: 1px solid var(--border-subtle); padding-top: 6px; }
 .smv-schedule > summary { cursor: pointer; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
 .smv-schedule select { max-width: 100%; font-size: 12px; }
+
+/* BIR zonal / SMV 2028 switch in the building inspector's property value */
+.valuation-basis { margin: 0 0 8px; }
+.smv-banner { display: flex; gap: 8px; align-items: flex-start; font-size: 11.5px; color: var(--text-muted); margin-bottom: 8px; line-height: 1.4; }
+.smv-badge { flex: none; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; color: #f59e0b; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.35); }
+.smv-bar { position: relative; display: block; height: 5px; margin-top: 4px; border-radius: 3px; background: var(--bg-input); overflow: hidden; }
+.smv-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+.smv-bar i.old { background: rgba(148, 163, 184, 0.55); z-index: 1; }
+.smv-bar i.new { background: linear-gradient(90deg, #0d9488, #2dd4bf); opacity: 0.85; }
+.smv-vs { font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+.smv-vs.up { color: #2dd4bf; }
+.smv-vs.down { color: #fb7185; }
+.smv-more { margin: 6px 0 2px; }
+.zv-sort .btn.active { border-color: var(--text-primary); color: var(--text-primary); }

@@ -156,3 +156,12 @@ export function smvStreetsToCsv(rows: SmvStreetLine[]): string {
     ...rows.map((r) => [r.street, r.from_to, r.barangays.join('; '), r.subclass, r.smv2017, r.smv2028, r.changePct === null ? null : r.changePct.toFixed(1), r.birCommercial, r.birResidential].map(cell).join(',')),
   ].join('\n');
 }
+
+/** The building map's land-value bands (Land value and SMV 2028 colourings, buildingsLayer.ts), for dots in tables. */
+const BAND_BREAKS = [500, 1500, 4000, 10000, 25000];
+const BAND_COLORS = ['#1e3a5f', '#0d9488', '#10b981', '#eab308', '#f97316', '#ef4444'];
+export function landValueBandColor(value: number): string {
+  let i = 0;
+  while (i < BAND_BREAKS.length && value >= BAND_BREAKS[i]) i += 1;
+  return BAND_COLORS[i];
+}

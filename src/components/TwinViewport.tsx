@@ -30,7 +30,7 @@ import { FOLLOW_DEBOUNCE_MS, FOLLOW_MIN_ZOOM, lguAt, loadLguOutlines } from '../
 import { PLACE_SLUG, getPlaceMeta, setActivePlace } from '../utils/place';
 import { idAt, loadBuildingPopulation, residentsAt } from '../utils/buildingPopulation';
 import { electrificationIdAt, loadBuildingElectrification } from '../utils/buildingElectrification';
-import { loadBuildingZonal, zonalIdAt, zonalValueAt } from '../utils/buildingZonal';
+import { loadBuildingSmv, loadBuildingZonal, zonalIdAt, zonalValueAt } from '../utils/buildingZonal';
 import { hazardCodeAt, hazardIdAt, loadBuildingHazard } from '../utils/buildingHazard';
 import {
   clearLandValueVoronoi,
@@ -210,6 +210,17 @@ export function TwinViewport({
     () => loadBuildingElectrification(DATA_BASE),
     (map, t, i) => setMainBuildingState(map, electrificationIdAt(t, i), { el: t.cls[i] }),
     [theme]
+  );
+  // "SMV 2028": proposed SMV per m² 'sv' (building_smv.bin; only places with an SMV, so other LGUs stay clay).
+  useBuildingTablePaint(
+    mapRef,
+    buildingColorMode === 'smv',
+    () => loadBuildingSmv(DATA_BASE),
+    (map, t, i) => {
+      const v = zonalValueAt(t, i);
+      if (v > 0) setBuildingState(map, zonalIdAt(t, i), { sv: v });
+    },
+    [theme, placeVersion]
   );
   // "Hazards & DRRM": storm surge / low-lying exposure 'hz' (building_hazard.bin), on every building source.
   useBuildingTablePaint(

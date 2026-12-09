@@ -12,6 +12,7 @@ import {
   Bus,
   CalendarClock,
   Coins,
+  Landmark,
   Database,
   Hospital,
   Ruler,
@@ -292,6 +293,10 @@ export const BUILDING_LENSES: BuildingLens[] = [
   },
   { mode: 'landValue', label: 'Land value', hint: 'Estimated land value per m² (BIR zonal values).', icon: Coins, accent: '#14b8a6', overlays: [] },
   {
+    mode: 'smv', label: 'SMV 2028', hint: 'Proposed 2028 Schedule of Market Values per m² (Bacolod only; not yet adopted). Shops take their street\'s value, houses their barangay\'s subdivision median.',
+    icon: Landmark, accent: '#2dd4bf', overlays: [],
+  },
+  {
     mode: 'hazard', label: 'Hazard', hint: 'Buildings reached by storm surge or on low or steep ground, with the surge and slope layers.',
     icon: TriangleAlert, accent: '#ef4444', overlays: LENS_VIEWS.hazards.overlays,
   },
@@ -304,7 +309,7 @@ const SECTOR_BUILDING: Partial<Record<LensId, BuildingColorMode>> = {
   people: 'population', housing: 'landValue', economy: 'class', education: 'services', health: 'services', energy: 'electricity', hazards: 'hazard',
 };
 const BUILDING_SECTOR: Partial<Record<BuildingColorMode, LensId>> = {
-  population: 'people', landValue: 'housing', yearBuilt: 'housing', class: 'economy', services: 'health', electricity: 'energy', hazard: 'hazards',
+  population: 'people', landValue: 'housing', smv: 'housing', yearBuilt: 'housing', class: 'economy', services: 'health', electricity: 'energy', hazard: 'hazards',
 };
 export const buildingLensForSector = (lens: LensId | null): BuildingColorMode => (lens && SECTOR_BUILDING[lens]) || 'height';
 /** The sector lens to open when moving to a map tier: the same sector (elections swap between local and 2025
