@@ -1,0 +1,27 @@
+{
+ "source": "Copernicus DEM GLO-30 (30m), province mosaic",
+ "contours": null,
+ "terrarium": {
+  "tiles_template": "data/_region/terrarium/{z}/{x}/{y}.png",
+  "minzoom": 10,
+  "maxzoom": 13,
+  "bounds": [
+   122.3,
+   9.35,
+   123.65,
+   11.1
+  ],
+  "tile_count": 1783
+ },
+ "variants": {
+  "copernicus": {
+   "id": "copernicus",
+   "label": "Copernicus GLO-30",
+   "shortLabel": "GLO-30",
+   "kind": "DSM",
+   "resolutionM": 30,
+   "license": "Copernicus (open)",
+   "description": "30 m Digital Surface Model (includes buildings & tree canopy; TanDEM-X 2011\u20132015)."
+  }
+ }
+}

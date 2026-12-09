@@ -1,0 +1,67 @@
+{
+  "city": "Candoni",
+  "region": "Negros Occidental, Philippines",
+  "overture_release": "2026-11-18.0",
+  "generated_at": "2026-11-29T08:03:30.591003+00:00",
+  "bbox": [
+    122.5787,
+    9.6589,
+    122.7059,
+    9.8635
+  ],
+  "center": [
+    122.63684,
+    9.74762
+  ],
+  "counts": {
+    "buildings": 6983,
+    "buildings_measured": 0,
+    "buildings_floors": 0,
+    "buildings_estimated": 6983,
+    "roads": 372,
+    "base_features": 53,
+    "barangays": 9,
+    "pois_total": 79,
+    "pois_matched": 56,
+    "poi_sources": {
+      "osm": 33,
+      "overture": 23
+    },
+    "osm_pois": 43,
+    "osm_pois_matched": 33,
+    "buildings_with_pois": 51,
+    "buildings_classified": 6973,
+    "buildings_commercial": 81,
+    "buildings_mixed_use": 5,
+    "class_sources": {
+      "morph_ancillary": 657,
+      "morph_rural": 1483,
+      "overture": 93,
+      "morph_residential": 1752,
+      "osm_poi_inside": 4,
+      "ml_class": 16,
+      "osm_landuse": 2821,
+      "osm_poi_nearest": 5,
+      "overture_poi_nearest": 8,
+      "osm_compound": 132,
+      "unknown": 10,
+      "overture_poi_inside": 2
+    },
+    "class_confidence": {
+      "inferred": 3908,
+      "verified": 235,
+      "medium": 2830,
+      "unknown": 10
+    }
+  },
+  "files": {
+    "buildings": "data/candoni/candoni_buildings.pmtiles",
+    "roads": "data/candoni/candoni_roads.pmtiles",
+    "base": "data/candoni/candoni_base.pmtiles",
+    "boundaries": "data/candoni/boundaries.geojson",
+    "building_pois": "data/candoni/building_pois.json",
+    "building_labels": "data/candoni/building_labels.geojson",
+    "barangay_analytics": "data/candoni/barangay_analytics.json",
+    "catchment_grid": "data/candoni/catchment_grid.json"
+  }
+}

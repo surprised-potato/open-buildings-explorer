@@ -1,0 +1,97 @@
+{
+ "rules": [
+  "measured_floors",
+  "measured_height",
+  "name_single",
+  "poi_single",
+  "class_single",
+  "tiny_shop",
+  "shophouse",
+  "big_box",
+  "school",
+  "civic",
+  "health",
+  "higher_ed",
+  "fast_food",
+  "legacy",
+  "mall_keep",
+  "commercial"
+ ],
+ "ruleCounts": {
+  "measured_floors": 5,
+  "name_single": 13,
+  "poi_single": 3,
+  "class_single": 1156,
+  "tiny_shop": 8,
+  "shophouse": 79,
+  "school": 124,
+  "civic": 50,
+  "health": 2,
+  "legacy": 7186,
+  "commercial": 9
+ },
+ "groups": {
+  "civic and health": {
+   "buildings": 64,
+   "avgFloorsBefore": 3.0,
+   "avgFloorsAfter": 1.22,
+   "floorAreaM2Before": 25221,
+   "floorAreaM2After": 9735
+  },
+  "hotels": {
+   "buildings": 8,
+   "avgFloorsBefore": 3.0,
+   "avgFloorsAfter": 2.0,
+   "floorAreaM2Before": 842,
+   "floorAreaM2After": 561
+  },
+  "industrial": {
+   "buildings": 2,
+   "avgFloorsBefore": 3.0,
+   "avgFloorsAfter": 1.0,
+   "floorAreaM2Before": 13001,
+   "floorAreaM2After": 4334
+  },
+  "religious": {
+   "buildings": 5,
+   "avgFloorsBefore": 3.0,
+   "avgFloorsAfter": 1.0,
+   "floorAreaM2Before": 4683,
+   "floorAreaM2After": 1561
+  },
+  "residential and other": {
+   "buildings": 8329,
+   "avgFloorsBefore": 1.23,
+   "avgFloorsAfter": 1.23,
+   "floorAreaM2Before": 813492,
+   "floorAreaM2After": 813492
+  },
+  "schools": {
+   "buildings": 124,
+   "avgFloorsBefore": 3.31,
+   "avgFloorsAfter": 1.33,
+   "floorAreaM2Before": 77893,
+   "floorAreaM2After": 37097
+  },
+  "shops": {
+   "buildings": 103,
+   "avgFloorsBefore": 3.24,
+   "avgFloorsAfter": 1.94,
+   "floorAreaM2Before": 62822,
+   "floorAreaM2After": 37140
+  }
+ },
+ "validation": {
+  "civic and health": {
+   "buildings": 5,
+   "meanErrorBefore": 1.6,
+   "meanErrorAfter": 1.2,
+   "meanAbsErrorBefore": 1.6,
+   "meanAbsErrorAfter": 1.2,
+   "exactBefore": 0.0,
+   "exactAfter": 0.2
+  }
+ },
+ "n": 8635,
+ "note": "Estimated floors per building from class, footprint, name and place-of-interest rules; mapped OSM / Overture floor counts and measured heights are kept as they are. Heights are not changed."
+}

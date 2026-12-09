@@ -1,0 +1,1669 @@
+{
+ "generated_at": "2026-12-02T16:51:36+00:00",
+ "model_version": "1",
+ "method": "Four-step model: cross-classified generation (age), doubly / singly constrained gravity with tier K-factors on the nested-logit logsum, nested logit mode choice, hourly time of day, PCU Frank-Wolfe assignment (BPR + Akcelik), congested-skim feedback with MSA.",
+ "network": {
+  "nodes": 53155,
+  "edges": 133857,
+  "zones": 838,
+  "lgus": 32,
+  "signalised_approaches": 0
+ },
+ "generation": {
+  "trips_per_person": 2.969,
+  "daily_person_trips": 9837685,
+  "pa_totals": {
+   "hbw": 2087253,
+   "hbe_basic": 1285364,
+   "hbe_tertiary": 282039,
+   "hbo": 807887,
+   "nhb": 912600
+  },
+  "hbe_basic_lgu_enrolment": {
+   "bacolod": 141488,
+   "kabankalan": 56595,
+   "bago": 48108,
+   "cadiz": 41826,
+   "sagay": 44647,
+   "san-carlos": 33269,
+   "silay": 32740,
+   "himamaylan": 33286,
+   "talisay": 25823,
+   "cauayan": 29518,
+   "escalante": 24326,
+   "victorias": 26194,
+   "hinigaran": 23130,
+   "murcia": 26005,
+   "calatrava": 20778,
+   "la-castellana": 22536,
+   "sipalay": 20427,
+   "binalbagan": 20404,
+   "la-carlota": 15075,
+   "isabela": 16619,
+   "enrique-b-magalona": 15654,
+   "hinoba-an": 17871,
+   "ilog": 14767,
+   "manapla": 12416,
+   "pontevedra": 13532,
+   "moises-padilla": 12025,
+   "toboso": 11883,
+   "valladolid": 9357,
+   "pulupandan": 6239,
+   "salvador-benedicto": 7477,
+   "san-enrique": 5160,
+   "candoni": 6296
+  },
+  "special_generators": [
+   {
+    "id": "bcd-silay-airport",
+    "zone": "silay:Barangay IV",
+    "daily_person_trips": 5918
+   },
+   {
+    "id": "bredco-port",
+    "zone": "bacolod:Barangay 10",
+    "daily_person_trips": 13933
+   },
+   {
+    "id": "banago-port",
+    "zone": "bacolod:Banago Elementary School I (campus)",
+    "daily_person_trips": 769
+   },
+   {
+    "id": "san-carlos-port",
+    "zone": "san-carlos:Barangay IV",
+    "daily_person_trips": 4051
+   },
+   {
+    "id": "pulupandan-port",
+    "zone": "pulupandan:Barangay Zone 1-A",
+    "daily_person_trips": 62
+   },
+   {
+    "id": "danao-port",
+    "zone": "escalante:Old Poblacion",
+    "daily_person_trips": 45
+   }
+  ]
+ },
+ "network_check": {
+  "from": "bacolod:Barangay 8",
+  "rows": [
+   {
+    "lgu": "kabankalan",
+    "model_km": 91.6,
+    "dpwh_km": 90.0,
+    "ratio": 1.02
+   },
+   {
+    "lgu": "bago",
+    "model_km": 23.1,
+    "dpwh_km": 21.5,
+    "ratio": 1.08
+   },
+   {
+    "lgu": "cadiz",
+    "model_km": 71.4,
+    "dpwh_km": 65.2,
+    "ratio": 1.1
+   },
+   {
+    "lgu": "sagay",
+    "model_km": 83.1,
+    "dpwh_km": 82.9,
+    "ratio": 1.0
+   },
+   {
+    "lgu": "san-carlos",
+    "model_km": 96.1,
+    "dpwh_km": 144.3,
+    "ratio": 0.67
+   },
+   {
+    "lgu": "silay",
+    "model_km": 18.1,
+    "dpwh_km": 14.3,
+    "ratio": 1.27
+   },
+   {
+    "lgu": "himamaylan",
+    "model_km": 76.8,
+    "dpwh_km": 73.0,
+    "ratio": 1.05
+   },
+   {
+    "lgu": "talisay",
+    "model_km": 8.3,
+    "dpwh_km": 7.3,
+    "ratio": 1.14
+   },
+   {
+    "lgu": "cauayan",
+    "model_km": 116.4,
+    "dpwh_km": 113.0,
+    "ratio": 1.03
+   },
+   {
+    "lgu": "escalante",
+    "model_km": 94.0,
+    "dpwh_km": 95.2,
+    "ratio": 0.99
+   },
+   {
+    "lgu": "victorias",
+    "model_km": 39.3,
+    "dpwh_km": 34.0,
+    "ratio": 1.16
+   },
+   {
+    "lgu": "hinigaran",
+    "model_km": 53.7,
+    "dpwh_km": 54.0,
+    "ratio": 1.0
+   },
+   {
+    "lgu": "murcia",
+    "model_km": 18.7,
+    "dpwh_km": 17.0,
+    "ratio": 1.1
+   },
+   {
+    "lgu": "calatrava",
+    "model_km": 103.0,
+    "dpwh_km": 129.9,
+    "ratio": 0.79
+   },
+   {
+    "lgu": "la-castellana",
+    "model_km": 59.4,
+    "dpwh_km": 67.0,
+    "ratio": 0.89
+   },
+   {
+    "lgu": "sipalay",
+    "model_km": 165.9,
+    "dpwh_km": 171.0,
+    "ratio": 0.97
+   },
+   {
+    "lgu": "binalbagan",
+    "model_km": 66.1,
+    "dpwh_km": 64.0,
+    "ratio": 1.03
+   },
+   {
+    "lgu": "la-carlota",
+    "model_km": 37.0,
+    "dpwh_km": 45.9,
+    "ratio": 0.81
+   },
+   {
+    "lgu": "isabela",
+    "model_km": 71.7,
+    "dpwh_km": 74.0,
+    "ratio": 0.97
+   },
+   {
+    "lgu": "enrique-b-magalona",
+    "model_km": 27.3,
+    "dpwh_km": 23.9,
+    "ratio": 1.14
+   },
+   {
+    "lgu": "hinoba-an",
+    "model_km": 184.3,
+    "dpwh_km": 190.0,
+    "ratio": 0.97
+   },
+   {
+    "lgu": "ilog",
+    "model_km": 103.6,
+    "dpwh_km": 99.0,
+    "ratio": 1.05
+   },
+   {
+    "lgu": "manapla",
+    "model_km": 50.8,
+    "dpwh_km": 43.2,
+    "ratio": 1.18
+   },
+   {
+    "lgu": "pontevedra",
+    "model_km": 43.1,
+    "dpwh_km": 48.4,
+    "ratio": 0.89
+   },
+   {
+    "lgu": "moises-padilla",
+    "model_km": 70.2,
+    "dpwh_km": 80.0,
+    "ratio": 0.88
+   },
+   {
+    "lgu": "toboso",
+    "model_km": 118.5,
+    "dpwh_km": 114.2,
+    "ratio": 1.04
+   },
+   {
+    "lgu": "valladolid",
+    "model_km": 32.7,
+    "dpwh_km": 31.3,
+    "ratio": 1.04
+   },
+   {
+    "lgu": "pulupandan",
+    "model_km": 28.9,
+    "dpwh_km": 31.1,
+    "ratio": 0.93
+   },
+   {
+    "lgu": "salvador-benedicto",
+    "model_km": 51.6,
+    "dpwh_km": 47.0,
+    "ratio": 1.1
+   },
+   {
+    "lgu": "san-enrique",
+    "model_km": 36.8,
+    "dpwh_km": 37.2,
+    "ratio": 0.99
+   },
+   {
+    "lgu": "candoni",
+    "model_km": 147.4,
+    "dpwh_km": 132.0,
+    "ratio": 1.12
+   }
+  ],
+  "off_by_more_than_15pct": [
+   "san-carlos",
+   "silay",
+   "victorias",
+   "calatrava",
+   "la-carlota",
+   "manapla"
+  ],
+  "note": "Model car path from Bacolod's busiest zone to each LGU's busiest zone; DPWH measures town centre to town centre"
+ },
+ "distribution": {
+  "purposes": {
+   "hbw": {
+    "trips": 4174506,
+    "mean_min": 29.9,
+    "mean_km": 11.58,
+    "target_mean_min": 30.0,
+    "params": {
+     "b": 0.5,
+     "lam": 78.2488,
+     "k3": 0.0374,
+     "km": 0.2634
+    }
+   },
+   "hbe_basic": {
+    "trips": 2570727,
+    "mean_min": 19.7,
+    "mean_km": 3.59,
+    "target_mean_min": 18.0,
+    "params": {
+     "b": 0.8,
+     "lam": 0.3,
+     "k3": 0.0112,
+     "km": 0.079
+    }
+   },
+   "hbe_tertiary": {
+    "trips": 564077,
+    "mean_min": 44.9,
+    "mean_km": 24.11,
+    "target_mean_min": 45.0,
+    "params": {
+     "b": 0.5,
+     "lam": 27.5266,
+     "k3": 0.0374,
+     "km": 0.2634
+    }
+   },
+   "hbo": {
+    "trips": 1615774,
+    "mean_min": 21.9,
+    "mean_km": 6.1,
+    "target_mean_min": 22.0,
+    "params": {
+     "b": 0.7,
+     "lam": 30.5491,
+     "k3": 0.0374,
+     "km": 0.2634
+    }
+   },
+   "nhb": {
+    "trips": 912600,
+    "mean_min": 19.8,
+    "mean_km": 5.38,
+    "target_mean_min": 20.0,
+    "params": {
+     "b": 0.7,
+     "lam": 41.5516,
+     "k3": 0.0374,
+     "km": 0.2634
+    }
+   }
+  },
+  "k_between_lgus": 0.0374,
+  "k_metro_bacolod": 0.2634,
+  "hbw_calibration": {
+   "mean_min": 29.89,
+   "sc_distant": 0.897,
+   "sc_metro": 0.668,
+   "lam": 78.25,
+   "k3": 0.0374,
+   "km": 0.2634
+  },
+  "self_containment_check": {
+   "kabankalan": "ok",
+   "bago": "ok",
+   "cadiz": "ok",
+   "sagay": "ok",
+   "san-carlos": "ok",
+   "silay": "ok",
+   "himamaylan": "ok",
+   "talisay": "ok",
+   "cauayan": "ok",
+   "escalante": "ok",
+   "victorias": "ok",
+   "hinigaran": "ok",
+   "murcia": "ok",
+   "calatrava": "ok",
+   "la-castellana": "ok",
+   "sipalay": "ok",
+   "binalbagan": "ok",
+   "la-carlota": "ok",
+   "isabela": "ok",
+   "enrique-b-magalona": "ok",
+   "hinoba-an": "ok",
+   "ilog": "ok",
+   "manapla": "ok",
+   "pontevedra": "ok",
+   "moises-padilla": "ok",
+   "toboso": "ok",
+   "valladolid": "ok",
+   "pulupandan": "ok",
+   "salvador-benedicto": "ok",
+   "san-enrique": "ok",
+   "candoni": "ok"
+  }
+ },
+ "mode_choice": {
+  "modes": {
+   "walk": {
+    "share": 0.1835,
+    "bacolod_share": 0.1783,
+    "target": 0.18,
+    "target_applies_to": "trips produced in Bacolod",
+    "asc": 0.0,
+    "mean_km": 1.94,
+    "mean_min": 25.8
+   },
+   "motorcycle": {
+    "share": 0.2687,
+    "bacolod_share": 0.2525,
+    "target": 0.25,
+    "target_applies_to": "trips produced in Bacolod",
+    "asc": -0.5848,
+    "mean_km": 16.47,
+    "mean_min": 25.1
+   },
+   "tricycle": {
+    "share": 0.1048,
+    "bacolod_share": 0.0988,
+    "target": 0.1,
+    "target_applies_to": "trips produced in Bacolod",
+    "asc": -0.0889,
+    "mean_km": 2.18,
+    "mean_min": 11.3
+   },
+   "car": {
+    "share": 0.0883,
+    "bacolod_share": 0.14,
+    "target": 0.14,
+    "target_applies_to": "trips produced in Bacolod",
+    "asc": 0.9713,
+    "mean_km": 3.98,
+    "mean_min": 7.6
+   },
+   "puv": {
+    "share": 0.3547,
+    "bacolod_share": 0.3304,
+    "target": 0.33,
+    "target_applies_to": "trips produced in Bacolod",
+    "asc": -0.1119,
+    "mean_km": 9.52,
+    "mean_min": 35.0
+   }
+  },
+  "nests": {
+   "private": [
+    "motorcycle",
+    "car"
+   ],
+   "public": [
+    "tricycle",
+    "puv"
+   ],
+   "walk": [
+    "walk"
+   ]
+  },
+  "mu": 0.6,
+  "b_cost": -0.04,
+  "b_time": -0.05
+ },
+ "time_of_day": {
+  "peak_hour": 7,
+  "peak_hour_share": 0.1005
+ },
+ "assignment": {
+  "am_peak_links_over_capacity": 339,
+  "am_peak_v_c_p95": 0.233,
+  "period_gaps": {
+   "am": 0.00378,
+   "md": 0.00025,
+   "pm": 0.00279,
+   "nt": 0.0
+  }
+ },
+ "feedback": [
+  {
+   "loop": 1,
+   "od_rmse_rel": null,
+   "fw_gap": 0.0034,
+   "asc_error": 0.0009,
+   "seconds": 55.5
+  },
+  {
+   "loop": 2,
+   "od_rmse_rel": 0.2423,
+   "fw_gap": 0.00379,
+   "asc_error": 0.0009,
+   "seconds": 53.7
+  },
+  {
+   "loop": 3,
+   "od_rmse_rel": 0.0658,
+   "fw_gap": 0.00391,
+   "asc_error": 0.0022,
+   "seconds": 42.1
+  },
+  {
+   "loop": 4,
+   "od_rmse_rel": 0.0022,
+   "fw_gap": 0.0039,
+   "asc_error": 0.0023,
+   "seconds": 42.0
+  }
+ ],
+ "lgus": [
+  {
+   "lgu": "bacolod",
+   "zones": 137,
+   "population": 624787,
+   "trips_produced": 1897052,
+   "self_containment_all": 0.878,
+   "self_containment_hbw": 0.872,
+   "intrazonal_share": 0.187,
+   "mode_shares": {
+    "walk": 0.178,
+    "motorcycle": 0.252,
+    "tricycle": 0.099,
+    "car": 0.14,
+    "puv": 0.33
+   },
+   "household_segments": {
+    "none": 0.719,
+    "moto": 0.124,
+    "car": 0.158
+   },
+   "mean_trip_min": 22.4,
+   "subarea": {
+    "zones": 137,
+    "gateways": 15,
+    "daily_trips": 1169558,
+    "internal_share": 0.757,
+    "background_edges_matched": 1.0,
+    "bytes": 2310432
+   }
+  },
+  {
+   "lgu": "kabankalan",
+   "zones": 44,
+   "population": 210893,
+   "trips_produced": 625450,
+   "self_containment_all": 0.963,
+   "self_containment_hbw": 0.966,
+   "intrazonal_share": 0.311,
+   "mode_shares": {
+    "walk": 0.137,
+    "motorcycle": 0.317,
+    "tricycle": 0.081,
+    "car": 0.059,
+    "puv": 0.407
+   },
+   "household_segments": {
+    "none": 0.873,
+    "moto": 0.089,
+    "car": 0.038
+   },
+   "mean_trip_min": 31.3,
+   "subarea": {
+    "zones": 44,
+    "gateways": 10,
+    "daily_trips": 361630,
+    "internal_share": 0.888,
+    "background_edges_matched": 1.0,
+    "bytes": 291632
+   }
+  },
+  {
+   "lgu": "bago",
+   "zones": 30,
+   "population": 192993,
+   "trips_produced": 539199,
+   "self_containment_all": 0.796,
+   "self_containment_hbw": 0.708,
+   "intrazonal_share": 0.314,
+   "mode_shares": {
+    "walk": 0.152,
+    "motorcycle": 0.305,
+    "tricycle": 0.094,
+    "car": 0.077,
+    "puv": 0.373
+   },
+   "household_segments": {
+    "none": 0.81,
+    "moto": 0.109,
+    "car": 0.081
+   },
+   "mean_trip_min": 27.8,
+   "subarea": {
+    "zones": 30,
+    "gateways": 26,
+    "daily_trips": 395926,
+    "internal_share": 0.583,
+    "background_edges_matched": 1.0,
+    "bytes": 313632
+   }
+  },
+  {
+   "lgu": "cadiz",
+   "zones": 23,
+   "population": 161558,
+   "trips_produced": 459489,
+   "self_containment_all": 0.948,
+   "self_containment_hbw": 0.931,
+   "intrazonal_share": 0.446,
+   "mode_shares": {
+    "walk": 0.154,
+    "motorcycle": 0.305,
+    "tricycle": 0.093,
+    "car": 0.063,
+    "puv": 0.385
+   },
+   "household_segments": {
+    "none": 0.862,
+    "moto": 0.093,
+    "car": 0.044
+   },
+   "mean_trip_min": 30.9,
+   "subarea": {
+    "zones": 23,
+    "gateways": 7,
+    "daily_trips": 272841,
+    "internal_share": 0.856,
+    "background_edges_matched": 1.0,
+    "bytes": 90032
+   }
+  },
+  {
+   "lgu": "sagay",
+   "zones": 36,
+   "population": 152543,
+   "trips_produced": 463595,
+   "self_containment_all": 0.94,
+   "self_containment_hbw": 0.941,
+   "intrazonal_share": 0.354,
+   "mode_shares": {
+    "walk": 0.171,
+    "motorcycle": 0.277,
+    "tricycle": 0.094,
+    "car": 0.07,
+    "puv": 0.388
+   },
+   "household_segments": {
+    "none": 0.86,
+    "moto": 0.094,
+    "car": 0.046
+   },
+   "mean_trip_min": 27.9,
+   "subarea": {
+    "zones": 36,
+    "gateways": 11,
+    "daily_trips": 277480,
+    "internal_share": 0.841,
+    "background_edges_matched": 1.0,
+    "bytes": 220932
+   }
+  },
+  {
+   "lgu": "san-carlos",
+   "zones": 24,
+   "population": 133175,
+   "trips_produced": 393566,
+   "self_containment_all": 0.966,
+   "self_containment_hbw": 0.982,
+   "intrazonal_share": 0.503,
+   "mode_shares": {
+    "walk": 0.158,
+    "motorcycle": 0.295,
+    "tricycle": 0.105,
+    "car": 0.063,
+    "puv": 0.378
+   },
+   "household_segments": {
+    "none": 0.871,
+    "moto": 0.09,
+    "car": 0.039
+   },
+   "mean_trip_min": 29.0,
+   "subarea": {
+    "zones": 24,
+    "gateways": 3,
+    "daily_trips": 221688,
+    "internal_share": 0.933,
+    "background_edges_matched": 1.0,
+    "bytes": 72932
+   }
+  },
+  {
+   "lgu": "silay",
+   "zones": 22,
+   "population": 136802,
+   "trips_produced": 391505,
+   "self_containment_all": 0.808,
+   "self_containment_hbw": 0.736,
+   "intrazonal_share": 0.242,
+   "mode_shares": {
+    "walk": 0.174,
+    "motorcycle": 0.279,
+    "tricycle": 0.102,
+    "car": 0.074,
+    "puv": 0.371
+   },
+   "household_segments": {
+    "none": 0.835,
+    "moto": 0.102,
+    "car": 0.062
+   },
+   "mean_trip_min": 25.9,
+   "subarea": {
+    "zones": 22,
+    "gateways": 16,
+    "daily_trips": 287642,
+    "internal_share": 0.596,
+    "background_edges_matched": 1.0,
+    "bytes": 144432
+   }
+  },
+  {
+   "lgu": "himamaylan",
+   "zones": 25,
+   "population": 117286,
+   "trips_produced": 344445,
+   "self_containment_all": 0.938,
+   "self_containment_hbw": 0.897,
+   "intrazonal_share": 0.363,
+   "mode_shares": {
+    "walk": 0.182,
+    "motorcycle": 0.269,
+    "tricycle": 0.099,
+    "car": 0.07,
+    "puv": 0.38
+   },
+   "household_segments": {
+    "none": 0.86,
+    "moto": 0.094,
+    "car": 0.046
+   },
+   "mean_trip_min": 25.8,
+   "subarea": {
+    "zones": 25,
+    "gateways": 10,
+    "daily_trips": 218923,
+    "internal_share": 0.786,
+    "background_edges_matched": 1.0,
+    "bytes": 122532
+   }
+  },
+  {
+   "lgu": "talisay",
+   "zones": 37,
+   "population": 109204,
+   "trips_produced": 333131,
+   "self_containment_all": 0.751,
+   "self_containment_hbw": 0.658,
+   "intrazonal_share": 0.198,
+   "mode_shares": {
+    "walk": 0.184,
+    "motorcycle": 0.266,
+    "tricycle": 0.103,
+    "car": 0.141,
+    "puv": 0.306
+   },
+   "household_segments": {
+    "none": 0.679,
+    "moto": 0.127,
+    "car": 0.194
+   },
+   "mean_trip_min": 22.7,
+   "subarea": {
+    "zones": 37,
+    "gateways": 18,
+    "daily_trips": 300647,
+    "internal_share": 0.46,
+    "background_edges_matched": 1.0,
+    "bytes": 302532
+   }
+  },
+  {
+   "lgu": "cauayan",
+   "zones": 28,
+   "population": 110899,
+   "trips_produced": 314770,
+   "self_containment_all": 0.953,
+   "self_containment_hbw": 0.91,
+   "intrazonal_share": 0.535,
+   "mode_shares": {
+    "walk": 0.181,
+    "motorcycle": 0.305,
+    "tricycle": 0.112,
+    "car": 0.06,
+    "puv": 0.341
+   },
+   "household_segments": {
+    "none": 0.869,
+    "moto": 0.091,
+    "car": 0.04
+   },
+   "mean_trip_min": 32.1,
+   "subarea": {
+    "zones": 28,
+    "gateways": 5,
+    "daily_trips": 183918,
+    "internal_share": 0.888,
+    "background_edges_matched": 1.0,
+    "bytes": 108932
+   }
+  },
+  {
+   "lgu": "escalante",
+   "zones": 23,
+   "population": 97050,
+   "trips_produced": 281082,
+   "self_containment_all": 0.929,
+   "self_containment_hbw": 0.935,
+   "intrazonal_share": 0.386,
+   "mode_shares": {
+    "walk": 0.23,
+    "motorcycle": 0.237,
+    "tricycle": 0.134,
+    "car": 0.072,
+    "puv": 0.328
+   },
+   "household_segments": {
+    "none": 0.863,
+    "moto": 0.093,
+    "car": 0.044
+   },
+   "mean_trip_min": 23.8,
+   "subarea": {
+    "zones": 23,
+    "gateways": 8,
+    "daily_trips": 179511,
+    "internal_share": 0.798,
+    "background_edges_matched": 1.0,
+    "bytes": 96132
+   }
+  },
+  {
+   "lgu": "victorias",
+   "zones": 13,
+   "population": 90290,
+   "trips_produced": 284654,
+   "self_containment_all": 0.945,
+   "self_containment_hbw": 0.914,
+   "intrazonal_share": 0.417,
+   "mode_shares": {
+    "walk": 0.195,
+    "motorcycle": 0.219,
+    "tricycle": 0.13,
+    "car": 0.097,
+    "puv": 0.359
+   },
+   "household_segments": {
+    "none": 0.809,
+    "moto": 0.109,
+    "car": 0.081
+   },
+   "mean_trip_min": 20.9,
+   "subarea": {
+    "zones": 13,
+    "gateways": 10,
+    "daily_trips": 193513,
+    "internal_share": 0.763,
+    "background_edges_matched": 1.0,
+    "bytes": 52932
+   }
+  },
+  {
+   "lgu": "hinigaran",
+   "zones": 31,
+   "population": 90403,
+   "trips_produced": 269061,
+   "self_containment_all": 0.926,
+   "self_containment_hbw": 0.894,
+   "intrazonal_share": 0.351,
+   "mode_shares": {
+    "walk": 0.215,
+    "motorcycle": 0.245,
+    "tricycle": 0.114,
+    "car": 0.078,
+    "puv": 0.35
+   },
+   "household_segments": {
+    "none": 0.843,
+    "moto": 0.1,
+    "car": 0.057
+   },
+   "mean_trip_min": 23.0,
+   "subarea": {
+    "zones": 31,
+    "gateways": 11,
+    "daily_trips": 179365,
+    "internal_share": 0.757,
+    "background_edges_matched": 1.0,
+    "bytes": 176432
+   }
+  },
+  {
+   "lgu": "murcia",
+   "zones": 33,
+   "population": 90123,
+   "trips_produced": 281255,
+   "self_containment_all": 0.72,
+   "self_containment_hbw": 0.569,
+   "intrazonal_share": 0.185,
+   "mode_shares": {
+    "walk": 0.158,
+    "motorcycle": 0.312,
+    "tricycle": 0.075,
+    "car": 0.068,
+    "puv": 0.387
+   },
+   "household_segments": {
+    "none": 0.851,
+    "moto": 0.098,
+    "car": 0.052
+   },
+   "mean_trip_min": 29.3,
+   "subarea": {
+    "zones": 33,
+    "gateways": 12,
+    "daily_trips": 230036,
+    "internal_share": 0.488,
+    "background_edges_matched": 1.0,
+    "bytes": 202532
+   }
+  },
+  {
+   "lgu": "calatrava",
+   "zones": 36,
+   "population": 83813,
+   "trips_produced": 234605,
+   "self_containment_all": 0.909,
+   "self_containment_hbw": 0.908,
+   "intrazonal_share": 0.388,
+   "mode_shares": {
+    "walk": 0.181,
+    "motorcycle": 0.299,
+    "tricycle": 0.104,
+    "car": 0.055,
+    "puv": 0.36
+   },
+   "household_segments": {
+    "none": 0.885,
+    "moto": 0.084,
+    "car": 0.031
+   },
+   "mean_trip_min": 30.5,
+   "subarea": {
+    "zones": 36,
+    "gateways": 8,
+    "daily_trips": 146325,
+    "internal_share": 0.811,
+    "background_edges_matched": 1.0,
+    "bytes": 193632
+   }
+  },
+  {
+   "lgu": "la-castellana",
+   "zones": 17,
+   "population": 82500,
+   "trips_produced": 238711,
+   "self_containment_all": 0.904,
+   "self_containment_hbw": 0.886,
+   "intrazonal_share": 0.39,
+   "mode_shares": {
+    "walk": 0.178,
+    "motorcycle": 0.265,
+    "tricycle": 0.098,
+    "car": 0.073,
+    "puv": 0.387
+   },
+   "household_segments": {
+    "none": 0.868,
+    "moto": 0.091,
+    "car": 0.041
+   },
+   "mean_trip_min": 26.2,
+   "subarea": {
+    "zones": 17,
+    "gateways": 15,
+    "daily_trips": 153086,
+    "internal_share": 0.782,
+    "background_edges_matched": 1.0,
+    "bytes": 102432
+   }
+  },
+  {
+   "lgu": "sipalay",
+   "zones": 20,
+   "population": 73847,
+   "trips_produced": 223348,
+   "self_containment_all": 0.955,
+   "self_containment_hbw": 0.952,
+   "intrazonal_share": 0.484,
+   "mode_shares": {
+    "walk": 0.178,
+    "motorcycle": 0.283,
+    "tricycle": 0.108,
+    "car": 0.066,
+    "puv": 0.364
+   },
+   "household_segments": {
+    "none": 0.858,
+    "moto": 0.095,
+    "car": 0.047
+   },
+   "mean_trip_min": 27.6,
+   "subarea": {
+    "zones": 20,
+    "gateways": 6,
+    "daily_trips": 133852,
+    "internal_share": 0.883,
+    "background_edges_matched": 1.0,
+    "bytes": 67632
+   }
+  },
+  {
+   "lgu": "binalbagan",
+   "zones": 21,
+   "population": 72594,
+   "trips_produced": 229778,
+   "self_containment_all": 0.917,
+   "self_containment_hbw": 0.895,
+   "intrazonal_share": 0.346,
+   "mode_shares": {
+    "walk": 0.215,
+    "motorcycle": 0.252,
+    "tricycle": 0.106,
+    "car": 0.085,
+    "puv": 0.341
+   },
+   "household_segments": {
+    "none": 0.83,
+    "moto": 0.104,
+    "car": 0.066
+   },
+   "mean_trip_min": 25.1,
+   "subarea": {
+    "zones": 21,
+    "gateways": 13,
+    "daily_trips": 168892,
+    "internal_share": 0.655,
+    "background_edges_matched": 1.0,
+    "bytes": 115632
+   }
+  },
+  {
+   "lgu": "la-carlota",
+   "zones": 21,
+   "population": 67740,
+   "trips_produced": 208398,
+   "self_containment_all": 0.891,
+   "self_containment_hbw": 0.928,
+   "intrazonal_share": 0.423,
+   "mode_shares": {
+    "walk": 0.236,
+    "motorcycle": 0.22,
+    "tricycle": 0.131,
+    "car": 0.098,
+    "puv": 0.314
+   },
+   "household_segments": {
+    "none": 0.806,
+    "moto": 0.11,
+    "car": 0.084
+   },
+   "mean_trip_min": 20.9,
+   "subarea": {
+    "zones": 21,
+    "gateways": 16,
+    "daily_trips": 148128,
+    "internal_share": 0.709,
+    "background_edges_matched": 1.0,
+    "bytes": 136932
+   }
+  },
+  {
+   "lgu": "isabela",
+   "zones": 34,
+   "population": 65399,
+   "trips_produced": 189577,
+   "self_containment_all": 0.901,
+   "self_containment_hbw": 0.881,
+   "intrazonal_share": 0.276,
+   "mode_shares": {
+    "walk": 0.224,
+    "motorcycle": 0.233,
+    "tricycle": 0.129,
+    "car": 0.072,
+    "puv": 0.342
+   },
+   "household_segments": {
+    "none": 0.871,
+    "moto": 0.09,
+    "car": 0.039
+   },
+   "mean_trip_min": 22.4,
+   "subarea": {
+    "zones": 34,
+    "gateways": 10,
+    "daily_trips": 126287,
+    "internal_share": 0.764,
+    "background_edges_matched": 1.0,
+    "bytes": 193632
+   }
+  },
+  {
+   "lgu": "enrique-b-magalona",
+   "zones": 23,
+   "population": 65730,
+   "trips_produced": 189216,
+   "self_containment_all": 0.896,
+   "self_containment_hbw": 0.858,
+   "intrazonal_share": 0.378,
+   "mode_shares": {
+    "walk": 0.252,
+    "motorcycle": 0.226,
+    "tricycle": 0.12,
+    "car": 0.079,
+    "puv": 0.324
+   },
+   "household_segments": {
+    "none": 0.851,
+    "moto": 0.097,
+    "car": 0.051
+   },
+   "mean_trip_min": 22.0,
+   "subarea": {
+    "zones": 23,
+    "gateways": 12,
+    "daily_trips": 151361,
+    "internal_share": 0.594,
+    "background_edges_matched": 1.0,
+    "bytes": 122532
+   }
+  },
+  {
+   "lgu": "hinoba-an",
+   "zones": 16,
+   "population": 64364,
+   "trips_produced": 192356,
+   "self_containment_all": 0.966,
+   "self_containment_hbw": 0.948,
+   "intrazonal_share": 0.471,
+   "mode_shares": {
+    "walk": 0.184,
+    "motorcycle": 0.282,
+    "tricycle": 0.112,
+    "car": 0.063,
+    "puv": 0.359
+   },
+   "household_segments": {
+    "none": 0.861,
+    "moto": 0.094,
+    "car": 0.045
+   },
+   "mean_trip_min": 27.9,
+   "subarea": {
+    "zones": 16,
+    "gateways": 1,
+    "daily_trips": 110741,
+    "internal_share": 0.94,
+    "background_edges_matched": 1.0,
+    "bytes": 28932
+   }
+  },
+  {
+   "lgu": "ilog",
+   "zones": 16,
+   "population": 63444,
+   "trips_produced": 182199,
+   "self_containment_all": 0.917,
+   "self_containment_hbw": 0.887,
+   "intrazonal_share": 0.571,
+   "mode_shares": {
+    "walk": 0.194,
+    "motorcycle": 0.286,
+    "tricycle": 0.115,
+    "car": 0.077,
+    "puv": 0.328
+   },
+   "household_segments": {
+    "none": 0.832,
+    "moto": 0.103,
+    "car": 0.064
+   },
+   "mean_trip_min": 30.0,
+   "subarea": {
+    "zones": 16,
+    "gateways": 9,
+    "daily_trips": 127434,
+    "internal_share": 0.719,
+    "background_edges_matched": 1.0,
+    "bytes": 62532
+   }
+  },
+  {
+   "lgu": "manapla",
+   "zones": 13,
+   "population": 55882,
+   "trips_produced": 159674,
+   "self_containment_all": 0.906,
+   "self_containment_hbw": 0.881,
+   "intrazonal_share": 0.363,
+   "mode_shares": {
+    "walk": 0.171,
+    "motorcycle": 0.26,
+    "tricycle": 0.093,
+    "car": 0.076,
+    "puv": 0.4
+   },
+   "household_segments": {
+    "none": 0.86,
+    "moto": 0.094,
+    "car": 0.046
+   },
+   "mean_trip_min": 25.5,
+   "subarea": {
+    "zones": 13,
+    "gateways": 6,
+    "daily_trips": 118194,
+    "internal_share": 0.7,
+    "background_edges_matched": 1.0,
+    "bytes": 36132
+   }
+  },
+  {
+   "lgu": "pontevedra",
+   "zones": 23,
+   "population": 54941,
+   "trips_produced": 163502,
+   "self_containment_all": 0.863,
+   "self_containment_hbw": 0.843,
+   "intrazonal_share": 0.418,
+   "mode_shares": {
+    "walk": 0.22,
+    "motorcycle": 0.239,
+    "tricycle": 0.122,
+    "car": 0.094,
+    "puv": 0.325
+   },
+   "household_segments": {
+    "none": 0.806,
+    "moto": 0.11,
+    "car": 0.084
+   },
+   "mean_trip_min": 22.2,
+   "subarea": {
+    "zones": 23,
+    "gateways": 12,
+    "daily_trips": 130420,
+    "internal_share": 0.619,
+    "background_edges_matched": 1.0,
+    "bytes": 122532
+   }
+  },
+  {
+   "lgu": "moises-padilla",
+   "zones": 16,
+   "population": 44864,
+   "trips_produced": 141842,
+   "self_containment_all": 0.892,
+   "self_containment_hbw": 0.851,
+   "intrazonal_share": 0.319,
+   "mode_shares": {
+    "walk": 0.166,
+    "motorcycle": 0.249,
+    "tricycle": 0.111,
+    "car": 0.073,
+    "puv": 0.401
+   },
+   "household_segments": {
+    "none": 0.881,
+    "moto": 0.086,
+    "car": 0.033
+   },
+   "mean_trip_min": 24.5,
+   "subarea": {
+    "zones": 16,
+    "gateways": 15,
+    "daily_trips": 98907,
+    "internal_share": 0.73,
+    "background_edges_matched": 1.0,
+    "bytes": 96132
+   }
+  },
+  {
+   "lgu": "toboso",
+   "zones": 10,
+   "population": 44973,
+   "trips_produced": 134572,
+   "self_containment_all": 0.873,
+   "self_containment_hbw": 0.868,
+   "intrazonal_share": 0.566,
+   "mode_shares": {
+    "walk": 0.216,
+    "motorcycle": 0.259,
+    "tricycle": 0.124,
+    "car": 0.074,
+    "puv": 0.327
+   },
+   "household_segments": {
+    "none": 0.847,
+    "moto": 0.099,
+    "car": 0.054
+   },
+   "mean_trip_min": 27.5,
+   "subarea": {
+    "zones": 10,
+    "gateways": 7,
+    "daily_trips": 95205,
+    "internal_share": 0.719,
+    "background_edges_matched": 1.0,
+    "bytes": 28932
+   }
+  },
+  {
+   "lgu": "valladolid",
+   "zones": 19,
+   "population": 40487,
+   "trips_produced": 128987,
+   "self_containment_all": 0.887,
+   "self_containment_hbw": 0.842,
+   "intrazonal_share": 0.512,
+   "mode_shares": {
+    "walk": 0.264,
+    "motorcycle": 0.204,
+    "tricycle": 0.143,
+    "car": 0.101,
+    "puv": 0.288
+   },
+   "household_segments": {
+    "none": 0.79,
+    "moto": 0.114,
+    "car": 0.097
+   },
+   "mean_trip_min": 18.3,
+   "subarea": {
+    "zones": 19,
+    "gateways": 15,
+    "daily_trips": 116217,
+    "internal_share": 0.557,
+    "background_edges_matched": 1.0,
+    "bytes": 115632
+   }
+  },
+  {
+   "lgu": "pulupandan",
+   "zones": 20,
+   "population": 31942,
+   "trips_produced": 99718,
+   "self_containment_all": 0.906,
+   "self_containment_hbw": 0.846,
+   "intrazonal_share": 0.296,
+   "mode_shares": {
+    "walk": 0.284,
+    "motorcycle": 0.186,
+    "tricycle": 0.154,
+    "car": 0.122,
+    "puv": 0.254
+   },
+   "household_segments": {
+    "none": 0.762,
+    "moto": 0.119,
+    "car": 0.12
+   },
+   "mean_trip_min": 17.4,
+   "subarea": {
+    "zones": 20,
+    "gateways": 3,
+    "daily_trips": 65597,
+    "internal_share": 0.808,
+    "background_edges_matched": 1.0,
+    "bytes": 52932
+   }
+  },
+  {
+   "lgu": "salvador-benedicto",
+   "zones": 7,
+   "population": 28231,
+   "trips_produced": 89093,
+   "self_containment_all": 0.906,
+   "self_containment_hbw": 0.848,
+   "intrazonal_share": 0.487,
+   "mode_shares": {
+    "walk": 0.14,
+    "motorcycle": 0.298,
+    "tricycle": 0.093,
+    "car": 0.063,
+    "puv": 0.405
+   },
+   "household_segments": {
+    "none": 0.881,
+    "moto": 0.086,
+    "car": 0.033
+   },
+   "mean_trip_min": 30.6,
+   "subarea": {
+    "zones": 7,
+    "gateways": 3,
+    "daily_trips": 72677,
+    "internal_share": 0.675,
+    "background_edges_matched": 1.0,
+    "bytes": 10032
+   }
+  },
+  {
+   "lgu": "san-enrique",
+   "zones": 10,
+   "population": 24424,
+   "trips_produced": 78800,
+   "self_containment_all": 0.864,
+   "self_containment_hbw": 0.818,
+   "intrazonal_share": 0.584,
+   "mode_shares": {
+    "walk": 0.311,
+    "motorcycle": 0.18,
+    "tricycle": 0.149,
+    "car": 0.105,
+    "puv": 0.254
+   },
+   "household_segments": {
+    "none": 0.79,
+    "moto": 0.113,
+    "car": 0.096
+   },
+   "mean_trip_min": 16.4,
+   "subarea": {
+    "zones": 10,
+    "gateways": 7,
+    "daily_trips": 91583,
+    "internal_share": 0.465,
+    "background_edges_matched": 1.0,
+    "bytes": 28932
+   }
+  },
+  {
+   "lgu": "candoni",
+   "zones": 10,
+   "population": 22083,
+   "trips_produced": 75053,
+   "self_containment_all": 0.945,
+   "self_containment_hbw": 0.907,
+   "intrazonal_share": 0.536,
+   "mode_shares": {
+    "walk": 0.217,
+    "motorcycle": 0.246,
+    "tricycle": 0.138,
+    "car": 0.072,
+    "puv": 0.327
+   },
+   "household_segments": {
+    "none": 0.862,
+    "moto": 0.093,
+    "car": 0.044
+   },
+   "mean_trip_min": 26.0,
+   "subarea": {
+    "zones": 10,
+    "gateways": 2,
+    "daily_trips": 48300,
+    "internal_share": 0.909,
+    "background_edges_matched": 1.0,
+    "bytes": 14432
+   }
+  }
+ ],
+ "top_flows_between_lgus": [
+  {
+   "from": "bago",
+   "to": "bacolod",
+   "daily_trips": 61278
+  },
+  {
+   "from": "bacolod",
+   "to": "bago",
+   "daily_trips": 58138
+  },
+  {
+   "from": "talisay",
+   "to": "bacolod",
+   "daily_trips": 41140
+  },
+  {
+   "from": "bacolod",
+   "to": "talisay",
+   "daily_trips": 39241
+  },
+  {
+   "from": "murcia",
+   "to": "bacolod",
+   "daily_trips": 38503
+  },
+  {
+   "from": "bacolod",
+   "to": "murcia",
+   "daily_trips": 36788
+  },
+  {
+   "from": "silay",
+   "to": "bacolod",
+   "daily_trips": 35481
+  },
+  {
+   "from": "bacolod",
+   "to": "silay",
+   "daily_trips": 33646
+  },
+  {
+   "from": "silay",
+   "to": "talisay",
+   "daily_trips": 19329
+  },
+  {
+   "from": "bago",
+   "to": "murcia",
+   "daily_trips": 18825
+  },
+  {
+   "from": "talisay",
+   "to": "silay",
+   "daily_trips": 18800
+  },
+  {
+   "from": "murcia",
+   "to": "bago",
+   "daily_trips": 18246
+  },
+  {
+   "from": "sagay",
+   "to": "escalante",
+   "daily_trips": 8494
+  },
+  {
+   "from": "escalante",
+   "to": "sagay",
+   "daily_trips": 8372
+  },
+  {
+   "from": "ilog",
+   "to": "kabankalan",
+   "daily_trips": 8143
+  },
+  {
+   "from": "kabankalan",
+   "to": "ilog",
+   "daily_trips": 7910
+  },
+  {
+   "from": "cadiz",
+   "to": "sagay",
+   "daily_trips": 7203
+  },
+  {
+   "from": "sagay",
+   "to": "cadiz",
+   "daily_trips": 7102
+  },
+  {
+   "from": "bago",
+   "to": "talisay",
+   "daily_trips": 7086
+  },
+  {
+   "from": "talisay",
+   "to": "bago",
+   "daily_trips": 6852
+  },
+  {
+   "from": "murcia",
+   "to": "talisay",
+   "daily_trips": 6228
+  },
+  {
+   "from": "talisay",
+   "to": "murcia",
+   "daily_trips": 6167
+  },
+  {
+   "from": "bago",
+   "to": "silay",
+   "daily_trips": 5898
+  },
+  {
+   "from": "silay",
+   "to": "bago",
+   "daily_trips": 5809
+  },
+  {
+   "from": "himamaylan",
+   "to": "binalbagan",
+   "daily_trips": 5777
+  }
+ ],
+ "validation": {
+  "metro_bacolod_vehicle_trips_per_day_model": {
+   "motorcycle": 650317,
+   "tricycle": 151324,
+   "car": 250591,
+   "puv": 96550
+  },
+  "metro_bacolod_vehicle_trips_jica_2003": {
+   "car": 88985,
+   "jeepney": 59237,
+   "bus": 3580,
+   "truck": 22729,
+   "total": 174531,
+   "forecast_2022": {
+    "car": 232094,
+    "jeepney": 99393,
+    "bus": 6879,
+    "truck": 35597,
+    "total": 373873
+   },
+   "note": "Vehicle trips per day in the Metro Bacolod study area, 2003 (JICA-DPWH Regional Growth Centers study, Part C, Table C5); 2022 forecast 373,873. Trucks and buses are not in this model."
+  }
+ },
+ "assumptions": {
+  "skims": [
+   "Jeepney fare P13 for the first 4 km + P1.80/km (LTFRB traditional jeepney rate); 6 min access walking, 5 min wait",
+   "Tricycle fare P15 flag-down for the first km, then the mode's cost per km; 3 min wait",
+   "Car and motorcycle costs are perceived fuel cost only: P5/km and P1.5/km (P60/L at 12 and 40 km/L); parking not charged",
+   "Intrazonal distance = building-weighted mean distance between 250 m cells x 1.3 circuity"
+  ],
+  "generation": [
+   "Trip rates by age: JICA Metro Cebu HIS 2014 Table 1.5.5 (transferred; no Negros survey)",
+   "NHB = 9.3% of trips, from Metro Cebu trips to non-home destinations minus trips to home (Table 1.5.6)",
+   "Home-based purpose split by age assumed (build_barangay_demand.py), scaled to Cebu's 47/35/18 work/school/other",
+   "Tertiary participation 35% of ages 18-24; ages 15-17 counted as basic education",
+   "HBO attraction = 60% commerce index, 25% regional services (hospitals, government, malls, hotels), 15% population",
+   "Basic-education school trips: productions shared across LGUs by DepEd enrolment (NOSEPT Tables 9.3A-E, age-based where missing); attractions at the schools (facility_capacity.json)",
+   "Airport and passenger ports as home-based-other attractions: annual passengers (NOSEPT Tables 12.9, 12.16A) / 365 x meeter-greeter factor (config/demand/special_generators.json)"
+  ],
+  "distribution": [
+   "Target mean door-to-door trip times (min): HBW 30, HBE basic 18, HBE tertiary 45 (colleges are concentrated in a few towns), HBO 22, NHB 20 (assumed, below MMUTIS 1996 Metro Manila averages; replace with survey data)",
+   "Deterrence f(c) = c^-b exp(-c/lambda); b fixed per purpose (0.5-0.8), lambda calibrated",
+   "HBW self-containment bands: distant LGUs 85-95%, metro neighbours (Talisay, Silay, Bago, Murcia) 60-75% (assumed)",
+   "Two K-factors for trips between LGUs, fitted on HBW: one inside metro Bacolod (Bacolod, Talisay, Silay, Bago, Murcia), one for all other pairs; basic education uses 30% of them"
+  ],
+  "time_of_day": [
+   "Hourly departure profiles per purpose assumed from the browser's Bacolod daily curve (peaks 7.5 h, 12.5 h, 17.5 h)",
+   "From-home share by hour from the browser's DIURNAL_KNOTS; returns fill the rest of each purpose's daily trips",
+   "Off-peak floor set so the AM peak hour carries 10% of daily trips (assumed)"
+  ],
+  "assignment": [
+   "Link delay BPR (0.15, 4); links into signalised junctions use Akcelik's function (T = 1 h, J = 0.5)",
+   "Vehicles = person trips / occupancy x PCU from the calibrated mode table; motorcycles take 65% of congestion delay"
+  ],
+  "mode_choice": [
+   "Household vehicle-ownership segments (no vehicle / motorcycle only / car) per barangay from building_socio.json: LTO 2021 registrations (NOSEPT Tables 12.1-12.3) spread by PSA 2018 poverty (Table 2.3C) and BIR zonal values",
+   "Ownership segment penalties (utility units, assumed): {'none': {'car': -3.0, 'motorcycle': -1.5}, 'moto': {'car': -2.5}, 'car': {}}",
+   "Nest scale 0.6 assumed; b_cost -0.04 /peso, b_time -0.05 /min from the calibrated Bacolod state",
+   "Target shares: the calibrated Bacolod state's (from Metro Cebu HIS 2014), matched on trips produced in Bacolod; other LGUs' shares follow from their ownership segments"
+  ],
+  "scope": [
+   "Closed province: no trips to Negros Oriental; the airport and passenger ports draw access trips only (special generators)",
+   "Trucks (21,472 registered in 2021, NOSEPT Table 12.2) and intercity buses are not modelled: no freight O-D data"
+  ]
+ },
+ "data_sources": [
+  "PSA 2024 POPCEN barangay totals with 2020 CPH age bands shifted to 2024",
+  "JICA Metro Cebu HIS 2014 (Supporting Report 1)",
+  "JICA-DPWH Regional Growth Centers study 2003-04 (Metro Bacolod, validation only)",
+  "MMUTIS 1996 / MUCEP manual (trip-time ceiling)",
+  "OpenStreetMap snapshot 2026-11-26",
+  "MKJI 1997 / PKJI 2014 capacity method",
+  "NOSEPT 2022 (Negros Occidental PPDO): LTO 2021 registrations, PSA 2018 poverty, DepEd enrolment, PPA port and airport passengers, DPWH distances"
+ ],
+ "seconds": 313.0
+}

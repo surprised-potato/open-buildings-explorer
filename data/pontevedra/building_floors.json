@@ -1,0 +1,125 @@
+{
+ "rules": [
+  "measured_floors",
+  "measured_height",
+  "name_single",
+  "poi_single",
+  "class_single",
+  "tiny_shop",
+  "shophouse",
+  "big_box",
+  "school",
+  "civic",
+  "health",
+  "higher_ed",
+  "fast_food",
+  "legacy",
+  "mall_keep",
+  "commercial"
+ ],
+ "ruleCounts": {
+  "measured_floors": 13,
+  "measured_height": 2,
+  "name_single": 17,
+  "poi_single": 2,
+  "class_single": 2488,
+  "tiny_shop": 29,
+  "shophouse": 102,
+  "school": 314,
+  "civic": 84,
+  "health": 2,
+  "legacy": 14639,
+  "commercial": 11
+ },
+ "groups": {
+  "civic and health": {
+   "buildings": 97,
+   "avgFloorsBefore": 3.11,
+   "avgFloorsAfter": 1.36,
+   "floorAreaM2Before": 49730,
+   "floorAreaM2After": 23312
+  },
+  "hotels": {
+   "buildings": 6,
+   "avgFloorsBefore": 3.17,
+   "avgFloorsAfter": 2.0,
+   "floorAreaM2Before": 2873,
+   "floorAreaM2After": 1690
+  },
+  "industrial": {
+   "buildings": 87,
+   "avgFloorsBefore": 3.0,
+   "avgFloorsAfter": 1.0,
+   "floorAreaM2Before": 138384,
+   "floorAreaM2After": 46128
+  },
+  "religious": {
+   "buildings": 12,
+   "avgFloorsBefore": 3.0,
+   "avgFloorsAfter": 1.0,
+   "floorAreaM2Before": 9008,
+   "floorAreaM2After": 3003
+  },
+  "residential and other": {
+   "buildings": 17028,
+   "avgFloorsBefore": 1.22,
+   "avgFloorsAfter": 1.22,
+   "floorAreaM2Before": 1661855,
+   "floorAreaM2After": 1661855
+  },
+  "schools": {
+   "buildings": 324,
+   "avgFloorsBefore": 3.15,
+   "avgFloorsAfter": 1.25,
+   "floorAreaM2Before": 161952,
+   "floorAreaM2After": 82806
+  },
+  "shops": {
+   "buildings": 149,
+   "avgFloorsBefore": 3.22,
+   "avgFloorsAfter": 1.86,
+   "floorAreaM2Before": 91086,
+   "floorAreaM2After": 58305
+  }
+ },
+ "validation": {
+  "civic and health": {
+   "buildings": 4,
+   "meanErrorBefore": 1.75,
+   "meanErrorAfter": 1.75,
+   "meanAbsErrorBefore": 1.75,
+   "meanAbsErrorAfter": 1.75,
+   "exactBefore": 0.0,
+   "exactAfter": 0.0
+  },
+  "residential and other": {
+   "buildings": 1,
+   "meanErrorBefore": 1.0,
+   "meanErrorAfter": 1.0,
+   "meanAbsErrorBefore": 1.0,
+   "meanAbsErrorAfter": 1.0,
+   "exactBefore": 0.0,
+   "exactAfter": 0.0
+  },
+  "shops": {
+   "buildings": 1,
+   "meanErrorBefore": 1.0,
+   "meanErrorAfter": -2.0,
+   "meanAbsErrorBefore": 1.0,
+   "meanAbsErrorAfter": 2.0,
+   "exactBefore": 0.0,
+   "exactAfter": 0.0
+  },
+  "schools": {
+   "buildings": 1,
+   "meanErrorBefore": 1.0,
+   "meanErrorAfter": -1.0,
+   "meanAbsErrorBefore": 1.0,
+   "meanAbsErrorAfter": 1.0,
+   "exactBefore": 0.0,
+   "exactAfter": 0.0
+  }
+ },
+ "n": 17703,
+ "note": "Estimated floors per building from class, footprint, name and place-of-interest rules; mapped OSM / Overture floor counts and measured heights are kept as they are. Heights are not changed."
+}

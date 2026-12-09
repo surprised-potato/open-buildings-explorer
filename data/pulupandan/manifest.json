@@ -1,0 +1,70 @@
+{
+  "city": "Pulupandan",
+  "region": "Negros Occidental, Philippines",
+  "overture_release": "2026-11-18.0",
+  "generated_at": "2026-11-29T08:03:12.040482+00:00",
+  "bbox": [
+    122.752,
+    10.4647,
+    122.842,
+    10.6193
+  ],
+  "center": [
+    122.7961,
+    10.54088
+  ],
+  "counts": {
+    "buildings": 9513,
+    "buildings_measured": 0,
+    "buildings_floors": 10,
+    "buildings_estimated": 9503,
+    "roads": 483,
+    "base_features": 138,
+    "barangays": 20,
+    "pois_total": 355,
+    "pois_matched": 148,
+    "poi_sources": {
+      "osm": 90,
+      "overture": 58
+    },
+    "osm_pois": 156,
+    "osm_pois_matched": 90,
+    "buildings_with_pois": 118,
+    "buildings_classified": 9422,
+    "buildings_commercial": 160,
+    "buildings_mixed_use": 22,
+    "class_sources": {
+      "morph_residential": 3999,
+      "morph_ancillary": 1078,
+      "morph_rural": 200,
+      "ml_class": 105,
+      "overture": 140,
+      "osm_compound": 37,
+      "osm_landuse": 3789,
+      "overture_poi_nearest": 17,
+      "unknown": 92,
+      "name_keyword": 2,
+      "morph_industrial": 5,
+      "morph_arterial": 17,
+      "osm_poi_inside": 13,
+      "overture_poi_inside": 10,
+      "osm_poi_nearest": 9
+    },
+    "class_confidence": {
+      "inferred": 5404,
+      "verified": 203,
+      "medium": 3814,
+      "unknown": 92
+    }
+  },
+  "files": {
+    "buildings": "data/pulupandan/pulupandan_buildings.pmtiles",
+    "roads": "data/pulupandan/pulupandan_roads.pmtiles",
+    "base": "data/pulupandan/pulupandan_base.pmtiles",
+    "boundaries": "data/pulupandan/boundaries.geojson",
+    "building_pois": "data/pulupandan/building_pois.json",
+    "building_labels": "data/pulupandan/building_labels.geojson",
+    "barangay_analytics": "data/pulupandan/barangay_analytics.json",
+    "catchment_grid": "data/pulupandan/catchment_grid.json"
+  }
+}

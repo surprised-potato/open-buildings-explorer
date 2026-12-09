@@ -1,0 +1,87 @@
+{
+ "rules": [
+  "measured_floors",
+  "measured_height",
+  "name_single",
+  "poi_single",
+  "class_single",
+  "tiny_shop",
+  "shophouse",
+  "big_box",
+  "school",
+  "civic",
+  "health",
+  "higher_ed",
+  "fast_food",
+  "legacy",
+  "mall_keep",
+  "commercial"
+ ],
+ "ruleCounts": {
+  "name_single": 18,
+  "poi_single": 5,
+  "class_single": 1506,
+  "tiny_shop": 3,
+  "shophouse": 18,
+  "school": 280,
+  "civic": 53,
+  "health": 1,
+  "legacy": 16944,
+  "mall_keep": 2,
+  "commercial": 1
+ },
+ "groups": {
+  "civic and health": {
+   "buildings": 59,
+   "avgFloorsBefore": 3.07,
+   "avgFloorsAfter": 1.22,
+   "floorAreaM2Before": 25049,
+   "floorAreaM2After": 13942
+  },
+  "hotels": {
+   "buildings": 5,
+   "avgFloorsBefore": 3.2,
+   "avgFloorsAfter": 2.4,
+   "floorAreaM2Before": 10169,
+   "floorAreaM2After": 9877
+  },
+  "industrial": {
+   "buildings": 77,
+   "avgFloorsBefore": 3.0,
+   "avgFloorsAfter": 1.0,
+   "floorAreaM2Before": 140441,
+   "floorAreaM2After": 46814
+  },
+  "religious": {
+   "buildings": 12,
+   "avgFloorsBefore": 3.0,
+   "avgFloorsAfter": 1.0,
+   "floorAreaM2Before": 12057,
+   "floorAreaM2After": 4019
+  },
+  "residential and other": {
+   "buildings": 18368,
+   "avgFloorsBefore": 1.2,
+   "avgFloorsAfter": 1.2,
+   "floorAreaM2Before": 1673449,
+   "floorAreaM2After": 1673449
+  },
+  "schools": {
+   "buildings": 280,
+   "avgFloorsBefore": 3.28,
+   "avgFloorsAfter": 1.35,
+   "floorAreaM2Before": 187795,
+   "floorAreaM2After": 103722
+  },
+  "shops": {
+   "buildings": 30,
+   "avgFloorsBefore": 3.17,
+   "avgFloorsAfter": 1.87,
+   "floorAreaM2Before": 21194,
+   "floorAreaM2After": 12686
+  }
+ },
+ "validation": {},
+ "n": 18831,
+ "note": "Estimated floors per building from class, footprint, name and place-of-interest rules; mapped OSM / Overture floor counts and measured heights are kept as they are. Heights are not changed."
+}

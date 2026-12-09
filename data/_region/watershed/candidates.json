@@ -1,0 +1,8594 @@
+{
+  "meta": {
+    "region": "negros-occidental",
+    "eflow_reserve_pct": 20,
+    "caveat": "Pre-feasibility screening from 30 m FABDEM (CC BY-NC-SA 4.0) + GEDTM-30 cross-check and ERA5-Land rainfall (2005-2024), calibrated to the Imbang / Maragandang 2 DPWH-BRS daily Flow Duration Curve (R^2=0.952) and PAGASA La Granja rainfall. Site-specific stream gauging and geotechnical surveys are still required for detailed engineering."
+  },
+  "hydro": [
+    {
+      "id": "hydro-2065",
+      "kind": "hydro",
+      "reach_id": 2065,
+      "name": "Ilog River",
+      "lgu": "",
+      "coord": [
+        122.91028,
+        9.80472
+      ],
+      "tot_km2": 1187.9,
+      "head_m": 29.9,
+      "head_diff_m": 2.2,
+      "penstock_m": 94,
+      "q50": 35.3829,
+      "q80": 21.5176,
+      "q95": 12.4852,
+      "firm_kw": 2400,
+      "design_kw": 3946,
+      "gwh_yr": 19.36,
+      "grid_km": 1.28,
+      "dark_km": 1.83,
+      "dark_pop": 28,
+      "offgrid_fit": false,
+      "capex_m_php": 463.9,
+      "lcoe_php": 3.24,
+      "weir_coord": [
+        122.90917,
+        9.8025
+      ],
+      "weir_elev_m": 69.6,
+      "forebay_coord": [
+        122.90878,
+        9.80445
+      ],
+      "forebay_elev_m": 68.7,
+      "powerhouse_coord": [
+        122.90861,
+        9.80528
+      ],
+      "powerhouse_elev_m": 48.4,
+      "chosen_bank": "left",
+      "headrace_m": 248,
+      "penstock_diam_m": 2.4,
+      "penstock_tons": 25.0,
+      "gross_head_m": 21.2,
+      "net_head_m": 18.7,
+      "turbine": "Kaplan",
+      "road_km": 0.97,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2626",
+      "kind": "hydro",
+      "reach_id": 2626,
+      "name": "Bago River",
+      "lgu": "salvador-benedicto",
+      "coord": [
+        123.21972,
+        10.5325
+      ],
+      "tot_km2": 270.8,
+      "head_m": 26.2,
+      "head_diff_m": 1.9,
+      "penstock_m": 277,
+      "q50": 10.4204,
+      "q80": 6.3865,
+      "q95": 3.7308,
+      "firm_kw": 910,
+      "design_kw": 1485,
+      "gwh_yr": 7.28,
+      "grid_km": 14.18,
+      "dark_km": 0.38,
+      "dark_pop": 27,
+      "offgrid_fit": true,
+      "capex_m_php": 282.9,
+      "lcoe_php": 5.25,
+      "weir_coord": [
+        123.22528,
+        10.53083
+      ],
+      "weir_elev_m": 318.3,
+      "forebay_coord": [
+        123.21665,
+        10.52757
+      ],
+      "forebay_elev_m": 314.3,
+      "powerhouse_coord": [
+        123.21417,
+        10.52806
+      ],
+      "powerhouse_elev_m": 289.1,
+      "chosen_bank": "left",
+      "headrace_m": 1132,
+      "penstock_diam_m": 1.9,
+      "penstock_tons": 58.4,
+      "gross_head_m": 29.2,
+      "net_head_m": 23.9,
+      "turbine": "Kaplan",
+      "road_km": 1.8,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2645",
+      "kind": "hydro",
+      "reach_id": 2645,
+      "name": "Bago River",
+      "lgu": "murcia",
+      "coord": [
+        123.13806,
+        10.55361
+      ],
+      "tot_km2": 409.17,
+      "head_m": 22.9,
+      "head_diff_m": 1.6,
+      "penstock_m": 241,
+      "q50": 16.1138,
+      "q80": 9.9693,
+      "q95": 5.8613,
+      "firm_kw": 886,
+      "design_kw": 1432,
+      "gwh_yr": 7.02,
+      "grid_km": 7.43,
+      "dark_km": 3.5,
+      "dark_pop": 23,
+      "offgrid_fit": true,
+      "capex_m_php": 256.2,
+      "lcoe_php": 4.93,
+      "weir_coord": [
+        123.14528,
+        10.55861
+      ],
+      "weir_elev_m": 173.8,
+      "forebay_coord": [
+        123.13185,
+        10.55414
+      ],
+      "forebay_elev_m": 171.0,
+      "powerhouse_coord": [
+        123.12972,
+        10.55472
+      ],
+      "powerhouse_elev_m": 155.1,
+      "chosen_bank": "left",
+      "headrace_m": 1736,
+      "penstock_diam_m": 2.35,
+      "penstock_tons": 62.9,
+      "gross_head_m": 18.7,
+      "net_head_m": 14.9,
+      "turbine": "Kaplan",
+      "road_km": 0.26,
+      "scheme": "reach",
+      "conflicts": [
+        {
+          "project_id": "bago-3-hpp",
+          "project_name": "Bago 3 HPP",
+          "note": "inside the river stretch this project diverts"
+        }
+      ]
+    },
+    {
+      "id": "hydro-2203",
+      "kind": "hydro",
+      "reach_id": 2203,
+      "name": "Hilabangan River",
+      "lgu": "kabankalan",
+      "coord": [
+        122.92417,
+        9.95083
+      ],
+      "tot_km2": 340.91,
+      "head_m": 29.9,
+      "head_diff_m": 5.7,
+      "penstock_m": 288,
+      "q50": 9.1206,
+      "q80": 5.5576,
+      "q95": 3.2298,
+      "firm_kw": 809,
+      "design_kw": 1327,
+      "gwh_yr": 6.51,
+      "grid_km": 8.23,
+      "dark_km": 0.71,
+      "dark_pop": 36,
+      "offgrid_fit": true,
+      "capex_m_php": 255.2,
+      "lcoe_php": 5.3,
+      "weir_coord": [
+        122.92917,
+        9.94194
+      ],
+      "weir_elev_m": 128.5,
+      "forebay_coord": [
+        122.92085,
+        9.95713
+      ],
+      "forebay_elev_m": 123.9,
+      "powerhouse_coord": [
+        122.92083,
+        9.95972
+      ],
+      "powerhouse_elev_m": 98.1,
+      "chosen_bank": "left",
+      "headrace_m": 2149,
+      "penstock_diam_m": 1.8,
+      "penstock_tons": 57.5,
+      "gross_head_m": 30.4,
+      "net_head_m": 24.4,
+      "turbine": "Kaplan",
+      "road_km": 1.45,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2726",
+      "kind": "hydro",
+      "reach_id": 2726,
+      "name": "Himogaan River",
+      "lgu": "toboso",
+      "coord": [
+        123.35472,
+        10.7475
+      ],
+      "tot_km2": 181.86,
+      "head_m": 38.4,
+      "head_diff_m": 0.4,
+      "penstock_m": 659,
+      "q50": 7.8914,
+      "q80": 4.9522,
+      "q95": 2.9393,
+      "firm_kw": 815,
+      "design_kw": 1299,
+      "gwh_yr": 6.37,
+      "grid_km": 13.14,
+      "dark_km": 1.85,
+      "dark_pop": 22,
+      "offgrid_fit": true,
+      "capex_m_php": 282.4,
+      "lcoe_php": 5.99,
+      "weir_coord": [
+        123.35694,
+        10.73972
+      ],
+      "weir_elev_m": 157.5,
+      "forebay_coord": [
+        123.35667,
+        10.75436
+      ],
+      "forebay_elev_m": 152.0,
+      "powerhouse_coord": [
+        123.35083,
+        10.75583
+      ],
+      "powerhouse_elev_m": 120.7,
+      "chosen_bank": "right",
+      "headrace_m": 1824,
+      "penstock_diam_m": 1.65,
+      "penstock_tons": 120.7,
+      "gross_head_m": 36.8,
+      "net_head_m": 27.6,
+      "turbine": "Kaplan",
+      "road_km": 0.31,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2139",
+      "kind": "hydro",
+      "reach_id": 2139,
+      "name": "Reach #2139",
+      "lgu": "kabankalan",
+      "coord": [
+        122.96194,
+        9.89417
+      ],
+      "tot_km2": 99.71,
+      "head_m": 102.4,
+      "head_diff_m": 3.4,
+      "penstock_m": 576,
+      "q50": 2.5059,
+      "q80": 1.5353,
+      "q95": 0.8956,
+      "firm_kw": 715,
+      "design_kw": 1167,
+      "gwh_yr": 5.72,
+      "grid_km": 9.9,
+      "dark_km": 0.3,
+      "dark_pop": 24,
+      "offgrid_fit": true,
+      "capex_m_php": 239.4,
+      "lcoe_php": 5.66,
+      "weir_coord": [
+        122.95861,
+        9.88694
+      ],
+      "weir_elev_m": 363.0,
+      "forebay_coord": [
+        122.95892,
+        9.901
+      ],
+      "forebay_elev_m": 356.9,
+      "powerhouse_coord": [
+        122.96417,
+        9.90083
+      ],
+      "powerhouse_elev_m": 273.7,
+      "chosen_bank": "left",
+      "headrace_m": 1751,
+      "penstock_diam_m": 0.95,
+      "penstock_tons": 60.7,
+      "gross_head_m": 89.3,
+      "net_head_m": 78.1,
+      "turbine": "Francis",
+      "road_km": 0.59,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2701",
+      "kind": "hydro",
+      "reach_id": 2701,
+      "name": "Malogo River",
+      "lgu": "silay",
+      "coord": [
+        123.17639,
+        10.74694
+      ],
+      "tot_km2": 92.35,
+      "head_m": 34.6,
+      "head_diff_m": 5.0,
+      "penstock_m": 586,
+      "q50": 4.1811,
+      "q80": 2.7617,
+      "q95": 1.6937,
+      "firm_kw": 740,
+      "design_kw": 1120,
+      "gwh_yr": 5.49,
+      "grid_km": 11.71,
+      "dark_km": 0.72,
+      "dark_pop": 30,
+      "offgrid_fit": true,
+      "capex_m_php": 231.2,
+      "lcoe_php": 5.69,
+      "weir_coord": [
+        123.18083,
+        10.74083
+      ],
+      "weir_elev_m": 312.1,
+      "forebay_coord": [
+        123.17529,
+        10.74561
+      ],
+      "forebay_elev_m": 308.9,
+      "powerhouse_coord": [
+        123.17028,
+        10.7475
+      ],
+      "powerhouse_elev_m": 259.5,
+      "chosen_bank": "right",
+      "headrace_m": 902,
+      "penstock_diam_m": 1.2,
+      "penstock_tons": 78.0,
+      "gross_head_m": 52.6,
+      "net_head_m": 44.9,
+      "turbine": "Francis",
+      "road_km": 0.89,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2537",
+      "kind": "hydro",
+      "reach_id": 2537,
+      "name": "Bago River",
+      "lgu": "san-carlos",
+      "coord": [
+        123.25472,
+        10.51528
+      ],
+      "tot_km2": 100.27,
+      "head_m": 50.6,
+      "head_diff_m": 2.6,
+      "penstock_m": 558,
+      "q50": 3.1561,
+      "q80": 1.9132,
+      "q95": 1.1089,
+      "firm_kw": 476,
+      "design_kw": 785,
+      "gwh_yr": 3.85,
+      "grid_km": 17.37,
+      "dark_km": 0.47,
+      "dark_pop": 56,
+      "offgrid_fit": true,
+      "capex_m_php": 218.7,
+      "lcoe_php": 7.68,
+      "weir_coord": [
+        123.25639,
+        10.50917
+      ],
+      "weir_elev_m": 432.0,
+      "forebay_coord": [
+        123.2534,
+        10.5152
+      ],
+      "forebay_elev_m": 429.1,
+      "powerhouse_coord": [
+        123.24861,
+        10.51694
+      ],
+      "powerhouse_elev_m": 382.6,
+      "chosen_bank": "right",
+      "headrace_m": 835,
+      "penstock_diam_m": 1.05,
+      "penstock_tons": 65.0,
+      "gross_head_m": 49.4,
+      "net_head_m": 41.7,
+      "turbine": "Francis",
+      "road_km": 0.65,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2032",
+      "kind": "hydro",
+      "reach_id": 2032,
+      "name": "Matutinao River",
+      "lgu": "",
+      "coord": [
+        123.3725,
+        9.80528
+      ],
+      "tot_km2": 56.28,
+      "head_m": 99.3,
+      "head_diff_m": 7.3,
+      "penstock_m": 536,
+      "q50": 1.3774,
+      "q80": 0.8817,
+      "q95": 0.5302,
+      "firm_kw": 493,
+      "design_kw": 771,
+      "gwh_yr": 3.78,
+      "grid_km": 0.42,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 140.0,
+      "lcoe_php": 5.01,
+      "weir_coord": [
+        123.3775,
+        9.79972
+      ],
+      "weir_elev_m": 109.2,
+      "forebay_coord": [
+        123.36861,
+        9.80631
+      ],
+      "forebay_elev_m": 104.4,
+      "powerhouse_coord": [
+        123.36583,
+        9.81028
+      ],
+      "powerhouse_elev_m": 4.0,
+      "chosen_bank": "left",
+      "headrace_m": 1365,
+      "penstock_diam_m": 0.7,
+      "penstock_tons": 41.6,
+      "gross_head_m": 105.2,
+      "net_head_m": 93.8,
+      "turbine": "Francis",
+      "road_km": 0.16,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2717",
+      "kind": "hydro",
+      "reach_id": 2717,
+      "name": "Nasacub River",
+      "lgu": "silay",
+      "coord": [
+        123.1975,
+        10.72972
+      ],
+      "tot_km2": 39.97,
+      "head_m": 79.8,
+      "head_diff_m": 15.1,
+      "penstock_m": 472,
+      "q50": 1.8103,
+      "q80": 1.1969,
+      "q95": 0.7345,
+      "firm_kw": 451,
+      "design_kw": 682,
+      "gwh_yr": 3.35,
+      "grid_km": 14.46,
+      "dark_km": 2.53,
+      "dark_pop": 27,
+      "offgrid_fit": true,
+      "capex_m_php": 206.8,
+      "lcoe_php": 8.35,
+      "weir_coord": [
+        123.20639,
+        10.72861
+      ],
+      "weir_elev_m": 431.2,
+      "forebay_coord": [
+        123.19184,
+        10.73194
+      ],
+      "forebay_elev_m": 424.8,
+      "powerhouse_coord": [
+        123.18917,
+        10.73528
+      ],
+      "powerhouse_elev_m": 356.4,
+      "chosen_bank": "left",
+      "headrace_m": 1828,
+      "penstock_diam_m": 0.8,
+      "penstock_tons": 41.9,
+      "gross_head_m": 74.8,
+      "net_head_m": 63.2,
+      "turbine": "Francis",
+      "road_km": 1.96,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-1763",
+      "kind": "hydro",
+      "reach_id": 1763,
+      "name": "Sicopong River",
+      "lgu": "",
+      "coord": [
+        122.94139,
+        9.44083
+      ],
+      "tot_km2": 85.28,
+      "head_m": 46.2,
+      "head_diff_m": 7.1,
+      "penstock_m": 601,
+      "q50": 2.6474,
+      "q80": 1.6035,
+      "q95": 0.9272,
+      "firm_kw": 398,
+      "design_kw": 657,
+      "gwh_yr": 3.22,
+      "grid_km": 12.32,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 188.9,
+      "lcoe_php": 7.93,
+      "weir_coord": [
+        122.93806,
+        9.44639
+      ],
+      "weir_elev_m": 110.9,
+      "forebay_coord": [
+        122.94056,
+        9.43603
+      ],
+      "forebay_elev_m": 106.3,
+      "powerhouse_coord": [
+        122.94583,
+        9.4375
+      ],
+      "powerhouse_elev_m": 58.7,
+      "chosen_bank": "right",
+      "headrace_m": 1326,
+      "penstock_diam_m": 0.95,
+      "penstock_tons": 63.4,
+      "gross_head_m": 52.2,
+      "net_head_m": 41.6,
+      "turbine": "Francis",
+      "road_km": 0.64,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2491",
+      "kind": "hydro",
+      "reach_id": 2491,
+      "name": "Binalbagan River",
+      "lgu": "",
+      "coord": [
+        123.19694,
+        10.3425
+      ],
+      "tot_km2": 119.15,
+      "head_m": 35.9,
+      "head_diff_m": 1.7,
+      "penstock_m": 287,
+      "q50": 3.7346,
+      "q80": 2.2518,
+      "q95": 1.3003,
+      "firm_kw": 353,
+      "design_kw": 586,
+      "gwh_yr": 2.87,
+      "grid_km": 12.46,
+      "dark_km": 1.39,
+      "dark_pop": 22,
+      "offgrid_fit": true,
+      "capex_m_php": 176.5,
+      "lcoe_php": 8.32,
+      "weir_coord": [
+        123.20139,
+        10.3475
+      ],
+      "weir_elev_m": 277.1,
+      "forebay_coord": [
+        123.19332,
+        10.3405
+      ],
+      "forebay_elev_m": 272.5,
+      "powerhouse_coord": [
+        123.19417,
+        10.33806
+      ],
+      "powerhouse_elev_m": 244.0,
+      "chosen_bank": "right",
+      "headrace_m": 1318,
+      "penstock_diam_m": 1.15,
+      "penstock_tons": 36.6,
+      "gross_head_m": 33.1,
+      "net_head_m": 26.3,
+      "turbine": "Kaplan",
+      "road_km": 0.85,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-1778",
+      "kind": "hydro",
+      "reach_id": 1778,
+      "name": "Sicopong River",
+      "lgu": "",
+      "coord": [
+        122.94694,
+        9.46083
+      ],
+      "tot_km2": 69.51,
+      "head_m": 54.6,
+      "head_diff_m": 6.1,
+      "penstock_m": 302,
+      "q50": 2.1507,
+      "q80": 1.2915,
+      "q95": 0.7423,
+      "firm_kw": 332,
+      "design_kw": 553,
+      "gwh_yr": 2.71,
+      "grid_km": 12.2,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 174.1,
+      "lcoe_php": 8.68,
+      "weir_coord": [
+        122.94972,
+        9.46806
+      ],
+      "weir_elev_m": 213.4,
+      "forebay_coord": [
+        122.93985,
+        9.46074
+      ],
+      "forebay_elev_m": 208.1,
+      "powerhouse_coord": [
+        122.94028,
+        9.45806
+      ],
+      "powerhouse_elev_m": 162.4,
+      "chosen_bank": "right",
+      "headrace_m": 1517,
+      "penstock_diam_m": 0.9,
+      "penstock_tons": 30.2,
+      "gross_head_m": 51.0,
+      "net_head_m": 43.1,
+      "turbine": "Francis",
+      "road_km": 1.92,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2341",
+      "kind": "hydro",
+      "reach_id": 2341,
+      "name": "Guihulngan River",
+      "lgu": "",
+      "coord": [
+        123.22694,
+        10.15806
+      ],
+      "tot_km2": 38.53,
+      "head_m": 100.8,
+      "head_diff_m": 0.2,
+      "penstock_m": 969,
+      "q50": 1.045,
+      "q80": 0.6577,
+      "q95": 0.3911,
+      "firm_kw": 295,
+      "design_kw": 468,
+      "gwh_yr": 2.3,
+      "grid_km": 12.08,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 166.8,
+      "lcoe_php": 9.8,
+      "weir_coord": [
+        123.22028,
+        10.15917
+      ],
+      "weir_elev_m": 155.2,
+      "forebay_coord": [
+        123.22548,
+        10.15023
+      ],
+      "forebay_elev_m": 150.7,
+      "powerhouse_coord": [
+        123.23306,
+        10.15472
+      ],
+      "powerhouse_elev_m": 60.7,
+      "chosen_bank": "right",
+      "headrace_m": 1283,
+      "penstock_diam_m": 0.6,
+      "penstock_tons": 64.5,
+      "gross_head_m": 94.5,
+      "net_head_m": 75.1,
+      "turbine": "Francis",
+      "road_km": 0.45,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2995",
+      "kind": "hydro",
+      "reach_id": 2995,
+      "name": "Ulian River",
+      "lgu": "",
+      "coord": [
+        122.35806,
+        11.06861
+      ],
+      "tot_km2": 29.01,
+      "head_m": 76.7,
+      "head_diff_m": 4.4,
+      "penstock_m": 716,
+      "q50": 1.0955,
+      "q80": 0.7126,
+      "q95": 0.4326,
+      "firm_kw": 289,
+      "design_kw": 444,
+      "gwh_yr": 2.18,
+      "grid_km": 21.97,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 206.0,
+      "lcoe_php": 12.78,
+      "weir_coord": [
+        122.35139,
+        11.07139
+      ],
+      "weir_elev_m": 340.7,
+      "forebay_coord": [
+        122.35872,
+        11.06646
+      ],
+      "forebay_elev_m": 336.9,
+      "powerhouse_coord": [
+        122.36528,
+        11.06639
+      ],
+      "powerhouse_elev_m": 260.8,
+      "chosen_bank": "right",
+      "headrace_m": 1086,
+      "penstock_diam_m": 0.65,
+      "penstock_tons": 51.6,
+      "gross_head_m": 79.9,
+      "net_head_m": 68.0,
+      "turbine": "Francis",
+      "road_km": 4.22,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2667",
+      "kind": "hydro",
+      "reach_id": 2667,
+      "name": "Malogo River",
+      "lgu": "silay",
+      "coord": [
+        123.18639,
+        10.70361
+      ],
+      "tot_km2": 19.79,
+      "head_m": 91.8,
+      "head_diff_m": 0.3,
+      "penstock_m": 230,
+      "q50": 0.8957,
+      "q80": 0.5912,
+      "q95": 0.3624,
+      "firm_kw": 281,
+      "design_kw": 426,
+      "gwh_yr": 2.09,
+      "grid_km": 14.46,
+      "dark_km": 2.26,
+      "dark_pop": 27,
+      "offgrid_fit": true,
+      "capex_m_php": 170.6,
+      "lcoe_php": 11.04,
+      "weir_coord": [
+        123.19083,
+        10.69694
+      ],
+      "weir_elev_m": 535.3,
+      "forebay_coord": [
+        123.18695,
+        10.70956
+      ],
+      "forebay_elev_m": 529.6,
+      "powerhouse_coord": [
+        123.18528,
+        10.71083
+      ],
+      "powerhouse_elev_m": 447.2,
+      "chosen_bank": "right",
+      "headrace_m": 1642,
+      "penstock_diam_m": 0.6,
+      "penstock_tons": 15.3,
+      "gross_head_m": 88.1,
+      "net_head_m": 79.8,
+      "turbine": "Francis",
+      "road_km": 1.39,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-1846",
+      "kind": "hydro",
+      "reach_id": 1846,
+      "name": "Ginatilan River",
+      "lgu": "",
+      "coord": [
+        123.3375,
+        9.56917
+      ],
+      "tot_km2": 17.31,
+      "head_m": 140.3,
+      "head_diff_m": 1.4,
+      "penstock_m": 823,
+      "q50": 0.5663,
+      "q80": 0.3484,
+      "q95": 0.2039,
+      "firm_kw": 260,
+      "design_kw": 422,
+      "gwh_yr": 2.07,
+      "grid_km": 0.91,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 102.5,
+      "lcoe_php": 6.7,
+      "weir_coord": [
+        123.34694,
+        9.56972
+      ],
+      "weir_elev_m": 211.0,
+      "forebay_coord": [
+        123.33777,
+        9.57408
+      ],
+      "forebay_elev_m": 206.6,
+      "powerhouse_coord": [
+        123.33028,
+        9.57361
+      ],
+      "powerhouse_elev_m": 66.0,
+      "chosen_bank": "right",
+      "headrace_m": 1250,
+      "penstock_diam_m": 0.45,
+      "penstock_tons": 41.1,
+      "gross_head_m": 145.0,
+      "net_head_m": 124.9,
+      "turbine": "Pelton",
+      "road_km": 0.17,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-472",
+      "kind": "hydro",
+      "reach_id": 472,
+      "name": "Reach #472",
+      "lgu": "murcia",
+      "coord": [
+        123.16028,
+        10.63583
+      ],
+      "tot_km2": 5.74,
+      "head_m": 286.8,
+      "head_diff_m": 7.7,
+      "penstock_m": 1158,
+      "q50": 0.2602,
+      "q80": 0.1721,
+      "q95": 0.1056,
+      "firm_kw": 255,
+      "design_kw": 385,
+      "gwh_yr": 1.89,
+      "grid_km": 11.82,
+      "dark_km": 2.34,
+      "dark_pop": 22,
+      "offgrid_fit": true,
+      "capex_m_php": 156.8,
+      "lcoe_php": 11.22,
+      "weir_coord": [
+        123.16972,
+        10.63972
+      ],
+      "weir_elev_m": 806.5,
+      "forebay_coord": [
+        123.15699,
+        10.63778
+      ],
+      "forebay_elev_m": 801.0,
+      "powerhouse_coord": [
+        123.15528,
+        10.6275
+      ],
+      "powerhouse_elev_m": 517.4,
+      "chosen_bank": "right",
+      "headrace_m": 1577,
+      "penstock_diam_m": 0.3,
+      "penstock_tons": 38.6,
+      "gross_head_m": 289.1,
+      "net_head_m": 248.3,
+      "turbine": "Pelton",
+      "road_km": 1.18,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2663",
+      "kind": "hydro",
+      "reach_id": 2663,
+      "name": "Nasacub River",
+      "lgu": "silay",
+      "coord": [
+        123.2225,
+        10.69139
+      ],
+      "tot_km2": 17.93,
+      "head_m": 97.7,
+      "head_diff_m": 3.9,
+      "penstock_m": 406,
+      "q50": 0.812,
+      "q80": 0.5367,
+      "q95": 0.3293,
+      "firm_kw": 254,
+      "design_kw": 385,
+      "gwh_yr": 1.89,
+      "grid_km": 18.64,
+      "dark_km": 3.68,
+      "dark_pop": 47,
+      "offgrid_fit": true,
+      "capex_m_php": 186.2,
+      "lcoe_php": 13.32,
+      "weir_coord": [
+        123.22694,
+        10.68472
+      ],
+      "weir_elev_m": 683.2,
+      "forebay_coord": [
+        123.22158,
+        10.69576
+      ],
+      "forebay_elev_m": 677.9,
+      "powerhouse_coord": [
+        123.21806,
+        10.69694
+      ],
+      "powerhouse_elev_m": 592.7,
+      "chosen_bank": "right",
+      "headrace_m": 1523,
+      "penstock_diam_m": 0.55,
+      "penstock_tons": 24.8,
+      "gross_head_m": 90.5,
+      "net_head_m": 79.4,
+      "turbine": "Francis",
+      "road_km": 4.43,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2487",
+      "kind": "hydro",
+      "reach_id": 2487,
+      "name": "Reach #2487",
+      "lgu": "",
+      "coord": [
+        123.1825,
+        10.38028
+      ],
+      "tot_km2": 18.57,
+      "head_m": 120.4,
+      "head_diff_m": 1.5,
+      "penstock_m": 504,
+      "q50": 0.5942,
+      "q80": 0.3743,
+      "q95": 0.2227,
+      "firm_kw": 228,
+      "design_kw": 362,
+      "gwh_yr": 1.78,
+      "grid_km": 14.01,
+      "dark_km": 2.13,
+      "dark_pop": 45,
+      "offgrid_fit": true,
+      "capex_m_php": 161.5,
+      "lcoe_php": 12.26,
+      "weir_coord": [
+        123.1775,
+        10.38694
+      ],
+      "weir_elev_m": 524.6,
+      "forebay_coord": [
+        123.18804,
+        10.38034
+      ],
+      "forebay_elev_m": 519.2,
+      "powerhouse_coord": [
+        123.1875,
+        10.37583
+      ],
+      "powerhouse_elev_m": 406.4,
+      "chosen_bank": "left",
+      "headrace_m": 1531,
+      "penstock_diam_m": 0.45,
+      "penstock_tons": 25.2,
+      "gross_head_m": 118.2,
+      "net_head_m": 102.2,
+      "turbine": "Pelton",
+      "road_km": 0.44,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2039",
+      "kind": "hydro",
+      "reach_id": 2039,
+      "name": "Talaptap River",
+      "lgu": "",
+      "coord": [
+        123.05472,
+        9.74806
+      ],
+      "tot_km2": 45.45,
+      "head_m": 75.7,
+      "head_diff_m": 9.2,
+      "penstock_m": 434,
+      "q50": 1.1432,
+      "q80": 0.6999,
+      "q95": 0.4081,
+      "firm_kw": 214,
+      "design_kw": 349,
+      "gwh_yr": 1.71,
+      "grid_km": 10.45,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 135.3,
+      "lcoe_php": 10.7,
+      "weir_coord": [
+        123.05028,
+        9.75083
+      ],
+      "weir_elev_m": 278.5,
+      "forebay_coord": [
+        123.05705,
+        9.74573
+      ],
+      "forebay_elev_m": 274.8,
+      "powerhouse_coord": [
+        123.05972,
+        9.74861
+      ],
+      "powerhouse_elev_m": 218.2,
+      "chosen_bank": "right",
+      "headrace_m": 1046,
+      "penstock_diam_m": 0.65,
+      "penstock_tons": 31.3,
+      "gross_head_m": 60.3,
+      "net_head_m": 51.2,
+      "turbine": "Crossflow",
+      "road_km": 1.19,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2506",
+      "kind": "hydro",
+      "reach_id": 2506,
+      "name": "Reach #2506",
+      "lgu": "bago",
+      "coord": [
+        123.05472,
+        10.45639
+      ],
+      "tot_km2": 24.52,
+      "head_m": 79.5,
+      "head_diff_m": 0.8,
+      "penstock_m": 831,
+      "q50": 1.0515,
+      "q80": 0.6818,
+      "q95": 0.413,
+      "firm_kw": 213,
+      "design_kw": 328,
+      "gwh_yr": 1.61,
+      "grid_km": 4.76,
+      "dark_km": 2.88,
+      "dark_pop": 27,
+      "offgrid_fit": true,
+      "capex_m_php": 123.7,
+      "lcoe_php": 10.39,
+      "weir_coord": [
+        123.06306,
+        10.45417
+      ],
+      "weir_elev_m": 286.4,
+      "forebay_coord": [
+        123.04924,
+        10.44927
+      ],
+      "forebay_elev_m": 280.1,
+      "powerhouse_coord": [
+        123.04694,
+        10.45639
+      ],
+      "powerhouse_elev_m": 214.9,
+      "chosen_bank": "left",
+      "headrace_m": 1799,
+      "penstock_diam_m": 0.6,
+      "penstock_tons": 55.3,
+      "gross_head_m": 71.5,
+      "net_head_m": 52.3,
+      "turbine": "Crossflow",
+      "road_km": 0.13,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2204",
+      "kind": "hydro",
+      "reach_id": 2204,
+      "name": "Hilabangan River",
+      "lgu": "",
+      "coord": [
+        123.04694,
+        9.92472
+      ],
+      "tot_km2": 102.1,
+      "head_m": 32.4,
+      "head_diff_m": 1.0,
+      "penstock_m": 199,
+      "q50": 2.9229,
+      "q80": 1.7882,
+      "q95": 1.0423,
+      "firm_kw": 201,
+      "design_kw": 328,
+      "gwh_yr": 1.61,
+      "grid_km": 13.44,
+      "dark_km": 6.4,
+      "dark_pop": 25,
+      "offgrid_fit": true,
+      "capex_m_php": 150.3,
+      "lcoe_php": 12.62,
+      "weir_coord": [
+        123.05306,
+        9.92528
+      ],
+      "weir_elev_m": 331.8,
+      "forebay_coord": [
+        123.04254,
+        9.92388
+      ],
+      "forebay_elev_m": 328.1,
+      "powerhouse_coord": [
+        123.04139,
+        9.9225
+      ],
+      "powerhouse_elev_m": 307.4,
+      "chosen_bank": "right",
+      "headrace_m": 1302,
+      "penstock_diam_m": 1.0,
+      "penstock_tons": 22.1,
+      "gross_head_m": 24.4,
+      "net_head_m": 18.8,
+      "turbine": "Crossflow",
+      "road_km": 0.49,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-288",
+      "kind": "hydro",
+      "reach_id": 288,
+      "name": "Sicaba River",
+      "lgu": "cadiz",
+      "coord": [
+        123.22139,
+        10.80583
+      ],
+      "tot_km2": 5.14,
+      "head_m": 259.9,
+      "head_diff_m": 3.7,
+      "penstock_m": 662,
+      "q50": 0.2329,
+      "q80": 0.1538,
+      "q95": 0.0943,
+      "firm_kw": 209,
+      "design_kw": 317,
+      "gwh_yr": 1.56,
+      "grid_km": 13.46,
+      "dark_km": 5.35,
+      "dark_pop": 35,
+      "offgrid_fit": true,
+      "capex_m_php": 157.1,
+      "lcoe_php": 13.62,
+      "weir_coord": [
+        123.22972,
+        10.80306
+      ],
+      "weir_elev_m": 835.2,
+      "forebay_coord": [
+        123.21552,
+        10.80185
+      ],
+      "forebay_elev_m": 829.1,
+      "powerhouse_coord": [
+        123.21361,
+        10.8075
+      ],
+      "powerhouse_elev_m": 584.8,
+      "chosen_bank": "left",
+      "headrace_m": 1744,
+      "penstock_diam_m": 0.3,
+      "penstock_tons": 22.0,
+      "gross_head_m": 250.4,
+      "net_head_m": 228.1,
+      "turbine": "Pelton",
+      "road_km": 3.6,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2466",
+      "kind": "hydro",
+      "reach_id": 2466,
+      "name": "Binalbagan River",
+      "lgu": "",
+      "coord": [
+        123.21528,
+        10.34806
+      ],
+      "tot_km2": 73.97,
+      "head_m": 33.6,
+      "head_diff_m": 0.2,
+      "penstock_m": 557,
+      "q50": 2.3041,
+      "q80": 1.3675,
+      "q95": 0.7807,
+      "firm_kw": 177,
+      "design_kw": 298,
+      "gwh_yr": 1.46,
+      "grid_km": 10.36,
+      "dark_km": 3.43,
+      "dark_pop": 22,
+      "offgrid_fit": true,
+      "capex_m_php": 148.6,
+      "lcoe_php": 13.76,
+      "weir_coord": [
+        123.22194,
+        10.35583
+      ],
+      "weir_elev_m": 325.9,
+      "forebay_coord": [
+        123.20717,
+        10.35271
+      ],
+      "forebay_elev_m": 321.1,
+      "powerhouse_coord": [
+        123.20528,
+        10.34806
+      ],
+      "powerhouse_elev_m": 293.9,
+      "chosen_bank": "right",
+      "headrace_m": 1851,
+      "penstock_diam_m": 0.9,
+      "penstock_tons": 55.6,
+      "gross_head_m": 32.0,
+      "net_head_m": 21.7,
+      "turbine": "Crossflow",
+      "road_km": 0.19,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2009",
+      "kind": "hydro",
+      "reach_id": 2009,
+      "name": "Tabangan River",
+      "lgu": "sipalay",
+      "coord": [
+        122.56028,
+        9.7425
+      ],
+      "tot_km2": 45.37,
+      "head_m": 52.4,
+      "head_diff_m": 2.9,
+      "penstock_m": 185,
+      "q50": 1.4475,
+      "q80": 0.8544,
+      "q95": 0.4852,
+      "firm_kw": 175,
+      "design_kw": 297,
+      "gwh_yr": 1.46,
+      "grid_km": 16.31,
+      "dark_km": 0.94,
+      "dark_pop": 31,
+      "offgrid_fit": true,
+      "capex_m_php": 143.1,
+      "lcoe_php": 13.25,
+      "weir_coord": [
+        122.56139,
+        9.74472
+      ],
+      "weir_elev_m": 145.3,
+      "forebay_coord": [
+        122.55923,
+        9.74242
+      ],
+      "forebay_elev_m": 143.9,
+      "powerhouse_coord": [
+        122.55972,
+        9.74083
+      ],
+      "powerhouse_elev_m": 107.7,
+      "chosen_bank": "right",
+      "headrace_m": 390,
+      "penstock_diam_m": 0.75,
+      "penstock_tons": 15.4,
+      "gross_head_m": 37.6,
+      "net_head_m": 34.4,
+      "turbine": "Crossflow",
+      "road_km": 1.58,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2233",
+      "kind": "hydro",
+      "reach_id": 2233,
+      "name": "Reach #2233",
+      "lgu": "",
+      "coord": [
+        123.00361,
+        9.95861
+      ],
+      "tot_km2": 19.44,
+      "head_m": 106.7,
+      "head_diff_m": 0.2,
+      "penstock_m": 904,
+      "q50": 0.5904,
+      "q80": 0.3601,
+      "q95": 0.2095,
+      "firm_kw": 181,
+      "design_kw": 297,
+      "gwh_yr": 1.46,
+      "grid_km": 16.58,
+      "dark_km": 0.4,
+      "dark_pop": 25,
+      "offgrid_fit": true,
+      "capex_m_php": 168.3,
+      "lcoe_php": 15.59,
+      "weir_coord": [
+        123.01194,
+        9.96306
+      ],
+      "weir_elev_m": 447.7,
+      "forebay_coord": [
+        123.00283,
+        9.95634
+      ],
+      "forebay_elev_m": 442.8,
+      "powerhouse_coord": [
+        122.99528,
+        9.95306
+      ],
+      "powerhouse_elev_m": 339.9,
+      "chosen_bank": "left",
+      "headrace_m": 1396,
+      "penstock_diam_m": 0.45,
+      "penstock_tons": 45.1,
+      "gross_head_m": 107.8,
+      "net_head_m": 84.2,
+      "turbine": "Francis",
+      "road_km": 0.35,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-1917",
+      "kind": "hydro",
+      "reach_id": 1917,
+      "name": "Reach #1917",
+      "lgu": "",
+      "coord": [
+        122.95472,
+        9.69694
+      ],
+      "tot_km2": 49.91,
+      "head_m": 44.0,
+      "head_diff_m": 0.2,
+      "penstock_m": 597,
+      "q50": 1.458,
+      "q80": 0.8882,
+      "q95": 0.5158,
+      "firm_kw": 173,
+      "design_kw": 284,
+      "gwh_yr": 1.39,
+      "grid_km": 1.65,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 86.2,
+      "lcoe_php": 8.39,
+      "weir_coord": [
+        122.9525,
+        9.69139
+      ],
+      "weir_elev_m": 157.6,
+      "forebay_coord": [
+        122.95788,
+        9.69607
+      ],
+      "forebay_elev_m": 154.5,
+      "powerhouse_coord": [
+        122.95861,
+        9.70139
+      ],
+      "powerhouse_elev_m": 115.9,
+      "chosen_bank": "right",
+      "headrace_m": 881,
+      "penstock_diam_m": 0.75,
+      "penstock_tons": 49.7,
+      "gross_head_m": 41.7,
+      "net_head_m": 32.7,
+      "turbine": "Crossflow",
+      "road_km": 0.39,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2157",
+      "kind": "hydro",
+      "reach_id": 2157,
+      "name": "Hilabangan River",
+      "lgu": "kabankalan",
+      "coord": [
+        122.97028,
+        9.91639
+      ],
+      "tot_km2": 116.87,
+      "head_m": 27.5,
+      "head_diff_m": 5.2,
+      "penstock_m": 162,
+      "q50": 2.9347,
+      "q80": 1.7944,
+      "q95": 1.0452,
+      "firm_kw": 170,
+      "design_kw": 278,
+      "gwh_yr": 1.36,
+      "grid_km": 11.56,
+      "dark_km": 0.41,
+      "dark_pop": 26,
+      "offgrid_fit": true,
+      "capex_m_php": 128.2,
+      "lcoe_php": 12.74,
+      "weir_coord": [
+        122.97028,
+        9.91194
+      ],
+      "weir_elev_m": 203.3,
+      "forebay_coord": [
+        122.9692,
+        9.91928
+      ],
+      "forebay_elev_m": 200.2,
+      "powerhouse_coord": [
+        122.97028,
+        9.92028
+      ],
+      "powerhouse_elev_m": 182.8,
+      "chosen_bank": "left",
+      "headrace_m": 924,
+      "penstock_diam_m": 1.0,
+      "penstock_tons": 18.0,
+      "gross_head_m": 20.5,
+      "net_head_m": 15.9,
+      "turbine": "Crossflow",
+      "road_km": 0.91,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-1901",
+      "kind": "hydro",
+      "reach_id": 1901,
+      "name": "Reach #1901",
+      "lgu": "",
+      "coord": [
+        123.36361,
+        9.63694
+      ],
+      "tot_km2": 7.75,
+      "head_m": 199.7,
+      "head_diff_m": 1.7,
+      "penstock_m": 805,
+      "q50": 0.2534,
+      "q80": 0.1558,
+      "q95": 0.0911,
+      "firm_kw": 163,
+      "design_kw": 266,
+      "gwh_yr": 1.3,
+      "grid_km": 3.21,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 91.0,
+      "lcoe_php": 9.47,
+      "weir_coord": [
+        123.37028,
+        9.63528
+      ],
+      "weir_elev_m": 342.5,
+      "forebay_coord": [
+        123.36153,
+        9.63641
+      ],
+      "forebay_elev_m": 338.7,
+      "powerhouse_coord": [
+        123.36083,
+        9.64361
+      ],
+      "powerhouse_elev_m": 139.5,
+      "chosen_bank": "left",
+      "headrace_m": 1084,
+      "penstock_diam_m": 0.3,
+      "penstock_tons": 26.8,
+      "gross_head_m": 203.0,
+      "net_head_m": 175.9,
+      "turbine": "Pelton",
+      "road_km": 1.0,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-1923",
+      "kind": "hydro",
+      "reach_id": 1923,
+      "name": "Reach #1923",
+      "lgu": "",
+      "coord": [
+        123.33083,
+        9.64861
+      ],
+      "tot_km2": 51.14,
+      "head_m": 49.9,
+      "head_diff_m": 19.7,
+      "penstock_m": 707,
+      "q50": 1.4011,
+      "q80": 0.8763,
+      "q95": 0.5189,
+      "firm_kw": 163,
+      "design_kw": 261,
+      "gwh_yr": 1.28,
+      "grid_km": 0.03,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 90.0,
+      "lcoe_php": 9.51,
+      "weir_coord": [
+        123.33972,
+        9.65194
+      ],
+      "weir_elev_m": 50.0,
+      "forebay_coord": [
+        123.32665,
+        9.65296
+      ],
+      "forebay_elev_m": 44.4,
+      "powerhouse_coord": [
+        123.32194,
+        9.64861
+      ],
+      "powerhouse_elev_m": 4.2,
+      "chosen_bank": "right",
+      "headrace_m": 1610,
+      "penstock_diam_m": 0.7,
+      "penstock_tons": 54.9,
+      "gross_head_m": 45.8,
+      "net_head_m": 31.2,
+      "turbine": "Crossflow",
+      "road_km": 0.21,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2251",
+      "kind": "hydro",
+      "reach_id": 2251,
+      "name": "Hilabangan River",
+      "lgu": "",
+      "coord": [
+        123.08417,
+        9.97694
+      ],
+      "tot_km2": 30.9,
+      "head_m": 53.7,
+      "head_diff_m": 5.4,
+      "penstock_m": 327,
+      "q50": 0.9602,
+      "q80": 0.6183,
+      "q95": 0.373,
+      "firm_kw": 167,
+      "design_kw": 259,
+      "gwh_yr": 1.27,
+      "grid_km": 10.92,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 141.2,
+      "lcoe_php": 15.04,
+      "weir_coord": [
+        123.08583,
+        9.98472
+      ],
+      "weir_elev_m": 499.9,
+      "forebay_coord": [
+        123.08451,
+        9.96957
+      ],
+      "forebay_elev_m": 493.3,
+      "powerhouse_coord": [
+        123.08194,
+        9.96806
+      ],
+      "powerhouse_elev_m": 443.8,
+      "chosen_bank": "left",
+      "headrace_m": 1894,
+      "penstock_diam_m": 0.6,
+      "penstock_tons": 21.8,
+      "gross_head_m": 56.1,
+      "net_head_m": 45.3,
+      "turbine": "Crossflow",
+      "road_km": 0.45,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2074",
+      "kind": "hydro",
+      "reach_id": 2074,
+      "name": "Mambalod Creek",
+      "lgu": "kabankalan",
+      "coord": [
+        122.82028,
+        9.82139
+      ],
+      "tot_km2": 31.55,
+      "head_m": 54.0,
+      "head_diff_m": 0.9,
+      "penstock_m": 562,
+      "q50": 0.9912,
+      "q80": 0.5737,
+      "q95": 0.321,
+      "firm_kw": 144,
+      "design_kw": 249,
+      "gwh_yr": 1.22,
+      "grid_km": 7.59,
+      "dark_km": 0.21,
+      "dark_pop": 36,
+      "offgrid_fit": true,
+      "capex_m_php": 127.2,
+      "lcoe_php": 14.1,
+      "weir_coord": [
+        122.81028,
+        9.81861
+      ],
+      "weir_elev_m": 100.8,
+      "forebay_coord": [
+        122.82539,
+        9.8152
+      ],
+      "forebay_elev_m": 94.1,
+      "powerhouse_coord": [
+        122.82917,
+        9.81861
+      ],
+      "powerhouse_elev_m": 44.2,
+      "chosen_bank": "right",
+      "headrace_m": 1902,
+      "penstock_diam_m": 0.6,
+      "penstock_tons": 37.4,
+      "gross_head_m": 56.6,
+      "net_head_m": 42.1,
+      "turbine": "Crossflow",
+      "road_km": 0.56,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-1927",
+      "kind": "hydro",
+      "reach_id": 1927,
+      "name": "Reach #1927",
+      "lgu": "",
+      "coord": [
+        123.48472,
+        9.6575
+      ],
+      "tot_km2": 12.64,
+      "head_m": 152.2,
+      "head_diff_m": 12.1,
+      "penstock_m": 591,
+      "q50": 0.3097,
+      "q80": 0.2021,
+      "q95": 0.123,
+      "firm_kw": 158,
+      "design_kw": 242,
+      "gwh_yr": 1.19,
+      "grid_km": 7.48,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 116.6,
+      "lcoe_php": 13.25,
+      "weir_coord": [
+        123.47583,
+        9.66028
+      ],
+      "weir_elev_m": 154.8,
+      "forebay_coord": [
+        123.48789,
+        9.65678
+      ],
+      "forebay_elev_m": 149.4,
+      "powerhouse_coord": [
+        123.49306,
+        9.65528
+      ],
+      "powerhouse_elev_m": 6.6,
+      "chosen_bank": "left",
+      "headrace_m": 1543,
+      "penstock_diam_m": 0.35,
+      "penstock_tons": 23.0,
+      "gross_head_m": 148.2,
+      "net_head_m": 131.0,
+      "turbine": "Pelton",
+      "road_km": 0.1,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2315",
+      "kind": "hydro",
+      "reach_id": 2315,
+      "name": "Reach #2315",
+      "lgu": "binalbagan",
+      "coord": [
+        123.04861,
+        10.12028
+      ],
+      "tot_km2": 15.11,
+      "head_m": 104.2,
+      "head_diff_m": 1.3,
+      "penstock_m": 578,
+      "q50": 0.4546,
+      "q80": 0.2699,
+      "q95": 0.154,
+      "firm_kw": 142,
+      "design_kw": 239,
+      "gwh_yr": 1.17,
+      "grid_km": 17.39,
+      "dark_km": 0.58,
+      "dark_pop": 53,
+      "offgrid_fit": true,
+      "capex_m_php": 163.9,
+      "lcoe_php": 18.94,
+      "weir_coord": [
+        123.05694,
+        10.1175
+      ],
+      "weir_elev_m": 307.3,
+      "forebay_coord": [
+        123.04556,
+        10.12165
+      ],
+      "forebay_elev_m": 302.1,
+      "powerhouse_coord": [
+        123.04028,
+        10.12194
+      ],
+      "powerhouse_elev_m": 201.1,
+      "chosen_bank": "right",
+      "headrace_m": 1488,
+      "penstock_diam_m": 0.4,
+      "penstock_tons": 25.7,
+      "gross_head_m": 106.2,
+      "net_head_m": 88.2,
+      "turbine": "Francis",
+      "road_km": 0.37,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2541",
+      "kind": "hydro",
+      "reach_id": 2541,
+      "name": "Reach #2541",
+      "lgu": "murcia",
+      "coord": [
+        123.07472,
+        10.54583
+      ],
+      "tot_km2": 23.12,
+      "head_m": 61.3,
+      "head_diff_m": 2.2,
+      "penstock_m": 469,
+      "q50": 0.9206,
+      "q80": 0.5817,
+      "q95": 0.3465,
+      "firm_kw": 147,
+      "design_kw": 233,
+      "gwh_yr": 1.14,
+      "grid_km": 0.62,
+      "dark_km": 2.07,
+      "dark_pop": 23,
+      "offgrid_fit": false,
+      "capex_m_php": 89.0,
+      "lcoe_php": 10.55,
+      "weir_coord": [
+        123.07972,
+        10.53861
+      ],
+      "weir_elev_m": 138.8,
+      "forebay_coord": [
+        123.07114,
+        10.55051
+      ],
+      "forebay_elev_m": 132.4,
+      "powerhouse_coord": [
+        123.07139,
+        10.55472
+      ],
+      "powerhouse_elev_m": 84.3,
+      "chosen_bank": "left",
+      "headrace_m": 1817,
+      "penstock_diam_m": 0.6,
+      "penstock_tons": 31.2,
+      "gross_head_m": 54.5,
+      "net_head_m": 42.5,
+      "turbine": "Crossflow",
+      "road_km": 0.17,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-1608",
+      "kind": "hydro",
+      "reach_id": 1608,
+      "name": "Reach #1608",
+      "lgu": "",
+      "coord": [
+        122.93972,
+        9.48639
+      ],
+      "tot_km2": 9.2,
+      "head_m": 142.6,
+      "head_diff_m": 6.9,
+      "penstock_m": 585,
+      "q50": 0.2819,
+      "q80": 0.1651,
+      "q95": 0.0931,
+      "firm_kw": 129,
+      "design_kw": 221,
+      "gwh_yr": 1.08,
+      "grid_km": 11.07,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 129.4,
+      "lcoe_php": 16.2,
+      "weir_coord": [
+        122.94306,
+        9.49583
+      ],
+      "weir_elev_m": 382.9,
+      "forebay_coord": [
+        122.94897,
+        9.48608
+      ],
+      "forebay_elev_m": 377.9,
+      "powerhouse_coord": [
+        122.94861,
+        9.48083
+      ],
+      "powerhouse_elev_m": 236.9,
+      "chosen_bank": "left",
+      "headrace_m": 1415,
+      "penstock_diam_m": 0.35,
+      "penstock_tons": 22.7,
+      "gross_head_m": 146.0,
+      "net_head_m": 131.3,
+      "turbine": "Pelton",
+      "road_km": 2.35,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2046",
+      "kind": "hydro",
+      "reach_id": 2046,
+      "name": "Reach #2046",
+      "lgu": "",
+      "coord": [
+        123.40083,
+        9.79528
+      ],
+      "tot_km2": 10.59,
+      "head_m": 177.2,
+      "head_diff_m": 12.0,
+      "penstock_m": 752,
+      "q50": 0.2551,
+      "q80": 0.1599,
+      "q95": 0.0948,
+      "firm_kw": 134,
+      "design_kw": 215,
+      "gwh_yr": 1.05,
+      "grid_km": 3.57,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 93.7,
+      "lcoe_php": 12.07,
+      "weir_coord": [
+        123.40861,
+        9.79639
+      ],
+      "weir_elev_m": 435.0,
+      "forebay_coord": [
+        123.39687,
+        9.79433
+      ],
+      "forebay_elev_m": 429.9,
+      "powerhouse_coord": [
+        123.39361,
+        9.80028
+      ],
+      "powerhouse_elev_m": 266.9,
+      "chosen_bank": "left",
+      "headrace_m": 1463,
+      "penstock_diam_m": 0.3,
+      "penstock_tons": 25.0,
+      "gross_head_m": 168.1,
+      "net_head_m": 141.0,
+      "turbine": "Pelton",
+      "road_km": 0.17,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2259",
+      "kind": "hydro",
+      "reach_id": 2259,
+      "name": "Reach #2259",
+      "lgu": "",
+      "coord": [
+        123.51694,
+        10.0225
+      ],
+      "tot_km2": 23.42,
+      "head_m": 68.1,
+      "head_diff_m": 3.2,
+      "penstock_m": 512,
+      "q50": 0.6755,
+      "q80": 0.4441,
+      "q95": 0.2716,
+      "firm_kw": 138,
+      "design_kw": 210,
+      "gwh_yr": 1.03,
+      "grid_km": 3.54,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 95.7,
+      "lcoe_php": 12.57,
+      "weir_coord": [
+        123.52139,
+        10.01583
+      ],
+      "weir_elev_m": 159.4,
+      "forebay_coord": [
+        123.50953,
+        10.02069
+      ],
+      "forebay_elev_m": 153.9,
+      "powerhouse_coord": [
+        123.50917,
+        10.02528
+      ],
+      "powerhouse_elev_m": 93.6,
+      "chosen_bank": "left",
+      "headrace_m": 1575,
+      "penstock_diam_m": 0.5,
+      "penstock_tons": 28.4,
+      "gross_head_m": 65.8,
+      "net_head_m": 52.1,
+      "turbine": "Crossflow",
+      "road_km": 0.13,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2071",
+      "kind": "hydro",
+      "reach_id": 2071,
+      "name": "Reach #2071",
+      "lgu": "",
+      "coord": [
+        123.38139,
+        9.83194
+      ],
+      "tot_km2": 31.58,
+      "head_m": 60.3,
+      "head_diff_m": 6.7,
+      "penstock_m": 899,
+      "q50": 0.7681,
+      "q80": 0.4925,
+      "q95": 0.2965,
+      "firm_kw": 133,
+      "design_kw": 207,
+      "gwh_yr": 1.02,
+      "grid_km": 0.26,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 81.0,
+      "lcoe_php": 10.74,
+      "weir_coord": [
+        123.38972,
+        9.82639
+      ],
+      "weir_elev_m": 65.5,
+      "forebay_coord": [
+        123.3796,
+        9.83106
+      ],
+      "forebay_elev_m": 60.7,
+      "powerhouse_coord": [
+        123.37139,
+        9.83083
+      ],
+      "powerhouse_elev_m": 4.0,
+      "chosen_bank": "right",
+      "headrace_m": 1371,
+      "penstock_diam_m": 0.55,
+      "penstock_tons": 54.9,
+      "gross_head_m": 61.5,
+      "net_head_m": 45.2,
+      "turbine": "Crossflow",
+      "road_km": 0.22,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2264",
+      "kind": "hydro",
+      "reach_id": 2264,
+      "name": "Suay River",
+      "lgu": "himamaylan",
+      "coord": [
+        122.91472,
+        10.00639
+      ],
+      "tot_km2": 30.58,
+      "head_m": 51.5,
+      "head_diff_m": 1.0,
+      "penstock_m": 326,
+      "q50": 0.9494,
+      "q80": 0.6101,
+      "q95": 0.3676,
+      "firm_kw": 130,
+      "design_kw": 202,
+      "gwh_yr": 0.99,
+      "grid_km": 7.31,
+      "dark_km": 1.12,
+      "dark_pop": 41,
+      "offgrid_fit": true,
+      "capex_m_php": 116.1,
+      "lcoe_php": 15.85,
+      "weir_coord": [
+        122.92028,
+        10.01361
+      ],
+      "weir_elev_m": 172.3,
+      "forebay_coord": [
+        122.90849,
+        10.00486
+      ],
+      "forebay_elev_m": 166.0,
+      "powerhouse_coord": [
+        122.90861,
+        10.00194
+      ],
+      "powerhouse_elev_m": 126.3,
+      "chosen_bank": "right",
+      "headrace_m": 1811,
+      "penstock_diam_m": 0.6,
+      "penstock_tons": 21.7,
+      "gross_head_m": 46.0,
+      "net_head_m": 35.6,
+      "turbine": "Crossflow",
+      "road_km": 1.17,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2205",
+      "kind": "hydro",
+      "reach_id": 2205,
+      "name": "Reach #2205",
+      "lgu": "cauayan",
+      "coord": [
+        122.50639,
+        9.9525
+      ],
+      "tot_km2": 28.53,
+      "head_m": 49.7,
+      "head_diff_m": 4.0,
+      "penstock_m": 255,
+      "q50": 0.8774,
+      "q80": 0.557,
+      "q95": 0.3325,
+      "firm_kw": 126,
+      "design_kw": 199,
+      "gwh_yr": 0.98,
+      "grid_km": 2.9,
+      "dark_km": 0.62,
+      "dark_pop": 21,
+      "offgrid_fit": false,
+      "capex_m_php": 75.8,
+      "lcoe_php": 10.46,
+      "weir_coord": [
+        122.50528,
+        9.94861
+      ],
+      "weir_elev_m": 68.2,
+      "forebay_coord": [
+        122.50643,
+        9.95529
+      ],
+      "forebay_elev_m": 65.2,
+      "powerhouse_coord": [
+        122.50417,
+        9.95583
+      ],
+      "powerhouse_elev_m": 22.9,
+      "chosen_bank": "right",
+      "headrace_m": 844,
+      "penstock_diam_m": 0.55,
+      "penstock_tons": 15.6,
+      "gross_head_m": 45.3,
+      "net_head_m": 38.0,
+      "turbine": "Crossflow",
+      "road_km": 0.96,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2283",
+      "kind": "hydro",
+      "reach_id": 2283,
+      "name": "Reach #2283",
+      "lgu": "",
+      "coord": [
+        123.0625,
+        10.06417
+      ],
+      "tot_km2": 7.78,
+      "head_m": 164.5,
+      "head_diff_m": 0.4,
+      "penstock_m": 423,
+      "q50": 0.2363,
+      "q80": 0.1438,
+      "q95": 0.0835,
+      "firm_kw": 121,
+      "design_kw": 199,
+      "gwh_yr": 0.98,
+      "grid_km": 16.56,
+      "dark_km": 1.3,
+      "dark_pop": 23,
+      "offgrid_fit": true,
+      "capex_m_php": 154.8,
+      "lcoe_php": 21.35,
+      "weir_coord": [
+        123.06861,
+        10.06028
+      ],
+      "weir_elev_m": 620.1,
+      "forebay_coord": [
+        123.05645,
+        10.06429
+      ],
+      "forebay_elev_m": 614.6,
+      "powerhouse_coord": [
+        123.05694,
+        10.06806
+      ],
+      "powerhouse_elev_m": 462.8,
+      "chosen_bank": "left",
+      "headrace_m": 1572,
+      "penstock_diam_m": 0.3,
+      "penstock_tons": 14.1,
+      "gross_head_m": 157.3,
+      "net_head_m": 141.2,
+      "turbine": "Pelton",
+      "road_km": 2.47,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-1985",
+      "kind": "hydro",
+      "reach_id": 1985,
+      "name": "Tulong River",
+      "lgu": "candoni",
+      "coord": [
+        122.63917,
+        9.6725
+      ],
+      "tot_km2": 55.42,
+      "head_m": 25.6,
+      "head_diff_m": 6.1,
+      "penstock_m": 435,
+      "q50": 1.7125,
+      "q80": 0.909,
+      "q95": 0.4733,
+      "firm_kw": 105,
+      "design_kw": 198,
+      "gwh_yr": 0.97,
+      "grid_km": 23.99,
+      "dark_km": 3.57,
+      "dark_pop": 131,
+      "offgrid_fit": true,
+      "capex_m_php": 197.2,
+      "lcoe_php": 27.48,
+      "weir_coord": [
+        122.64139,
+        9.67917
+      ],
+      "weir_elev_m": 325.3,
+      "forebay_coord": [
+        122.63897,
+        9.666
+      ],
+      "forebay_elev_m": 321.1,
+      "powerhouse_coord": [
+        122.63583,
+        9.66361
+      ],
+      "powerhouse_elev_m": 297.4,
+      "chosen_bank": "left",
+      "headrace_m": 1667,
+      "penstock_diam_m": 0.8,
+      "penstock_tons": 38.6,
+      "gross_head_m": 27.9,
+      "net_head_m": 19.4,
+      "turbine": "Crossflow",
+      "road_km": 3.08,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2795",
+      "kind": "hydro",
+      "reach_id": 2795,
+      "name": "Hanticon Creek",
+      "lgu": "sagay",
+      "coord": [
+        123.35694,
+        10.82639
+      ],
+      "tot_km2": 39.75,
+      "head_m": 36.4,
+      "head_diff_m": 0.1,
+      "penstock_m": 242,
+      "q50": 1.6203,
+      "q80": 1.0199,
+      "q95": 0.6066,
+      "firm_kw": 123,
+      "design_kw": 195,
+      "gwh_yr": 0.96,
+      "grid_km": 4.57,
+      "dark_km": 0.39,
+      "dark_pop": 24,
+      "offgrid_fit": true,
+      "capex_m_php": 100.7,
+      "lcoe_php": 14.18,
+      "weir_coord": [
+        123.35139,
+        10.82028
+      ],
+      "weir_elev_m": 73.3,
+      "forebay_coord": [
+        123.35832,
+        10.83261
+      ],
+      "forebay_elev_m": 69.2,
+      "powerhouse_coord": [
+        123.36028,
+        10.83361
+      ],
+      "powerhouse_elev_m": 46.1,
+      "chosen_bank": "left",
+      "headrace_m": 1754,
+      "penstock_diam_m": 0.75,
+      "penstock_tons": 20.1,
+      "gross_head_m": 27.2,
+      "net_head_m": 20.2,
+      "turbine": "Crossflow",
+      "road_km": 1.03,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2725",
+      "kind": "hydro",
+      "reach_id": 2725,
+      "name": "Hamticon Daco River",
+      "lgu": "cadiz",
+      "coord": [
+        123.26361,
+        10.73417
+      ],
+      "tot_km2": 11.96,
+      "head_m": 83.0,
+      "head_diff_m": 0.4,
+      "penstock_m": 780,
+      "q50": 0.5388,
+      "q80": 0.3521,
+      "q95": 0.2145,
+      "firm_kw": 122,
+      "design_kw": 186,
+      "gwh_yr": 0.91,
+      "grid_km": 17.02,
+      "dark_km": 0.23,
+      "dark_pop": 95,
+      "offgrid_fit": true,
+      "capex_m_php": 167.2,
+      "lcoe_php": 24.84,
+      "weir_coord": [
+        123.25528,
+        10.7325
+      ],
+      "weir_elev_m": 469.9,
+      "forebay_coord": [
+        123.2706,
+        10.72831
+      ],
+      "forebay_elev_m": 463.1,
+      "powerhouse_coord": [
+        123.27139,
+        10.73528
+      ],
+      "powerhouse_elev_m": 391.8,
+      "chosen_bank": "right",
+      "headrace_m": 1946,
+      "penstock_diam_m": 0.45,
+      "penstock_tons": 39.0,
+      "gross_head_m": 78.1,
+      "net_head_m": 57.9,
+      "turbine": "Crossflow",
+      "road_km": 0.53,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-159",
+      "kind": "hydro",
+      "reach_id": 159,
+      "name": "Reach #159",
+      "lgu": "",
+      "coord": [
+        122.33028,
+        10.89806
+      ],
+      "tot_km2": 7.53,
+      "head_m": 126.4,
+      "head_diff_m": 0.7,
+      "penstock_m": 409,
+      "q50": 0.2808,
+      "q80": 0.1768,
+      "q95": 0.1051,
+      "firm_kw": 117,
+      "design_kw": 185,
+      "gwh_yr": 0.91,
+      "grid_km": 20.93,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 173.9,
+      "lcoe_php": 25.84,
+      "weir_coord": [
+        122.33028,
+        10.90583
+      ],
+      "weir_elev_m": 407.8,
+      "forebay_coord": [
+        122.33154,
+        10.89367
+      ],
+      "forebay_elev_m": 402.5,
+      "powerhouse_coord": [
+        122.32917,
+        10.89083
+      ],
+      "powerhouse_elev_m": 285.1,
+      "chosen_bank": "left",
+      "headrace_m": 1522,
+      "penstock_diam_m": 0.35,
+      "penstock_tons": 15.9,
+      "gross_head_m": 122.7,
+      "net_head_m": 110.7,
+      "turbine": "Pelton",
+      "road_km": 0.11,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2563",
+      "kind": "hydro",
+      "reach_id": 2563,
+      "name": "Bago River",
+      "lgu": "murcia",
+      "coord": [
+        123.11472,
+        10.5475
+      ],
+      "tot_km2": 20.75,
+      "head_m": 33.6,
+      "head_diff_m": 0.9,
+      "penstock_m": 284,
+      "q50": 0.9256,
+      "q80": 0.593,
+      "q95": 0.3568,
+      "firm_kw": 115,
+      "design_kw": 179,
+      "gwh_yr": 0.88,
+      "grid_km": 5.0,
+      "dark_km": 3.94,
+      "dark_pop": 23,
+      "offgrid_fit": true,
+      "capex_m_php": 81.7,
+      "lcoe_php": 12.56,
+      "weir_coord": [
+        123.11861,
+        10.54583
+      ],
+      "weir_elev_m": 158.6,
+      "forebay_coord": [
+        123.11549,
+        10.55048
+      ],
+      "forebay_elev_m": 156.2,
+      "powerhouse_coord": [
+        123.11306,
+        10.55139
+      ],
+      "powerhouse_elev_m": 120.3,
+      "chosen_bank": "right",
+      "headrace_m": 694,
+      "penstock_diam_m": 0.6,
+      "penstock_tons": 18.9,
+      "gross_head_m": 38.3,
+      "net_head_m": 32.5,
+      "turbine": "Crossflow",
+      "road_km": 0.64,
+      "scheme": "reach",
+      "conflicts": [
+        {
+          "project_id": "bago-3-hpp",
+          "project_name": "Bago 3 HPP",
+          "note": "next to this project's diverted river stretch"
+        }
+      ]
+    },
+    {
+      "id": "hydro-2270",
+      "kind": "hydro",
+      "reach_id": 2270,
+      "name": "Pangiplan River",
+      "lgu": "himamaylan",
+      "coord": [
+        123.00639,
+        10.04417
+      ],
+      "tot_km2": 12.02,
+      "head_m": 88.9,
+      "head_diff_m": 0.0,
+      "penstock_m": 345,
+      "q50": 0.3677,
+      "q80": 0.228,
+      "q95": 0.1341,
+      "firm_kw": 111,
+      "design_kw": 179,
+      "gwh_yr": 0.88,
+      "grid_km": 15.75,
+      "dark_km": 0.95,
+      "dark_pop": 85,
+      "offgrid_fit": true,
+      "capex_m_php": 133.2,
+      "lcoe_php": 20.46,
+      "weir_coord": [
+        123.00528,
+        10.04083
+      ],
+      "weir_elev_m": 461.3,
+      "forebay_coord": [
+        123.00954,
+        10.04454
+      ],
+      "forebay_elev_m": 458.9,
+      "powerhouse_coord": [
+        123.00861,
+        10.0475
+      ],
+      "powerhouse_elev_m": 372.2,
+      "chosen_bank": "right",
+      "headrace_m": 697,
+      "penstock_diam_m": 0.4,
+      "penstock_tons": 15.3,
+      "gross_head_m": 89.1,
+      "net_head_m": 81.7,
+      "turbine": "Francis",
+      "road_km": 0.95,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2348",
+      "kind": "hydro",
+      "reach_id": 2348,
+      "name": "Sacop River",
+      "lgu": "isabela",
+      "coord": [
+        123.09306,
+        10.21194
+      ],
+      "tot_km2": 26.7,
+      "head_m": 55.8,
+      "head_diff_m": 2.3,
+      "penstock_m": 583,
+      "q50": 0.8087,
+      "q80": 0.4893,
+      "q95": 0.283,
+      "firm_kw": 107,
+      "design_kw": 177,
+      "gwh_yr": 0.87,
+      "grid_km": 21.35,
+      "dark_km": 0.44,
+      "dark_pop": 116,
+      "offgrid_fit": true,
+      "capex_m_php": 185.9,
+      "lcoe_php": 28.9,
+      "weir_coord": [
+        123.09528,
+        10.20361
+      ],
+      "weir_elev_m": 171.7,
+      "forebay_coord": [
+        123.09504,
+        10.21897
+      ],
+      "forebay_elev_m": 165.0,
+      "powerhouse_coord": [
+        123.08972,
+        10.21917
+      ],
+      "powerhouse_elev_m": 120.0,
+      "chosen_bank": "right",
+      "headrace_m": 1913,
+      "penstock_diam_m": 0.55,
+      "penstock_tons": 35.6,
+      "gross_head_m": 51.7,
+      "net_head_m": 36.7,
+      "turbine": "Crossflow",
+      "road_km": 0.39,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2823",
+      "kind": "hydro",
+      "reach_id": 2823,
+      "name": "Sicaba River",
+      "lgu": "manapla",
+      "coord": [
+        123.17139,
+        10.89417
+      ],
+      "tot_km2": 55.73,
+      "head_m": 29.3,
+      "head_diff_m": 1.5,
+      "penstock_m": 593,
+      "q50": 1.9443,
+      "q80": 1.2314,
+      "q95": 0.7353,
+      "firm_kw": 111,
+      "design_kw": 175,
+      "gwh_yr": 0.86,
+      "grid_km": 3.34,
+      "dark_km": 0.4,
+      "dark_pop": 69,
+      "offgrid_fit": true,
+      "capex_m_php": 103.8,
+      "lcoe_php": 16.31,
+      "weir_coord": [
+        123.17528,
+        10.88472
+      ],
+      "weir_elev_m": 59.5,
+      "forebay_coord": [
+        123.16321,
+        10.8954
+      ],
+      "forebay_elev_m": 55.9,
+      "powerhouse_coord": [
+        123.16639,
+        10.89972
+      ],
+      "powerhouse_elev_m": 35.3,
+      "chosen_bank": "left",
+      "headrace_m": 1987,
+      "penstock_diam_m": 0.85,
+      "penstock_tons": 55.9,
+      "gross_head_m": 24.2,
+      "net_head_m": 15.1,
+      "turbine": "Crossflow",
+      "road_km": 0.56,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2030",
+      "kind": "hydro",
+      "reach_id": 2030,
+      "name": "Talaptap River",
+      "lgu": "",
+      "coord": [
+        123.03639,
+        9.75083
+      ],
+      "tot_km2": 23.77,
+      "head_m": 58.6,
+      "head_diff_m": 2.6,
+      "penstock_m": 183,
+      "q50": 0.5984,
+      "q80": 0.3676,
+      "q95": 0.2148,
+      "firm_kw": 105,
+      "design_kw": 172,
+      "gwh_yr": 0.84,
+      "grid_km": 11.92,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 121.3,
+      "lcoe_php": 19.53,
+      "weir_coord": [
+        123.0325,
+        9.75472
+      ],
+      "weir_elev_m": 337.2,
+      "forebay_coord": [
+        123.03916,
+        9.74802
+      ],
+      "forebay_elev_m": 333.1,
+      "powerhouse_coord": [
+        123.04083,
+        9.74806
+      ],
+      "powerhouse_elev_m": 282.7,
+      "chosen_bank": "right",
+      "headrace_m": 1168,
+      "penstock_diam_m": 0.5,
+      "penstock_tons": 10.2,
+      "gross_head_m": 54.5,
+      "net_head_m": 48.1,
+      "turbine": "Crossflow",
+      "road_km": 1.08,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2938",
+      "kind": "hydro",
+      "reach_id": 2938,
+      "name": "Tigum",
+      "lgu": "",
+      "coord": [
+        122.34528,
+        10.9375
+      ],
+      "tot_km2": 29.13,
+      "head_m": 36.7,
+      "head_diff_m": 1.0,
+      "penstock_m": 181,
+      "q50": 1.103,
+      "q80": 0.7223,
+      "q95": 0.4403,
+      "firm_kw": 112,
+      "design_kw": 172,
+      "gwh_yr": 0.84,
+      "grid_km": 18.62,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 154.0,
+      "lcoe_php": 24.78,
+      "weir_coord": [
+        122.34194,
+        10.9425
+      ],
+      "weir_elev_m": 338.7,
+      "forebay_coord": [
+        122.34335,
+        10.93341
+      ],
+      "forebay_elev_m": 334.7,
+      "powerhouse_coord": [
+        122.34472,
+        10.9325
+      ],
+      "powerhouse_elev_m": 306.5,
+      "chosen_bank": "right",
+      "headrace_m": 1145,
+      "penstock_diam_m": 0.65,
+      "penstock_tons": 13.1,
+      "gross_head_m": 32.2,
+      "net_head_m": 26.1,
+      "turbine": "Crossflow",
+      "road_km": 2.29,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-1899",
+      "kind": "hydro",
+      "reach_id": 1899,
+      "name": "Reach #1899",
+      "lgu": "",
+      "coord": [
+        123.01306,
+        9.65139
+      ],
+      "tot_km2": 15.8,
+      "head_m": 82.4,
+      "head_diff_m": 0.6,
+      "penstock_m": 705,
+      "q50": 0.4538,
+      "q80": 0.2838,
+      "q95": 0.1679,
+      "firm_kw": 102,
+      "design_kw": 163,
+      "gwh_yr": 0.8,
+      "grid_km": 3.59,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 87.2,
+      "lcoe_php": 14.73,
+      "weir_coord": [
+        123.01361,
+        9.64417
+      ],
+      "weir_elev_m": 318.8,
+      "forebay_coord": [
+        123.01072,
+        9.65451
+      ],
+      "forebay_elev_m": 314.1,
+      "powerhouse_coord": [
+        123.01639,
+        9.6575
+      ],
+      "powerhouse_elev_m": 238.5,
+      "chosen_bank": "left",
+      "headrace_m": 1336,
+      "penstock_diam_m": 0.4,
+      "penstock_tons": 31.3,
+      "gross_head_m": 80.3,
+      "net_head_m": 60.1,
+      "turbine": "Crossflow",
+      "road_km": 0.83,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2238",
+      "kind": "hydro",
+      "reach_id": 2238,
+      "name": "Reach #2238",
+      "lgu": "",
+      "coord": [
+        123.50472,
+        9.99417
+      ],
+      "tot_km2": 17.77,
+      "head_m": 67.4,
+      "head_diff_m": 2.4,
+      "penstock_m": 533,
+      "q50": 0.5119,
+      "q80": 0.3354,
+      "q95": 0.2047,
+      "firm_kw": 102,
+      "design_kw": 155,
+      "gwh_yr": 0.76,
+      "grid_km": 0.37,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 64.7,
+      "lcoe_php": 11.5,
+      "weir_coord": [
+        123.50861,
+        9.98806
+      ],
+      "weir_elev_m": 180.5,
+      "forebay_coord": [
+        123.50015,
+        9.98947
+      ],
+      "forebay_elev_m": 176.8,
+      "powerhouse_coord": [
+        123.49917,
+        9.99417
+      ],
+      "powerhouse_elev_m": 117.6,
+      "chosen_bank": "left",
+      "headrace_m": 1052,
+      "penstock_diam_m": 0.45,
+      "penstock_tons": 26.6,
+      "gross_head_m": 62.9,
+      "net_head_m": 50.9,
+      "turbine": "Crossflow",
+      "road_km": 0.6,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2326",
+      "kind": "hydro",
+      "reach_id": 2326,
+      "name": "Reach #2326",
+      "lgu": "binalbagan",
+      "coord": [
+        123.02306,
+        10.1225
+      ],
+      "tot_km2": 32.38,
+      "head_m": 36.2,
+      "head_diff_m": 3.5,
+      "penstock_m": 294,
+      "q50": 0.9772,
+      "q80": 0.5855,
+      "q95": 0.3363,
+      "firm_kw": 93,
+      "design_kw": 155,
+      "gwh_yr": 0.76,
+      "grid_km": 14.6,
+      "dark_km": 0.76,
+      "dark_pop": 222,
+      "offgrid_fit": true,
+      "capex_m_php": 128.0,
+      "lcoe_php": 22.77,
+      "weir_coord": [
+        123.02639,
+        10.1225
+      ],
+      "weir_elev_m": 158.8,
+      "forebay_coord": [
+        123.02047,
+        10.12552
+      ],
+      "forebay_elev_m": 155.9,
+      "powerhouse_coord": [
+        123.01861,
+        10.12361
+      ],
+      "powerhouse_elev_m": 125.3,
+      "chosen_bank": "right",
+      "headrace_m": 817,
+      "penstock_diam_m": 0.6,
+      "penstock_tons": 19.6,
+      "gross_head_m": 33.5,
+      "net_head_m": 26.6,
+      "turbine": "Crossflow",
+      "road_km": 0.74,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-1684",
+      "kind": "hydro",
+      "reach_id": 1684,
+      "name": "Reach #1684",
+      "lgu": "",
+      "coord": [
+        122.69472,
+        9.38639
+      ],
+      "tot_km2": 6.5,
+      "head_m": 141.7,
+      "head_diff_m": 5.2,
+      "penstock_m": 612,
+      "q50": 0.2091,
+      "q80": 0.1344,
+      "q95": 0.0809,
+      "firm_kw": 99,
+      "design_kw": 154,
+      "gwh_yr": 0.76,
+      "grid_km": 15.71,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 147.5,
+      "lcoe_php": 26.24,
+      "weir_coord": [
+        122.69639,
+        9.39639
+      ],
+      "weir_elev_m": 149.6,
+      "forebay_coord": [
+        122.696,
+        9.38356
+      ],
+      "forebay_elev_m": 144.0,
+      "powerhouse_coord": [
+        122.69583,
+        9.37806
+      ],
+      "powerhouse_elev_m": 8.2,
+      "chosen_bank": "left",
+      "headrace_m": 1599,
+      "penstock_diam_m": 0.3,
+      "penstock_tons": 20.4,
+      "gross_head_m": 141.4,
+      "net_head_m": 123.7,
+      "turbine": "Pelton",
+      "road_km": 0.57,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-2807",
+      "kind": "hydro",
+      "reach_id": 2807,
+      "name": "Pinamentigan Daco Creek",
+      "lgu": "cadiz",
+      "coord": [
+        123.32306,
+        10.81917
+      ],
+      "tot_km2": 17.08,
+      "head_m": 51.7,
+      "head_diff_m": 1.8,
+      "penstock_m": 750,
+      "q50": 0.6064,
+      "q80": 0.3786,
+      "q95": 0.2239,
+      "firm_kw": 94,
+      "design_kw": 151,
+      "gwh_yr": 0.74,
+      "grid_km": 5.6,
+      "dark_km": 0.51,
+      "dark_pop": 57,
+      "offgrid_fit": true,
+      "capex_m_php": 93.4,
+      "lcoe_php": 17.07,
+      "weir_coord": [
+        123.31639,
+        10.81694
+      ],
+      "weir_elev_m": 178.5,
+      "forebay_coord": [
+        123.32174,
+        10.82407
+      ],
+      "forebay_elev_m": 174.6,
+      "powerhouse_coord": [
+        123.32861,
+        10.82417
+      ],
+      "powerhouse_elev_m": 123.1,
+      "chosen_bank": "left",
+      "headrace_m": 1103,
+      "penstock_diam_m": 0.5,
+      "penstock_tons": 41.6,
+      "gross_head_m": 55.4,
+      "net_head_m": 41.8,
+      "turbine": "Crossflow",
+      "road_km": 0.05,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-1832",
+      "kind": "hydro",
+      "reach_id": 1832,
+      "name": "Abeto River",
+      "lgu": "",
+      "coord": [
+        122.81694,
+        9.5375
+      ],
+      "tot_km2": 21.38,
+      "head_m": 46.8,
+      "head_diff_m": 1.5,
+      "penstock_m": 481,
+      "q50": 0.6613,
+      "q80": 0.4004,
+      "q95": 0.2315,
+      "firm_kw": 83,
+      "design_kw": 138,
+      "gwh_yr": 0.68,
+      "grid_km": 6.21,
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "capex_m_php": 85.4,
+      "lcoe_php": 16.99,
+      "weir_coord": [
+        122.82361,
+        9.54083
+      ],
+      "weir_elev_m": 120.8,
+      "forebay_coord": [
+        122.8227,
+        9.535
+      ],
+      "forebay_elev_m": 118.2,
+      "powerhouse_coord": [
+        122.82028,
+        9.53139
+      ],
+      "powerhouse_elev_m": 75.9,
+      "chosen_bank": "left",
+      "headrace_m": 735,
+      "penstock_diam_m": 0.5,
+      "penstock_tons": 26.7,
+      "gross_head_m": 44.9,
+      "net_head_m": 34.9,
+      "turbine": "Crossflow",
+      "road_km": 1.66,
+      "scheme": "reach"
+    },
+    {
+      "id": "hydro-289",
+      "kind": "hydro",
+      "reach_id": 289,
+      "name": "Pinamentigan Daco Creek",
+      "lgu": "cadiz",
+      "coord": [
+        123.28694,
+        10.80694
+      ],
+      "tot_km2": 5.4,
+      "head_m": 127.8,
+      "head_diff_m": 0.7,
+      "penstock_m": 878,
+      "q50": 0.2411,
+      "q80": 0.1542,
+      "q95": 0.0926,
+      "firm_kw": 88,
+      "design_kw": 137,
+      "gwh_yr": 0.67,
+      "grid_km": 8.73,
+      "dark_km": 0.28,
+      "dark_pop": 37,
+      "offgrid_fit": true,
+      "capex_m_php": 111.9,
+      "lcoe_php": 22.58,
+      "weir_coord": [
+        123.28139,
+        10.80306
+      ],
+      "weir_elev_m": 412.0,
+      "forebay_coord": [
+        123.28722,
+        10.8137
+      ],
+      "forebay_elev_m": 406.7,
+      "powerhouse_coord": [
+        123.29417,
+        10.80972
+      ],
+      "powerhouse_elev_m": 288.4,
+      "chosen_bank": "left",
+      "headrace_m": 1505,
+      "penstock_diam_m": 0.3,
+      "penstock_tons": 29.2,
+      "gross_head_m": 123.6,
+      "net_head_m": 95.3,
+      "turbine": "Francis",
+      "road_km": 0.71,
+      "scheme": "reach"
+    }
+  ],
+  "diversion": [
+    {
+      "id": "diversion-1",
+      "kind": "hydro",
+      "reach_id": 2637,
+      "name": "Bago River",
+      "lgu": "salvador-benedicto",
+      "coord": [
+        123.16625,
+        10.55042
+      ],
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "scheme": "diversion",
+      "tot_km2": 354.4,
+      "q_mean": 16.02,
+      "q30": 18.869,
+      "q50": 13.839,
+      "q80": 8.544,
+      "q95": 5.017,
+      "design_q": 20.83,
+      "eflow_q": 1.602,
+      "head_m": 122.2,
+      "head_diff_m": 3.3,
+      "weir_coord": [
+        123.16625,
+        10.55042
+      ],
+      "weir_elev_m": 237.5,
+      "forebay_coord": [
+        123.11958,
+        10.54792
+      ],
+      "forebay_elev_m": 232.2,
+      "powerhouse_coord": [
+        123.11042,
+        10.55125
+      ],
+      "powerhouse_elev_m": 115.3,
+      "chosen_bank": "left",
+      "headrace_m": 5894,
+      "headrace_path": [
+        [
+          123.16625,
+          10.55042
+        ],
+        [
+          123.16542,
+          10.55125
+        ],
+        [
+          123.16458,
+          10.55125
+        ],
+        [
+          123.16375,
+          10.55125
+        ],
+        [
+          123.16292,
+          10.55042
+        ],
+        [
+          123.16208,
+          10.55042
+        ],
+        [
+          123.16125,
+          10.55042
+        ],
+        [
+          123.16042,
+          10.55042
+        ],
+        [
+          123.15958,
+          10.55125
+        ],
+        [
+          123.15875,
+          10.55125
+        ],
+        [
+          123.15792,
+          10.55125
+        ],
+        [
+          123.15708,
+          10.55042
+        ],
+        [
+          123.15625,
+          10.55042
+        ],
+        [
+          123.15542,
+          10.54958
+        ],
+        [
+          123.15458,
+          10.54958
+        ],
+        [
+          123.15375,
+          10.55042
+        ],
+        [
+          123.15375,
+          10.55125
+        ],
+        [
+          123.15292,
+          10.55208
+        ],
+        [
+          123.15208,
+          10.55208
+        ],
+        [
+          123.15125,
+          10.55292
+        ],
+        [
+          123.15042,
+          10.55292
+        ],
+        [
+          123.14958,
+          10.55292
+        ],
+        [
+          123.14875,
+          10.55292
+        ],
+        [
+          123.14792,
+          10.55208
+        ],
+        [
+          123.14708,
+          10.55208
+        ],
+        [
+          123.14625,
+          10.55208
+        ],
+        [
+          123.14542,
+          10.55208
+        ],
+        [
+          123.14458,
+          10.55292
+        ],
+        [
+          123.14375,
+          10.55292
+        ],
+        [
+          123.14292,
+          10.55292
+        ],
+        [
+          123.14208,
+          10.55292
+        ],
+        [
+          123.14125,
+          10.55208
+        ],
+        [
+          123.14042,
+          10.55125
+        ],
+        [
+          123.13958,
+          10.55042
+        ],
+        [
+          123.13875,
+          10.54958
+        ],
+        [
+          123.13792,
+          10.54875
+        ],
+        [
+          123.13708,
+          10.54875
+        ],
+        [
+          123.13625,
+          10.54875
+        ],
+        [
+          123.13542,
+          10.54875
+        ],
+        [
+          123.13458,
+          10.54875
+        ],
+        [
+          123.13375,
+          10.54875
+        ],
+        [
+          123.13292,
+          10.54875
+        ],
+        [
+          123.13208,
+          10.54875
+        ],
+        [
+          123.13125,
+          10.54875
+        ],
+        [
+          123.13042,
+          10.54875
+        ],
+        [
+          123.12958,
+          10.54875
+        ],
+        [
+          123.12875,
+          10.54875
+        ],
+        [
+          123.12792,
+          10.54875
+        ],
+        [
+          123.12708,
+          10.54792
+        ],
+        [
+          123.12625,
+          10.54708
+        ],
+        [
+          123.12542,
+          10.54708
+        ],
+        [
+          123.12458,
+          10.54708
+        ],
+        [
+          123.12375,
+          10.54708
+        ],
+        [
+          123.12292,
+          10.54708
+        ],
+        [
+          123.12208,
+          10.54708
+        ],
+        [
+          123.12125,
+          10.54708
+        ],
+        [
+          123.12042,
+          10.54708
+        ],
+        [
+          123.11958,
+          10.54792
+        ]
+      ],
+      "penstock_m": 1075,
+      "penstock_diam_m": 2.6,
+      "penstock_tons": 791.8,
+      "gross_head_m": 122.2,
+      "net_head_m": 112.6,
+      "bypass_km": 8.9,
+      "turbine": "Francis",
+      "design_kw": 20023,
+      "firm_kw": 6674,
+      "gwh_yr": 106.09,
+      "grid_km": 4.35,
+      "road_km": 0.64,
+      "capex_m_php": 2768.2,
+      "lcoe_php": 3.4,
+      "known_match": "bago-3-hpp"
+    },
+    {
+      "id": "diversion-2",
+      "kind": "hydro",
+      "reach_id": 2198,
+      "name": "Hilabangan River",
+      "lgu": "kabankalan",
+      "coord": [
+        122.94292,
+        9.93375
+      ],
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "scheme": "diversion",
+      "tot_km2": 323.4,
+      "q_mean": 10.042,
+      "q30": 11.989,
+      "q50": 8.629,
+      "q80": 5.256,
+      "q95": 3.054,
+      "design_q": 10.04,
+      "eflow_q": 1.004,
+      "head_m": 139.5,
+      "head_diff_m": 3.6,
+      "weir_coord": [
+        122.94292,
+        9.93375
+      ],
+      "weir_elev_m": 178.9,
+      "forebay_coord": [
+        122.89542,
+        9.96292
+      ],
+      "forebay_elev_m": 172.5,
+      "powerhouse_coord": [
+        122.89208,
+        9.97042
+      ],
+      "powerhouse_elev_m": 39.4,
+      "chosen_bank": "left",
+      "headrace_m": 6899,
+      "headrace_path": [
+        [
+          122.94292,
+          9.93375
+        ],
+        [
+          122.94208,
+          9.93458
+        ],
+        [
+          122.94125,
+          9.93542
+        ],
+        [
+          122.94042,
+          9.93625
+        ],
+        [
+          122.93958,
+          9.93625
+        ],
+        [
+          122.93875,
+          9.93625
+        ],
+        [
+          122.93792,
+          9.93625
+        ],
+        [
+          122.93708,
+          9.93625
+        ],
+        [
+          122.93625,
+          9.93625
+        ],
+        [
+          122.93542,
+          9.93625
+        ],
+        [
+          122.93458,
+          9.93625
+        ],
+        [
+          122.93375,
+          9.93708
+        ],
+        [
+          122.93292,
+          9.93792
+        ],
+        [
+          122.93208,
+          9.93792
+        ],
+        [
+          122.93125,
+          9.93792
+        ],
+        [
+          122.93042,
+          9.93875
+        ],
+        [
+          122.92958,
+          9.93958
+        ],
+        [
+          122.92875,
+          9.93958
+        ],
+        [
+          122.92792,
+          9.94042
+        ],
+        [
+          122.92708,
+          9.94125
+        ],
+        [
+          122.92625,
+          9.94125
+        ],
+        [
+          122.92542,
+          9.94208
+        ],
+        [
+          122.92458,
+          9.94292
+        ],
+        [
+          122.92375,
+          9.94375
+        ],
+        [
+          122.92292,
+          9.94458
+        ],
+        [
+          122.92208,
+          9.94542
+        ],
+        [
+          122.92125,
+          9.94625
+        ],
+        [
+          122.92042,
+          9.94708
+        ],
+        [
+          122.91958,
+          9.94792
+        ],
+        [
+          122.91875,
+          9.94875
+        ],
+        [
+          122.91792,
+          9.94875
+        ],
+        [
+          122.91708,
+          9.94875
+        ],
+        [
+          122.91625,
+          9.94875
+        ],
+        [
+          122.91542,
+          9.94875
+        ],
+        [
+          122.91458,
+          9.94875
+        ],
+        [
+          122.91375,
+          9.94875
+        ],
+        [
+          122.91292,
+          9.94875
+        ],
+        [
+          122.91208,
+          9.94792
+        ],
+        [
+          122.91125,
+          9.94792
+        ],
+        [
+          122.91042,
+          9.94875
+        ],
+        [
+          122.90958,
+          9.94875
+        ],
+        [
+          122.90875,
+          9.94958
+        ],
+        [
+          122.90792,
+          9.95042
+        ],
+        [
+          122.90708,
+          9.95042
+        ],
+        [
+          122.90625,
+          9.95125
+        ],
+        [
+          122.90542,
+          9.95125
+        ],
+        [
+          122.90458,
+          9.95125
+        ],
+        [
+          122.90375,
+          9.95125
+        ],
+        [
+          122.90292,
+          9.95208
+        ],
+        [
+          122.90208,
+          9.95208
+        ],
+        [
+          122.90125,
+          9.95292
+        ],
+        [
+          122.90042,
+          9.95375
+        ],
+        [
+          122.89958,
+          9.95458
+        ],
+        [
+          122.89958,
+          9.95542
+        ],
+        [
+          122.89875,
+          9.95625
+        ],
+        [
+          122.89792,
+          9.95708
+        ],
+        [
+          122.89792,
+          9.95792
+        ],
+        [
+          122.89708,
+          9.95875
+        ],
+        [
+          122.89625,
+          9.95958
+        ],
+        [
+          122.89625,
+          9.96042
+        ],
+        [
+          122.89625,
+          9.96125
+        ],
+        [
+          122.89542,
+          9.96208
+        ],
+        [
+          122.89542,
+          9.96292
+        ]
+      ],
+      "penstock_m": 916,
+      "penstock_diam_m": 1.8,
+      "penstock_tons": 381.0,
+      "gross_head_m": 139.5,
+      "net_head_m": 127.8,
+      "bypass_km": 10.57,
+      "turbine": "Francis",
+      "design_kw": 10950,
+      "firm_kw": 4636,
+      "gwh_yr": 67.54,
+      "grid_km": 5.86,
+      "road_km": 0.2,
+      "capex_m_php": 1958.1,
+      "lcoe_php": 3.77
+    },
+    {
+      "id": "diversion-3",
+      "kind": "hydro",
+      "reach_id": 2559,
+      "name": "Bago River",
+      "lgu": "salvador-benedicto",
+      "coord": [
+        123.23625,
+        10.52125
+      ],
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "scheme": "diversion",
+      "tot_km2": 231.5,
+      "q_mean": 10.199,
+      "q30": 12.079,
+      "q50": 8.788,
+      "q80": 5.363,
+      "q95": 3.124,
+      "design_q": 10.2,
+      "eflow_q": 1.02,
+      "head_m": 112.7,
+      "head_diff_m": 0.1,
+      "weir_coord": [
+        123.23625,
+        10.52125
+      ],
+      "weir_elev_m": 359.8,
+      "forebay_coord": [
+        123.19625,
+        10.53125
+      ],
+      "forebay_elev_m": 354.6,
+      "powerhouse_coord": [
+        123.19042,
+        10.53792
+      ],
+      "powerhouse_elev_m": 247.1,
+      "chosen_bank": "left",
+      "headrace_m": 5355,
+      "headrace_path": [
+        [
+          123.23625,
+          10.52125
+        ],
+        [
+          123.23542,
+          10.52125
+        ],
+        [
+          123.23458,
+          10.52125
+        ],
+        [
+          123.23375,
+          10.52208
+        ],
+        [
+          123.23292,
+          10.52292
+        ],
+        [
+          123.23208,
+          10.52208
+        ],
+        [
+          123.23125,
+          10.52292
+        ],
+        [
+          123.23042,
+          10.52375
+        ],
+        [
+          123.22958,
+          10.52375
+        ],
+        [
+          123.22875,
+          10.52375
+        ],
+        [
+          123.22792,
+          10.52375
+        ],
+        [
+          123.22708,
+          10.52375
+        ],
+        [
+          123.22625,
+          10.52375
+        ],
+        [
+          123.22542,
+          10.52375
+        ],
+        [
+          123.22458,
+          10.52375
+        ],
+        [
+          123.22375,
+          10.52458
+        ],
+        [
+          123.22292,
+          10.52542
+        ],
+        [
+          123.22208,
+          10.52625
+        ],
+        [
+          123.22125,
+          10.52625
+        ],
+        [
+          123.22042,
+          10.52625
+        ],
+        [
+          123.21958,
+          10.52542
+        ],
+        [
+          123.21875,
+          10.52458
+        ],
+        [
+          123.21792,
+          10.52375
+        ],
+        [
+          123.21708,
+          10.52292
+        ],
+        [
+          123.21625,
+          10.52292
+        ],
+        [
+          123.21542,
+          10.52375
+        ],
+        [
+          123.21458,
+          10.52458
+        ],
+        [
+          123.21375,
+          10.52542
+        ],
+        [
+          123.21375,
+          10.52625
+        ],
+        [
+          123.21292,
+          10.52708
+        ],
+        [
+          123.21208,
+          10.52708
+        ],
+        [
+          123.21125,
+          10.52708
+        ],
+        [
+          123.21042,
+          10.52708
+        ],
+        [
+          123.20958,
+          10.52792
+        ],
+        [
+          123.20875,
+          10.52875
+        ],
+        [
+          123.20792,
+          10.52958
+        ],
+        [
+          123.20708,
+          10.53042
+        ],
+        [
+          123.20625,
+          10.53042
+        ],
+        [
+          123.20542,
+          10.53042
+        ],
+        [
+          123.20458,
+          10.52958
+        ],
+        [
+          123.20375,
+          10.53042
+        ],
+        [
+          123.20292,
+          10.53042
+        ],
+        [
+          123.20208,
+          10.53042
+        ],
+        [
+          123.20125,
+          10.53042
+        ],
+        [
+          123.20042,
+          10.53042
+        ],
+        [
+          123.19958,
+          10.53042
+        ],
+        [
+          123.19875,
+          10.53042
+        ],
+        [
+          123.19792,
+          10.53042
+        ],
+        [
+          123.19708,
+          10.53125
+        ],
+        [
+          123.19625,
+          10.53125
+        ]
+      ],
+      "penstock_m": 981,
+      "penstock_diam_m": 1.85,
+      "penstock_tons": 359.5,
+      "gross_head_m": 112.7,
+      "net_head_m": 102.3,
+      "bypass_km": 7.64,
+      "turbine": "Francis",
+      "design_kw": 8908,
+      "firm_kw": 3793,
+      "gwh_yr": 55.01,
+      "grid_km": 11.34,
+      "road_km": 0.32,
+      "capex_m_php": 1707.5,
+      "lcoe_php": 4.04
+    },
+    {
+      "id": "diversion-4",
+      "kind": "hydro",
+      "reach_id": 2472,
+      "name": "Binalbagan River",
+      "lgu": "la-castellana",
+      "coord": [
+        123.18458,
+        10.33792
+      ],
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "scheme": "diversion",
+      "tot_km2": 229.3,
+      "q_mean": 8.394,
+      "q30": 9.953,
+      "q50": 7.229,
+      "q80": 4.405,
+      "q95": 2.563,
+      "design_q": 8.39,
+      "eflow_q": 0.839,
+      "head_m": 151.4,
+      "head_diff_m": 0.1,
+      "weir_coord": [
+        123.18458,
+        10.33792
+      ],
+      "weir_elev_m": 236.9,
+      "forebay_coord": [
+        123.14625,
+        10.29625
+      ],
+      "forebay_elev_m": 230.5,
+      "powerhouse_coord": [
+        123.13125,
+        10.28625
+      ],
+      "powerhouse_elev_m": 85.5,
+      "chosen_bank": "left",
+      "headrace_m": 7422,
+      "headrace_path": [
+        [
+          123.18458,
+          10.33792
+        ],
+        [
+          123.18458,
+          10.33708
+        ],
+        [
+          123.18458,
+          10.33625
+        ],
+        [
+          123.18458,
+          10.33542
+        ],
+        [
+          123.18458,
+          10.33458
+        ],
+        [
+          123.18458,
+          10.33375
+        ],
+        [
+          123.18542,
+          10.33292
+        ],
+        [
+          123.18625,
+          10.33208
+        ],
+        [
+          123.18625,
+          10.33125
+        ],
+        [
+          123.18542,
+          10.33042
+        ],
+        [
+          123.18458,
+          10.32958
+        ],
+        [
+          123.18375,
+          10.32875
+        ],
+        [
+          123.18292,
+          10.32875
+        ],
+        [
+          123.18208,
+          10.32875
+        ],
+        [
+          123.18125,
+          10.32792
+        ],
+        [
+          123.18125,
+          10.32708
+        ],
+        [
+          123.18125,
+          10.32625
+        ],
+        [
+          123.18125,
+          10.32542
+        ],
+        [
+          123.18125,
+          10.32458
+        ],
+        [
+          123.18042,
+          10.32375
+        ],
+        [
+          123.17958,
+          10.32292
+        ],
+        [
+          123.17875,
+          10.32208
+        ],
+        [
+          123.17792,
+          10.32125
+        ],
+        [
+          123.17708,
+          10.32042
+        ],
+        [
+          123.17625,
+          10.31958
+        ],
+        [
+          123.17542,
+          10.31958
+        ],
+        [
+          123.17458,
+          10.31958
+        ],
+        [
+          123.17375,
+          10.31958
+        ],
+        [
+          123.17292,
+          10.32042
+        ],
+        [
+          123.17208,
+          10.32042
+        ],
+        [
+          123.17125,
+          10.31958
+        ],
+        [
+          123.17042,
+          10.31958
+        ],
+        [
+          123.16958,
+          10.31958
+        ],
+        [
+          123.16875,
+          10.31958
+        ],
+        [
+          123.16792,
+          10.31958
+        ],
+        [
+          123.16708,
+          10.31875
+        ],
+        [
+          123.16625,
+          10.31792
+        ],
+        [
+          123.16542,
+          10.31792
+        ],
+        [
+          123.16458,
+          10.31708
+        ],
+        [
+          123.16375,
+          10.31708
+        ],
+        [
+          123.16292,
+          10.31708
+        ],
+        [
+          123.16208,
+          10.31625
+        ],
+        [
+          123.16125,
+          10.31542
+        ],
+        [
+          123.16125,
+          10.31458
+        ],
+        [
+          123.16125,
+          10.31375
+        ],
+        [
+          123.16125,
+          10.31292
+        ],
+        [
+          123.16042,
+          10.31208
+        ],
+        [
+          123.15958,
+          10.31208
+        ],
+        [
+          123.15875,
+          10.31125
+        ],
+        [
+          123.15792,
+          10.31042
+        ],
+        [
+          123.15708,
+          10.30958
+        ],
+        [
+          123.15625,
+          10.30875
+        ],
+        [
+          123.15625,
+          10.30792
+        ],
+        [
+          123.15542,
+          10.30708
+        ],
+        [
+          123.15542,
+          10.30625
+        ],
+        [
+          123.15542,
+          10.30542
+        ],
+        [
+          123.15458,
+          10.30458
+        ],
+        [
+          123.15375,
+          10.30375
+        ],
+        [
+          123.15292,
+          10.30292
+        ],
+        [
+          123.15208,
+          10.30208
+        ],
+        [
+          123.15125,
+          10.30125
+        ],
+        [
+          123.15042,
+          10.30042
+        ],
+        [
+          123.14958,
+          10.29958
+        ],
+        [
+          123.14875,
+          10.29875
+        ],
+        [
+          123.14792,
+          10.29792
+        ],
+        [
+          123.14708,
+          10.29708
+        ],
+        [
+          123.14625,
+          10.29625
+        ]
+      ],
+      "penstock_m": 1985,
+      "penstock_diam_m": 1.65,
+      "penstock_tons": 756.3,
+      "gross_head_m": 151.4,
+      "net_head_m": 132.6,
+      "bypass_km": 13.16,
+      "turbine": "Francis",
+      "design_kw": 9497,
+      "firm_kw": 4034,
+      "gwh_yr": 58.59,
+      "grid_km": 20.38,
+      "road_km": 0.23,
+      "capex_m_php": 1983.6,
+      "lcoe_php": 4.41
+    },
+    {
+      "id": "diversion-5",
+      "kind": "hydro",
+      "reach_id": 2701,
+      "name": "Malogo River",
+      "lgu": "silay",
+      "coord": [
+        123.18042,
+        10.74292
+      ],
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "scheme": "diversion",
+      "tot_km2": 89.3,
+      "q_mean": 4.611,
+      "q30": 5.251,
+      "q50": 4.044,
+      "q80": 2.671,
+      "q95": 1.638,
+      "design_q": 4.61,
+      "eflow_q": 0.461,
+      "head_m": 155.8,
+      "head_diff_m": 2.3,
+      "weir_coord": [
+        123.18042,
+        10.74292
+      ],
+      "weir_elev_m": 300.5,
+      "forebay_coord": [
+        123.14792,
+        10.76875
+      ],
+      "forebay_elev_m": 295.7,
+      "powerhouse_coord": [
+        123.13875,
+        10.77708
+      ],
+      "powerhouse_elev_m": 144.7,
+      "chosen_bank": "left",
+      "headrace_m": 5116,
+      "headrace_path": [
+        [
+          123.18042,
+          10.74292
+        ],
+        [
+          123.18042,
+          10.74375
+        ],
+        [
+          123.17958,
+          10.74458
+        ],
+        [
+          123.17958,
+          10.74542
+        ],
+        [
+          123.17875,
+          10.74625
+        ],
+        [
+          123.17792,
+          10.74708
+        ],
+        [
+          123.17708,
+          10.74708
+        ],
+        [
+          123.17625,
+          10.74792
+        ],
+        [
+          123.17542,
+          10.74792
+        ],
+        [
+          123.17458,
+          10.74875
+        ],
+        [
+          123.17375,
+          10.74875
+        ],
+        [
+          123.17292,
+          10.74958
+        ],
+        [
+          123.17208,
+          10.75042
+        ],
+        [
+          123.17125,
+          10.74958
+        ],
+        [
+          123.17042,
+          10.74875
+        ],
+        [
+          123.16958,
+          10.74875
+        ],
+        [
+          123.16875,
+          10.74875
+        ],
+        [
+          123.16792,
+          10.74875
+        ],
+        [
+          123.16708,
+          10.74875
+        ],
+        [
+          123.16625,
+          10.74875
+        ],
+        [
+          123.16542,
+          10.74958
+        ],
+        [
+          123.16458,
+          10.75042
+        ],
+        [
+          123.16458,
+          10.75125
+        ],
+        [
+          123.16375,
+          10.75208
+        ],
+        [
+          123.16292,
+          10.75292
+        ],
+        [
+          123.16292,
+          10.75375
+        ],
+        [
+          123.16208,
+          10.75458
+        ],
+        [
+          123.16125,
+          10.75542
+        ],
+        [
+          123.16042,
+          10.75625
+        ],
+        [
+          123.15958,
+          10.75708
+        ],
+        [
+          123.15875,
+          10.75792
+        ],
+        [
+          123.15792,
+          10.75875
+        ],
+        [
+          123.15708,
+          10.75958
+        ],
+        [
+          123.15625,
+          10.76042
+        ],
+        [
+          123.15542,
+          10.76125
+        ],
+        [
+          123.15458,
+          10.76208
+        ],
+        [
+          123.15375,
+          10.76292
+        ],
+        [
+          123.15292,
+          10.76375
+        ],
+        [
+          123.15208,
+          10.76458
+        ],
+        [
+          123.15125,
+          10.76542
+        ],
+        [
+          123.15042,
+          10.76625
+        ],
+        [
+          123.14958,
+          10.76708
+        ],
+        [
+          123.14875,
+          10.76792
+        ],
+        [
+          123.14792,
+          10.76875
+        ]
+      ],
+      "penstock_m": 1370,
+      "penstock_diam_m": 1.25,
+      "penstock_tons": 325.2,
+      "gross_head_m": 155.8,
+      "net_head_m": 140.6,
+      "bypass_km": 7.56,
+      "turbine": "Francis",
+      "design_kw": 5533,
+      "firm_kw": 2652,
+      "gwh_yr": 35.97,
+      "grid_km": 7.17,
+      "road_km": 0.19,
+      "capex_m_php": 1118.5,
+      "lcoe_php": 4.05
+    },
+    {
+      "id": "diversion-6",
+      "kind": "hydro",
+      "reach_id": 2726,
+      "name": "Himogaan River",
+      "lgu": "toboso",
+      "coord": [
+        123.35708,
+        10.73958
+      ],
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "scheme": "diversion",
+      "tot_km2": 175.9,
+      "q_mean": 8.807,
+      "q30": 10.302,
+      "q50": 7.633,
+      "q80": 4.79,
+      "q95": 2.843,
+      "design_q": 8.81,
+      "eflow_q": 0.881,
+      "head_m": 112.3,
+      "head_diff_m": 5.0,
+      "weir_coord": [
+        123.35708,
+        10.73958
+      ],
+      "weir_elev_m": 157.1,
+      "forebay_coord": [
+        123.36542,
+        10.78292
+      ],
+      "forebay_elev_m": 152.2,
+      "powerhouse_coord": [
+        123.36292,
+        10.80875
+      ],
+      "powerhouse_elev_m": 44.8,
+      "chosen_bank": "right",
+      "headrace_m": 5393,
+      "headrace_path": [
+        [
+          123.35708,
+          10.73958
+        ],
+        [
+          123.35708,
+          10.74042
+        ],
+        [
+          123.35792,
+          10.74125
+        ],
+        [
+          123.35875,
+          10.74208
+        ],
+        [
+          123.35875,
+          10.74292
+        ],
+        [
+          123.35875,
+          10.74375
+        ],
+        [
+          123.35875,
+          10.74458
+        ],
+        [
+          123.35875,
+          10.74542
+        ],
+        [
+          123.35792,
+          10.74625
+        ],
+        [
+          123.35708,
+          10.74708
+        ],
+        [
+          123.35708,
+          10.74792
+        ],
+        [
+          123.35625,
+          10.74875
+        ],
+        [
+          123.35625,
+          10.74958
+        ],
+        [
+          123.35625,
+          10.75042
+        ],
+        [
+          123.35625,
+          10.75125
+        ],
+        [
+          123.35625,
+          10.75208
+        ],
+        [
+          123.35625,
+          10.75292
+        ],
+        [
+          123.35625,
+          10.75375
+        ],
+        [
+          123.35625,
+          10.75458
+        ],
+        [
+          123.35625,
+          10.75542
+        ],
+        [
+          123.35708,
+          10.75625
+        ],
+        [
+          123.35792,
+          10.75708
+        ],
+        [
+          123.35875,
+          10.75792
+        ],
+        [
+          123.35958,
+          10.75875
+        ],
+        [
+          123.36042,
+          10.75958
+        ],
+        [
+          123.36042,
+          10.76042
+        ],
+        [
+          123.36042,
+          10.76125
+        ],
+        [
+          123.36042,
+          10.76208
+        ],
+        [
+          123.36042,
+          10.76292
+        ],
+        [
+          123.36042,
+          10.76375
+        ],
+        [
+          123.36042,
+          10.76458
+        ],
+        [
+          123.36042,
+          10.76542
+        ],
+        [
+          123.36042,
+          10.76625
+        ],
+        [
+          123.36042,
+          10.76708
+        ],
+        [
+          123.36042,
+          10.76792
+        ],
+        [
+          123.36042,
+          10.76875
+        ],
+        [
+          123.36042,
+          10.76958
+        ],
+        [
+          123.36042,
+          10.77042
+        ],
+        [
+          123.36042,
+          10.77125
+        ],
+        [
+          123.36042,
+          10.77208
+        ],
+        [
+          123.36042,
+          10.77292
+        ],
+        [
+          123.36042,
+          10.77375
+        ],
+        [
+          123.36125,
+          10.77458
+        ],
+        [
+          123.36208,
+          10.77542
+        ],
+        [
+          123.36208,
+          10.77625
+        ],
+        [
+          123.36208,
+          10.77708
+        ],
+        [
+          123.36208,
+          10.77792
+        ],
+        [
+          123.36292,
+          10.77875
+        ],
+        [
+          123.36292,
+          10.77958
+        ],
+        [
+          123.36375,
+          10.78042
+        ],
+        [
+          123.36458,
+          10.78125
+        ],
+        [
+          123.36542,
+          10.78208
+        ],
+        [
+          123.36542,
+          10.78292
+        ]
+      ],
+      "penstock_m": 2872,
+      "penstock_diam_m": 1.7,
+      "penstock_tons": 902.6,
+      "gross_head_m": 112.3,
+      "net_head_m": 90.3,
+      "bypass_km": 11.67,
+      "turbine": "Francis",
+      "design_kw": 6787,
+      "firm_kw": 3012,
+      "gwh_yr": 42.69,
+      "grid_km": 6.6,
+      "road_km": 0.12,
+      "capex_m_php": 1657.9,
+      "lcoe_php": 5.06
+    },
+    {
+      "id": "diversion-7",
+      "kind": "hydro",
+      "reach_id": 2576,
+      "name": "Bago River",
+      "lgu": "murcia",
+      "coord": [
+        123.10292,
+        10.55125
+      ],
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "scheme": "diversion",
+      "tot_km2": 430.1,
+      "q_mean": 19.729,
+      "q30": 23.198,
+      "q50": 17.056,
+      "q80": 10.571,
+      "q95": 6.222,
+      "design_q": 19.73,
+      "eflow_q": 1.973,
+      "head_m": 73.4,
+      "head_diff_m": 1.0,
+      "weir_coord": [
+        123.10292,
+        10.55125
+      ],
+      "weir_elev_m": 117.1,
+      "forebay_coord": [
+        123.04208,
+        10.53792
+      ],
+      "forebay_elev_m": 110.5,
+      "powerhouse_coord": [
+        123.02542,
+        10.54125
+      ],
+      "powerhouse_elev_m": 43.7,
+      "chosen_bank": "left",
+      "headrace_m": 7765,
+      "headrace_path": [
+        [
+          123.10292,
+          10.55125
+        ],
+        [
+          123.10208,
+          10.55125
+        ],
+        [
+          123.10125,
+          10.55125
+        ],
+        [
+          123.10042,
+          10.55125
+        ],
+        [
+          123.09958,
+          10.55125
+        ],
+        [
+          123.09875,
+          10.55125
+        ],
+        [
+          123.09792,
+          10.55125
+        ],
+        [
+          123.09708,
+          10.55125
+        ],
+        [
+          123.09625,
+          10.55125
+        ],
+        [
+          123.09542,
+          10.55125
+        ],
+        [
+          123.09458,
+          10.55125
+        ],
+        [
+          123.09375,
+          10.55125
+        ],
+        [
+          123.09292,
+          10.55125
+        ],
+        [
+          123.09208,
+          10.55125
+        ],
+        [
+          123.09125,
+          10.55125
+        ],
+        [
+          123.09042,
+          10.55125
+        ],
+        [
+          123.08958,
+          10.55125
+        ],
+        [
+          123.08875,
+          10.55125
+        ],
+        [
+          123.08792,
+          10.55125
+        ],
+        [
+          123.08708,
+          10.55125
+        ],
+        [
+          123.08625,
+          10.55042
+        ],
+        [
+          123.08542,
+          10.54958
+        ],
+        [
+          123.08458,
+          10.54958
+        ],
+        [
+          123.08375,
+          10.54958
+        ],
+        [
+          123.08292,
+          10.54958
+        ],
+        [
+          123.08208,
+          10.54958
+        ],
+        [
+          123.08125,
+          10.54958
+        ],
+        [
+          123.08042,
+          10.54958
+        ],
+        [
+          123.07958,
+          10.54958
+        ],
+        [
+          123.07875,
+          10.54958
+        ],
+        [
+          123.07792,
+          10.54958
+        ],
+        [
+          123.07708,
+          10.54958
+        ],
+        [
+          123.07625,
+          10.54958
+        ],
+        [
+          123.07542,
+          10.54958
+        ],
+        [
+          123.07458,
+          10.54958
+        ],
+        [
+          123.07375,
+          10.54958
+        ],
+        [
+          123.07292,
+          10.54958
+        ],
+        [
+          123.07208,
+          10.55042
+        ],
+        [
+          123.07125,
+          10.55125
+        ],
+        [
+          123.07125,
+          10.55208
+        ],
+        [
+          123.07042,
+          10.55292
+        ],
+        [
+          123.06958,
+          10.55375
+        ],
+        [
+          123.06875,
+          10.55375
+        ],
+        [
+          123.06792,
+          10.55375
+        ],
+        [
+          123.06708,
+          10.55375
+        ],
+        [
+          123.06625,
+          10.55292
+        ],
+        [
+          123.06542,
+          10.55292
+        ],
+        [
+          123.06458,
+          10.55208
+        ],
+        [
+          123.06458,
+          10.55125
+        ],
+        [
+          123.06375,
+          10.55042
+        ],
+        [
+          123.06292,
+          10.54958
+        ],
+        [
+          123.06208,
+          10.54958
+        ],
+        [
+          123.06125,
+          10.54958
+        ],
+        [
+          123.06042,
+          10.54875
+        ],
+        [
+          123.05958,
+          10.54792
+        ],
+        [
+          123.05875,
+          10.54708
+        ],
+        [
+          123.05792,
+          10.54625
+        ],
+        [
+          123.05708,
+          10.54542
+        ],
+        [
+          123.05625,
+          10.54458
+        ],
+        [
+          123.05542,
+          10.54375
+        ],
+        [
+          123.05458,
+          10.54292
+        ],
+        [
+          123.05375,
+          10.54292
+        ],
+        [
+          123.05292,
+          10.54292
+        ],
+        [
+          123.05208,
+          10.54292
+        ],
+        [
+          123.05125,
+          10.54292
+        ],
+        [
+          123.05042,
+          10.54208
+        ],
+        [
+          123.04958,
+          10.54208
+        ],
+        [
+          123.04875,
+          10.54125
+        ],
+        [
+          123.04792,
+          10.54042
+        ],
+        [
+          123.04708,
+          10.53958
+        ],
+        [
+          123.04625,
+          10.53875
+        ],
+        [
+          123.04542,
+          10.53875
+        ],
+        [
+          123.04458,
+          10.53875
+        ],
+        [
+          123.04375,
+          10.53875
+        ],
+        [
+          123.04292,
+          10.53875
+        ],
+        [
+          123.04208,
+          10.53792
+        ]
+      ],
+      "penstock_m": 1862,
+      "penstock_diam_m": 2.55,
+      "penstock_tons": 830.9,
+      "gross_head_m": 73.4,
+      "net_head_m": 59.5,
+      "bypass_km": 11.55,
+      "turbine": "Francis",
+      "design_kw": 10015,
+      "firm_kw": 4364,
+      "gwh_yr": 62.48,
+      "grid_km": 4.77,
+      "road_km": 0.19,
+      "capex_m_php": 2656.8,
+      "lcoe_php": 5.54
+    },
+    {
+      "id": "diversion-8",
+      "kind": "hydro",
+      "reach_id": 2022,
+      "name": "Tabangan River",
+      "lgu": "sipalay",
+      "coord": [
+        122.55875,
+        9.75292
+      ],
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "scheme": "diversion",
+      "tot_km2": 33.4,
+      "q_mean": 1.245,
+      "q30": 1.514,
+      "q50": 1.06,
+      "q80": 0.621,
+      "q95": 0.351,
+      "design_q": 1.24,
+      "eflow_q": 0.124,
+      "head_m": 206.7,
+      "head_diff_m": 12.5,
+      "weir_coord": [
+        122.55875,
+        9.75292
+      ],
+      "weir_elev_m": 248.9,
+      "forebay_coord": [
+        122.54208,
+        9.74875
+      ],
+      "forebay_elev_m": 246.3,
+      "powerhouse_coord": [
+        122.53875,
+        9.74542
+      ],
+      "powerhouse_elev_m": 42.2,
+      "chosen_bank": "right",
+      "headrace_m": 2151,
+      "headrace_path": [
+        [
+          122.55875,
+          9.75292
+        ],
+        [
+          122.55792,
+          9.75292
+        ],
+        [
+          122.55708,
+          9.75292
+        ],
+        [
+          122.55625,
+          9.75292
+        ],
+        [
+          122.55542,
+          9.75292
+        ],
+        [
+          122.55458,
+          9.75292
+        ],
+        [
+          122.55375,
+          9.75292
+        ],
+        [
+          122.55292,
+          9.75292
+        ],
+        [
+          122.55208,
+          9.75292
+        ],
+        [
+          122.55125,
+          9.75292
+        ],
+        [
+          122.55042,
+          9.75292
+        ],
+        [
+          122.54958,
+          9.75292
+        ],
+        [
+          122.54875,
+          9.75292
+        ],
+        [
+          122.54792,
+          9.75292
+        ],
+        [
+          122.54708,
+          9.75375
+        ],
+        [
+          122.54625,
+          9.75375
+        ],
+        [
+          122.54542,
+          9.75292
+        ],
+        [
+          122.54542,
+          9.75208
+        ],
+        [
+          122.54458,
+          9.75125
+        ],
+        [
+          122.54375,
+          9.75042
+        ],
+        [
+          122.54292,
+          9.74958
+        ],
+        [
+          122.54208,
+          9.74875
+        ]
+      ],
+      "penstock_m": 558,
+      "penstock_diam_m": 0.65,
+      "penstock_tons": 52.4,
+      "gross_head_m": 206.7,
+      "net_head_m": 195.9,
+      "bypass_km": 4.94,
+      "turbine": "Pelton",
+      "design_kw": 2082,
+      "firm_kw": 831,
+      "gwh_yr": 12.51,
+      "grid_km": 13.97,
+      "road_km": 0.55,
+      "capex_m_php": 482.9,
+      "lcoe_php": 5.03
+    },
+    {
+      "id": "diversion-9",
+      "kind": "hydro",
+      "reach_id": 2667,
+      "name": "Malogo River",
+      "lgu": "silay",
+      "coord": [
+        123.19292,
+        10.69125
+      ],
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "scheme": "diversion",
+      "tot_km2": 16.4,
+      "q_mean": 0.845,
+      "q30": 0.962,
+      "q50": 0.741,
+      "q80": 0.489,
+      "q95": 0.3,
+      "design_q": 0.84,
+      "eflow_q": 0.084,
+      "head_m": 283.3,
+      "head_diff_m": 20.5,
+      "weir_coord": [
+        123.19292,
+        10.69125
+      ],
+      "weir_elev_m": 608.5,
+      "forebay_coord": [
+        123.17875,
+        10.71792
+      ],
+      "forebay_elev_m": 604.7,
+      "powerhouse_coord": [
+        123.18208,
+        10.72792
+      ],
+      "powerhouse_elev_m": 325.2,
+      "chosen_bank": "left",
+      "headrace_m": 3823,
+      "headrace_path": [
+        [
+          123.19292,
+          10.69125
+        ],
+        [
+          123.19208,
+          10.69125
+        ],
+        [
+          123.19125,
+          10.69208
+        ],
+        [
+          123.19125,
+          10.69292
+        ],
+        [
+          123.19042,
+          10.69375
+        ],
+        [
+          123.18958,
+          10.69458
+        ],
+        [
+          123.18875,
+          10.69542
+        ],
+        [
+          123.18792,
+          10.69625
+        ],
+        [
+          123.18708,
+          10.69625
+        ],
+        [
+          123.18625,
+          10.69708
+        ],
+        [
+          123.18625,
+          10.69792
+        ],
+        [
+          123.18542,
+          10.69875
+        ],
+        [
+          123.18458,
+          10.69958
+        ],
+        [
+          123.18458,
+          10.70042
+        ],
+        [
+          123.18458,
+          10.70125
+        ],
+        [
+          123.18458,
+          10.70208
+        ],
+        [
+          123.18375,
+          10.70292
+        ],
+        [
+          123.18375,
+          10.70375
+        ],
+        [
+          123.18375,
+          10.70458
+        ],
+        [
+          123.18292,
+          10.70542
+        ],
+        [
+          123.18208,
+          10.70625
+        ],
+        [
+          123.18125,
+          10.70625
+        ],
+        [
+          123.18042,
+          10.70708
+        ],
+        [
+          123.17958,
+          10.70792
+        ],
+        [
+          123.17875,
+          10.70875
+        ],
+        [
+          123.17792,
+          10.70958
+        ],
+        [
+          123.17792,
+          10.71042
+        ],
+        [
+          123.17792,
+          10.71125
+        ],
+        [
+          123.17792,
+          10.71208
+        ],
+        [
+          123.17792,
+          10.71292
+        ],
+        [
+          123.17792,
+          10.71375
+        ],
+        [
+          123.17792,
+          10.71458
+        ],
+        [
+          123.17792,
+          10.71542
+        ],
+        [
+          123.17792,
+          10.71625
+        ],
+        [
+          123.17875,
+          10.71708
+        ],
+        [
+          123.17875,
+          10.71792
+        ]
+      ],
+      "penstock_m": 1197,
+      "penstock_diam_m": 0.55,
+      "penstock_tons": 106.4,
+      "gross_head_m": 283.3,
+      "net_head_m": 261.0,
+      "bypass_km": 4.67,
+      "turbine": "Pelton",
+      "design_kw": 1881,
+      "firm_kw": 901,
+      "gwh_yr": 12.23,
+      "grid_km": 12.66,
+      "road_km": 1.0,
+      "capex_m_php": 492.4,
+      "lcoe_php": 5.24
+    },
+    {
+      "id": "diversion-10",
+      "kind": "hydro",
+      "reach_id": 670,
+      "name": "Reach #670",
+      "lgu": "bago",
+      "coord": [
+        123.08792,
+        10.46042
+      ],
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "scheme": "diversion",
+      "tot_km2": 10.9,
+      "q_mean": 0.538,
+      "q30": 0.62,
+      "q50": 0.47,
+      "q80": 0.307,
+      "q95": 0.187,
+      "design_q": 0.54,
+      "eflow_q": 0.054,
+      "head_m": 323.6,
+      "head_diff_m": 4.1,
+      "weir_coord": [
+        123.08792,
+        10.46042
+      ],
+      "weir_elev_m": 571.1,
+      "forebay_coord": [
+        123.08208,
+        10.45792
+      ],
+      "forebay_elev_m": 569.6,
+      "powerhouse_coord": [
+        123.05625,
+        10.45625
+      ],
+      "powerhouse_elev_m": 247.5,
+      "chosen_bank": "left",
+      "headrace_m": 754,
+      "headrace_path": [
+        [
+          123.08792,
+          10.46042
+        ],
+        [
+          123.08708,
+          10.46042
+        ],
+        [
+          123.08625,
+          10.46042
+        ],
+        [
+          123.08542,
+          10.46042
+        ],
+        [
+          123.08458,
+          10.45958
+        ],
+        [
+          123.08375,
+          10.45875
+        ],
+        [
+          123.08292,
+          10.45875
+        ],
+        [
+          123.08208,
+          10.45792
+        ]
+      ],
+      "penstock_m": 2852,
+      "penstock_diam_m": 0.45,
+      "penstock_tons": 198.2,
+      "gross_head_m": 323.6,
+      "net_head_m": 273.2,
+      "bypass_km": 4.17,
+      "turbine": "Pelton",
+      "design_kw": 1255,
+      "firm_kw": 591,
+      "gwh_yr": 8.1,
+      "grid_km": 4.63,
+      "road_km": 0.12,
+      "capex_m_php": 320.2,
+      "lcoe_php": 5.14
+    },
+    {
+      "id": "diversion-11",
+      "kind": "hydro",
+      "reach_id": 498,
+      "name": "Reach #498",
+      "lgu": "salvador-benedicto",
+      "coord": [
+        123.19208,
+        10.59792
+      ],
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "scheme": "diversion",
+      "tot_km2": 10.1,
+      "q_mean": 0.523,
+      "q30": 0.597,
+      "q50": 0.458,
+      "q80": 0.302,
+      "q95": 0.185,
+      "design_q": 0.52,
+      "eflow_q": 0.052,
+      "head_m": 395.6,
+      "head_diff_m": 3.9,
+      "weir_coord": [
+        123.19208,
+        10.59792
+      ],
+      "weir_elev_m": 689.7,
+      "forebay_coord": [
+        123.17542,
+        10.59042
+      ],
+      "forebay_elev_m": 686.8,
+      "powerhouse_coord": [
+        123.16042,
+        10.56875
+      ],
+      "powerhouse_elev_m": 294.1,
+      "chosen_bank": "right",
+      "headrace_m": 2300,
+      "headrace_path": [
+        [
+          123.19208,
+          10.59792
+        ],
+        [
+          123.19125,
+          10.59792
+        ],
+        [
+          123.19042,
+          10.59708
+        ],
+        [
+          123.19042,
+          10.59625
+        ],
+        [
+          123.18958,
+          10.59542
+        ],
+        [
+          123.18875,
+          10.59542
+        ],
+        [
+          123.18792,
+          10.59542
+        ],
+        [
+          123.18708,
+          10.59458
+        ],
+        [
+          123.18625,
+          10.59375
+        ],
+        [
+          123.18542,
+          10.59292
+        ],
+        [
+          123.18458,
+          10.59208
+        ],
+        [
+          123.18375,
+          10.59208
+        ],
+        [
+          123.18292,
+          10.59208
+        ],
+        [
+          123.18208,
+          10.59292
+        ],
+        [
+          123.18125,
+          10.59292
+        ],
+        [
+          123.18042,
+          10.59292
+        ],
+        [
+          123.17958,
+          10.59292
+        ],
+        [
+          123.17875,
+          10.59292
+        ],
+        [
+          123.17792,
+          10.59292
+        ],
+        [
+          123.17708,
+          10.59208
+        ],
+        [
+          123.17625,
+          10.59125
+        ],
+        [
+          123.17542,
+          10.59042
+        ]
+      ],
+      "penstock_m": 2931,
+      "penstock_diam_m": 0.45,
+      "penstock_tons": 237.6,
+      "gross_head_m": 395.6,
+      "net_head_m": 345.3,
+      "bypass_km": 5.42,
+      "turbine": "Pelton",
+      "design_kw": 1542,
+      "firm_kw": 735,
+      "gwh_yr": 10.0,
+      "grid_km": 9.55,
+      "road_km": 0.28,
+      "capex_m_php": 422.0,
+      "lcoe_php": 5.49
+    },
+    {
+      "id": "diversion-12",
+      "kind": "hydro",
+      "reach_id": 2654,
+      "name": "Reach #2654",
+      "lgu": "calatrava",
+      "coord": [
+        123.33875,
+        10.68125
+      ],
+      "dark_km": null,
+      "dark_pop": 0,
+      "offgrid_fit": false,
+      "scheme": "diversion",
+      "tot_km2": 65.3,
+      "q_mean": 3.333,
+      "q30": 3.889,
+      "q50": 2.891,
+      "q80": 1.822,
+      "q95": 1.085,
+      "design_q": 3.33,
+      "eflow_q": 0.333,
+      "head_m": 114.5,
+      "head_diff_m": 3.0,
+      "weir_coord": [
+        123.33875,
+        10.68125
+      ],
+      "weir_elev_m": 314.3,
+      "forebay_coord": [
+        123.35208,
+        10.69375
+      ],
+      "forebay_elev_m": 311.9,
+      "powerhouse_coord": [
+        123.36375,
+        10.71375
+      ],
+      "powerhouse_elev_m": 199.8,
+      "chosen_bank": "right",
+      "headrace_m": 2035,
+      "headrace_path": [
+        [
+          123.33875,
+          10.68125
+        ],
+        [
+          123.33958,
+          10.68125
+        ],
+        [
+          123.34042,
+          10.68208
+        ],
+        [
+          123.34125,
+          10.68292
+        ],
+        [
+          123.34208,
+          10.68375
+        ],
+        [
+          123.34292,
+          10.68458
+        ],
+        [
+          123.34375,
+          10.68542
+        ],
+        [
+          123.34458,
+          10.68625
+        ],
+        [
+          123.34542,
+          10.68708
+        ],
+        [
+          123.34625,
+          10.68792
+        ],
+        [
+          123.34708,
+          10.68875
+        ],
+        [
+          123.34792,
+          10.68958
+        ],
+        [
+          123.34875,
+          10.69042
+        ],
+        [
+          123.34958,
+          10.69125
+        ],
+        [
+          123.35042,
+          10.69208
+        ],
+        [
+          123.35125,
+          10.69292
+        ],
+        [
+          123.35208,
+          10.69375
+        ]
+      ],
+      "penstock_m": 2556,
+      "penstock_diam_m": 1.05,
+      "penstock_tons": 355.1,
+      "gross_head_m": 114.5,
+      "net_head_m": 87.8,
+      "bypass_km": 5.66,
+      "turbine": "Francis",
+      "design_kw": 2498,
+      "firm_kw": 1116,
+      "gwh_yr": 15.76,
+      "grid_km": 13.32,
+      "road_km": 0.07,
+      "capex_m_php": 722.6,
+      "lcoe_php": 5.97
+    }
+  ],
+  "known_projects": [
+    {
+      "id": "bago-3-hpp",
+      "name": "Bago 3 Hydroelectric Power Project",
+      "short_name": "Bago 3 HPP",
+      "status": "proposed",
+      "status_note": "Draft EIS for ECC application (public hearing 25 March 2025); FPIC ongoing at the weir site.",
+      "proponent": "Alsons Energy Development Corporation (AEDC) / Bago Hydro Resources Corp.",
+      "river": "Bago River",
+      "barangays": [
+        "Minoyan, Murcia",
+        "Pandanon, Don Salvador Benedicto"
+      ],
+      "scheme": "diversion",
+      "installed_mw": 34.8,
+      "gwh_yr": 161.5,
+      "plant_factor": 0.5445,
+      "catchment_km2": 382.3,
+      "mean_flow_m3s": 22.0,
+      "rated_flow_m3s": 36.4,
+      "gross_head_m": 118.0,
+      "net_head_m": 109.7,
+      "full_supply_level_m": 236.0,
+      "tailwater_level_m": 119.12,
+      "headrace_m": 5350,
+      "penstock_m": 1219,
+      "penstock_diam_m": 3.3,
+      "eflow_note": "10% of flow released from weir to tailrace",
+      "capex_m_php": 4000,
+      "weir_coord": [
+        123.163094,
+        10.548601
+      ],
+      "weir_axis": [
+        [
+          123.163094,
+          10.548601
+        ],
+        [
+          123.162713,
+          10.547721
+        ]
+      ],
+      "headrace_path": [
+        [
+          123.162996,
+          10.547446
+        ],
+        [
+          123.162492,
+          10.547659
+        ],
+        [
+          123.162066,
+          10.547662
+        ],
+        [
+          123.160982,
+          10.548259
+        ],
+        [
+          123.160713,
+          10.54877
+        ],
+        [
+          123.160264,
+          10.549067
+        ],
+        [
+          123.159403,
+          10.549799
+        ],
+        [
+          123.157643,
+          10.548925
+        ],
+        [
+          123.157043,
+          10.548768
+        ],
+        [
+          123.156507,
+          10.549
+        ],
+        [
+          123.155388,
+          10.54922
+        ],
+        [
+          123.154423,
+          10.549877
+        ],
+        [
+          123.154093,
+          10.550859
+        ],
+        [
+          123.153994,
+          10.55049
+        ],
+        [
+          123.153471,
+          10.551928
+        ],
+        [
+          123.152659,
+          10.552441
+        ],
+        [
+          123.152083,
+          10.55226
+        ],
+        [
+          123.151761,
+          10.552826
+        ],
+        [
+          123.151397,
+          10.55297
+        ],
+        [
+          123.150486,
+          10.552856
+        ],
+        [
+          123.15025,
+          10.552889
+        ],
+        [
+          123.150044,
+          10.552649
+        ],
+        [
+          123.149566,
+          10.552921
+        ],
+        [
+          123.148833,
+          10.553696
+        ],
+        [
+          123.148,
+          10.554377
+        ],
+        [
+          123.146376,
+          10.554193
+        ],
+        [
+          123.146375,
+          10.553077
+        ],
+        [
+          123.143753,
+          10.552711
+        ],
+        [
+          123.142887,
+          10.553696
+        ],
+        [
+          123.141883,
+          10.553137
+        ],
+        [
+          123.140298,
+          10.551609
+        ],
+        [
+          123.138066,
+          10.551876
+        ],
+        [
+          123.139095,
+          10.549051
+        ],
+        [
+          123.137438,
+          10.548064
+        ],
+        [
+          123.136366,
+          10.548564
+        ],
+        [
+          123.135306,
+          10.549493
+        ],
+        [
+          123.134243,
+          10.55082
+        ],
+        [
+          123.132528,
+          10.549739
+        ],
+        [
+          123.132127,
+          10.547606
+        ],
+        [
+          123.132128,
+          10.550421
+        ],
+        [
+          123.129908,
+          10.551442
+        ],
+        [
+          123.128819,
+          10.550858
+        ],
+        [
+          123.127418,
+          10.550531
+        ],
+        [
+          123.126906,
+          10.55054
+        ]
+      ],
+      "forebay_coord": [
+        123.126906,
+        10.55054
+      ],
+      "penstock_path": [
+        [
+          123.125178,
+          10.551885
+        ],
+        [
+          123.118975,
+          10.550677
+        ],
+        [
+          123.116851,
+          10.550039
+        ],
+        [
+          123.11557,
+          10.551063
+        ],
+        [
+          123.115156,
+          10.551125
+        ]
+      ],
+      "powerhouse_coord": [
+        123.115156,
+        10.551125
+      ],
+      "tailrace_coord": [
+        123.113748,
+        10.551156
+      ],
+      "source": {
+        "title": "AEDC Bago 3 HPP Draft Environmental Impact Statement (Nov 2024), Table 1-1 and Table 1-9",
+        "url": "https://r6.emb.gov.ph/wp-content/uploads/2025/03/AEDC-Bago3-Draft-EIS-Report.pdf",
+        "crs_note": "Table 1-1 in PRS92 / PTM Zone 4 (EPSG:3124), converted to WGS84 with PROJ"
+      },
+      "source_prs92_ptm4": {
+        "D1": [
+          517690.95,
+          1166539.14
+        ],
+        "D2": [
+          517649.3,
+          1166441.8
+        ],
+        "H1": [
+          513730.23,
+          1166751.86
+        ],
+        "PWH1": [
+          512444.17,
+          1166816.09
+        ],
+        "T1": [
+          512290.1,
+          1166819.42
+        ]
+      }
+    }
+  ],
+  "bulk_water": [
+    {
+      "id": "bulk-2657",
+      "kind": "bulk_water",
+      "reach_id": 2657,
+      "name": "Reach #2657",
+      "lgu": "calatrava",
+      "coord": [
+        123.30694,
+        10.6675
+      ],
+      "tot_km2": 15.52,
+      "elev_m": 429.1,
+      "q95": 0.2724,
+      "q50": 0.6951,
+      "yield_mld": 18.8,
+      "pop_served": 125522,
+      "target_name": "Marcelo",
+      "pipe_km": 0.95,
+      "gravity": true,
+      "capex_m_php": 611.1,
+      "unit_cost_php": 13.36
+    },
+    {
+      "id": "bulk-2496",
+      "kind": "bulk_water",
+      "reach_id": 2496,
+      "name": "Reach #2496",
+      "lgu": "bago",
+      "coord": [
+        123.01583,
+        10.45583
+      ],
+      "tot_km2": 14.14,
+      "elev_m": 107.3,
+      "q95": 0.2285,
+      "q50": 0.6006,
+      "yield_mld": 15.8,
+      "pop_served": 105293,
+      "target_name": "Binubuhan",
+      "pipe_km": 1.59,
+      "gravity": true,
+      "capex_m_php": 527.0,
+      "unit_cost_php": 13.73
+    },
+    {
+      "id": "bulk-1838",
+      "kind": "bulk_water",
+      "reach_id": 1838,
+      "name": "Tiabanan River",
+      "lgu": "hinoba-an",
+      "coord": [
+        122.58528,
+        9.53139
+      ],
+      "tot_km2": 88.03,
+      "elev_m": 97.0,
+      "q95": 0.9183,
+      "q50": 2.4923,
+      "yield_mld": 63.5,
+      "pop_served": 423153,
+      "target_name": "Bulwangan",
+      "pipe_km": 3.43,
+      "gravity": true,
+      "capex_m_php": 2127.8,
+      "unit_cost_php": 13.79
+    },
+    {
+      "id": "bulk-2671",
+      "kind": "bulk_water",
+      "reach_id": 2671,
+      "name": "Reach #2671",
+      "lgu": "calatrava",
+      "coord": [
+        123.33583,
+        10.6775
+      ],
+      "tot_km2": 44.83,
+      "elev_m": 307.7,
+      "q95": 0.7532,
+      "q50": 1.989,
+      "yield_mld": 52.1,
+      "pop_served": 347075,
+      "target_name": "Minapasuk",
+      "pipe_km": 3.1,
+      "gravity": true,
+      "capex_m_php": 1745.0,
+      "unit_cost_php": 13.79
+    },
+    {
+      "id": "bulk-2816",
+      "kind": "bulk_water",
+      "reach_id": 2816,
+      "name": "Talabaan River",
+      "lgu": "cadiz",
+      "coord": [
+        123.28194,
+        10.86639
+      ],
+      "tot_km2": 19.79,
+      "elev_m": 118.4,
+      "q95": 0.2481,
+      "q50": 0.6332,
+      "yield_mld": 17.1,
+      "pop_served": 114324,
+      "target_name": "Mabini",
+      "pipe_km": 2.12,
+      "gravity": true,
+      "capex_m_php": 581.9,
+      "unit_cost_php": 13.96
+    },
+    {
+      "id": "bulk-1865",
+      "kind": "bulk_water",
+      "reach_id": 1865,
+      "name": "Tiabanan River",
+      "lgu": "hinoba-an",
+      "coord": [
+        122.55806,
+        9.57472
+      ],
+      "tot_km2": 58.0,
+      "elev_m": 144.6,
+      "q95": 0.5943,
+      "q50": 1.6028,
+      "yield_mld": 41.1,
+      "pop_served": 273853,
+      "target_name": "Asia",
+      "pipe_km": 3.31,
+      "gravity": true,
+      "capex_m_php": 1394.9,
+      "unit_cost_php": 13.97
+    },
+    {
+      "id": "bulk-300",
+      "kind": "bulk_water",
+      "reach_id": 300,
+      "name": "Siuaho River",
+      "lgu": "cadiz",
+      "coord": [
+        123.28694,
+        10.79194
+      ],
+      "tot_km2": 8.59,
+      "elev_m": 211.6,
+      "q95": 0.1485,
+      "q50": 0.3838,
+      "yield_mld": 10.3,
+      "pop_served": 68429,
+      "target_name": "Tinampa-an",
+      "pipe_km": 1.88,
+      "gravity": true,
+      "capex_m_php": 352.2,
+      "unit_cost_php": 14.12
+    },
+    {
+      "id": "bulk-2710",
+      "kind": "bulk_water",
+      "reach_id": 2710,
+      "name": "Reach #2710",
+      "lgu": "sagay",
+      "coord": [
+        123.31083,
+        10.71861
+      ],
+      "tot_km2": 23.69,
+      "elev_m": 242.8,
+      "q95": 0.4112,
+      "q50": 1.0596,
+      "yield_mld": 28.4,
+      "pop_served": 189481,
+      "target_name": "Puey",
+      "pipe_km": 3.19,
+      "gravity": true,
+      "capex_m_php": 976.9,
+      "unit_cost_php": 14.14
+    },
+    {
+      "id": "bulk-2508",
+      "kind": "bulk_water",
+      "reach_id": 2508,
+      "name": "Reach #2508",
+      "lgu": "bago",
+      "coord": [
+        123.06861,
+        10.45528
+      ],
+      "tot_km2": 16.9,
+      "elev_m": 286.5,
+      "q95": 0.2878,
+      "q50": 0.7265,
+      "yield_mld": 19.9,
+      "pop_served": 132618,
+      "target_name": "Mailum",
+      "pipe_km": 2.73,
+      "gravity": true,
+      "capex_m_php": 685.1,
+      "unit_cost_php": 14.17
+    },
+    {
+      "id": "bulk-2535",
+      "kind": "bulk_water",
+      "reach_id": 2535,
+      "name": "Reach #2535",
+      "lgu": "bago",
+      "coord": [
+        123.02639,
+        10.48139
+      ],
+      "tot_km2": 27.63,
+      "elev_m": 107.2,
+      "q95": 0.422,
+      "q50": 1.1565,
+      "yield_mld": 29.2,
+      "pop_served": 194458,
+      "target_name": "Binubuhan",
+      "pipe_km": 3.36,
+      "gravity": true,
+      "capex_m_php": 1006.0,
+      "unit_cost_php": 14.19
+    },
+    {
+      "id": "bulk-448",
+      "kind": "bulk_water",
+      "reach_id": 448,
+      "name": "Reach #448",
+      "lgu": "calatrava",
+      "coord": [
+        123.28417,
+        10.65806
+      ],
+      "tot_km2": 8.97,
+      "elev_m": 466.9,
+      "q95": 0.158,
+      "q50": 0.402,
+      "yield_mld": 10.9,
+      "pop_served": 72806,
+      "target_name": "Marcelo",
+      "pipe_km": 2.1,
+      "gravity": true,
+      "capex_m_php": 377.4,
+      "unit_cost_php": 14.22
+    },
+    {
+      "id": "bulk-2025",
+      "kind": "bulk_water",
+      "reach_id": 2025,
+      "name": "Magballo River",
+      "lgu": "ilog",
+      "coord": [
+        122.69083,
+        9.76083
+      ],
+      "tot_km2": 13.88,
+      "elev_m": 177.5,
+      "q95": 0.1547,
+      "q50": 0.448,
+      "yield_mld": 10.7,
+      "pop_served": 71286,
+      "target_name": "Canlamay",
+      "pipe_km": 2.84,
+      "gravity": true,
+      "capex_m_php": 382.1,
+      "unit_cost_php": 14.7
+    },
+    {
+      "id": "bulk-309",
+      "kind": "bulk_water",
+      "reach_id": 309,
+      "name": "Reach #309",
+      "lgu": "enrique-b-magalona",
+      "coord": [
+        123.16306,
+        10.78472
+      ],
+      "tot_km2": 8.27,
+      "elev_m": 212.6,
+      "q95": 0.1442,
+      "q50": 0.3702,
+      "yield_mld": 10.0,
+      "pop_served": 66447,
+      "target_name": "San Isidro",
+      "pipe_km": 2.78,
+      "gravity": true,
+      "capex_m_php": 356.8,
+      "unit_cost_php": 14.73
+    },
+    {
+      "id": "bulk-417",
+      "kind": "bulk_water",
+      "reach_id": 417,
+      "name": "Malisbog River",
+      "lgu": "silay",
+      "coord": [
+        123.15639,
+        10.71417
+      ],
+      "tot_km2": 12.22,
+      "elev_m": 271.5,
+      "q95": 0.223,
+      "q50": 0.5528,
+      "yield_mld": 15.4,
+      "pop_served": 102758,
+      "target_name": "San Fernando",
+      "pipe_km": 3.47,
+      "gravity": true,
+      "capex_m_php": 552.0,
+      "unit_cost_php": 14.74
+    },
+    {
+      "id": "bulk-2049",
+      "kind": "bulk_water",
+      "reach_id": 2049,
+      "name": "Reach #2049",
+      "lgu": "sipalay",
+      "coord": [
+        122.51528,
+        9.78139
+      ],
+      "tot_km2": 22.11,
+      "elev_m": 97.7,
+      "q95": 0.2739,
+      "q50": 0.7117,
+      "yield_mld": 18.9,
+      "pop_served": 126213,
+      "target_name": "Cabadiangan",
+      "pipe_km": 4.0,
+      "gravity": true,
+      "capex_m_php": 681.4,
+      "unit_cost_php": 14.81
+    },
+    {
+      "id": "bulk-268",
+      "kind": "bulk_water",
+      "reach_id": 268,
+      "name": "Talabaan River",
+      "lgu": "cadiz",
+      "coord": [
+        123.26917,
+        10.8325
+      ],
+      "tot_km2": 12.17,
+      "elev_m": 221.8,
+      "q95": 0.1544,
+      "q50": 0.3904,
+      "yield_mld": 10.7,
+      "pop_served": 71148,
+      "target_name": "Magsaysay",
+      "pipe_km": 3.0,
+      "gravity": true,
+      "capex_m_php": 384.0,
+      "unit_cost_php": 14.81
+    },
+    {
+      "id": "bulk-250",
+      "kind": "bulk_water",
+      "reach_id": 250,
+      "name": "Sicaba River",
+      "lgu": "cadiz",
+      "coord": [
+        123.20361,
+        10.85583
+      ],
+      "tot_km2": 12.72,
+      "elev_m": 95.7,
+      "q95": 0.1535,
+      "q50": 0.4038,
+      "yield_mld": 10.6,
+      "pop_served": 70733,
+      "target_name": "Caduha-an",
+      "pipe_km": 3.06,
+      "gravity": true,
+      "capex_m_php": 382.9,
+      "unit_cost_php": 14.85
+    },
+    {
+      "id": "bulk-2628",
+      "kind": "bulk_water",
+      "reach_id": 2628,
+      "name": "Reach #2628",
+      "lgu": "murcia",
+      "coord": [
+        123.1475,
+        10.57083
+      ],
+      "tot_km2": 15.35,
+      "elev_m": 205.3,
+      "q95": 0.2663,
+      "q50": 0.6863,
+      "yield_mld": 18.4,
+      "pop_served": 122711,
+      "target_name": "Santa Rosa",
+      "pipe_km": 4.44,
+      "gravity": true,
+      "capex_m_php": 673.2,
+      "unit_cost_php": 15.05
+    },
+    {
+      "id": "bulk-1894",
+      "kind": "bulk_water",
+      "reach_id": 1894,
+      "name": "Tiabanan River",
+      "lgu": "hinoba-an",
+      "coord": [
+        122.54028,
+        9.62361
+      ],
+      "tot_km2": 13.77,
+      "elev_m": 187.7,
+      "q95": 0.1362,
+      "q50": 0.369,
+      "yield_mld": 9.4,
+      "pop_served": 62761,
+      "target_name": "San Rafael",
+      "pipe_km": 3.37,
+      "gravity": true,
+      "capex_m_php": 347.3,
+      "unit_cost_php": 15.18
+    },
+    {
+      "id": "bulk-2791",
+      "kind": "bulk_water",
+      "reach_id": 2791,
+      "name": "Sicaba River",
+      "lgu": "victorias",
+      "coord": [
+        123.18583,
+        10.81306
+      ],
+      "tot_km2": 18.12,
+      "elev_m": 256.5,
+      "q95": 0.3039,
+      "q50": 0.7646,
+      "yield_mld": 21.0,
+      "pop_served": 140037,
+      "target_name": "San Isidro",
+      "pipe_km": 5.17,
+      "gravity": true,
+      "capex_m_php": 778.1,
+      "unit_cost_php": 15.24
+    },
+    {
+      "id": "bulk-2484",
+      "kind": "bulk_water",
+      "reach_id": 2484,
+      "name": "Reach #2484",
+      "lgu": "la-castellana",
+      "coord": [
+        123.17694,
+        10.3925
+      ],
+      "tot_km2": 9.34,
+      "elev_m": 519.6,
+      "q95": 0.1136,
+      "q50": 0.2998,
+      "yield_mld": 7.9,
+      "pop_served": 52347,
+      "target_name": "Masulog",
+      "pipe_km": 3.23,
+      "gravity": true,
+      "capex_m_php": 291.8,
+      "unit_cost_php": 15.29
+    },
+    {
+      "id": "bulk-2272",
+      "kind": "bulk_water",
+      "reach_id": 2272,
+      "name": "Reach #2272",
+      "lgu": "himamaylan",
+      "coord": [
+        122.94361,
+        10.03806
+      ],
+      "tot_km2": 8.89,
+      "elev_m": 314.4,
+      "q95": 0.1048,
+      "q50": 0.275,
+      "yield_mld": 7.2,
+      "pop_served": 48292,
+      "target_name": "San Antonio",
+      "pipe_km": 3.19,
+      "gravity": true,
+      "capex_m_php": 270.4,
+      "unit_cost_php": 15.36
+    },
+    {
+      "id": "bulk-2017",
+      "kind": "bulk_water",
+      "reach_id": 2017,
+      "name": "Tabangan River",
+      "lgu": "candoni",
+      "coord": [
+        122.59917,
+        9.77639
+      ],
+      "tot_km2": 23.21,
+      "elev_m": 289.6,
+      "q95": 0.2283,
+      "q50": 0.7333,
+      "yield_mld": 15.8,
+      "pop_served": 105201,
+      "target_name": "Camindangan",
+      "pipe_km": 4.85,
+      "gravity": true,
+      "capex_m_php": 591.9,
+      "unit_cost_php": 15.44
+    },
+    {
+      "id": "bulk-969",
+      "kind": "bulk_water",
+      "reach_id": 969,
+      "name": "Reach #969",
+      "lgu": "himamaylan",
+      "coord": [
+        122.99139,
+        10.05639
+      ],
+      "tot_km2": 5.91,
+      "elev_m": 269.9,
+      "q95": 0.0628,
+      "q50": 0.1789,
+      "yield_mld": 4.3,
+      "pop_served": 28938,
+      "target_name": "Carabalan",
+      "pipe_km": 2.37,
+      "gravity": true,
+      "capex_m_php": 162.8,
+      "unit_cost_php": 15.44
+    },
+    {
+      "id": "bulk-625",
+      "kind": "bulk_water",
+      "reach_id": 625,
+      "name": "Reach #625",
+      "lgu": "murcia",
+      "coord": [
+        123.14917,
+        10.49028
+      ],
+      "tot_km2": 4.94,
+      "elev_m": 756.7,
+      "q95": 0.0657,
+      "q50": 0.1616,
+      "yield_mld": 4.5,
+      "pop_served": 30275,
+      "target_name": "Minoyan",
+      "pipe_km": 2.59,
+      "gravity": true,
+      "capex_m_php": 171.6,
+      "unit_cost_php": 15.55
+    },
+    {
+      "id": "bulk-2393",
+      "kind": "bulk_water",
+      "reach_id": 2393,
+      "name": "Reach #2393",
+      "lgu": "moises-padilla",
+      "coord": [
+        123.21694,
+        10.28028
+      ],
+      "tot_km2": 43.37,
+      "elev_m": 294.3,
+      "q95": 0.5023,
+      "q50": 1.3791,
+      "yield_mld": 34.7,
+      "pop_served": 231460,
+      "target_name": "Montilla",
+      "pipe_km": 8.33,
+      "gravity": true,
+      "capex_m_php": 1336.2,
+      "unit_cost_php": 15.84
+    },
+    {
+      "id": "bulk-463",
+      "kind": "bulk_water",
+      "reach_id": 463,
+      "name": "Reach #463",
+      "lgu": "silay",
+      "coord": [
+        123.23583,
+        10.66361
+      ],
+      "tot_km2": 11.42,
+      "elev_m": 683.3,
+      "q95": 0.2096,
+      "q50": 0.5169,
+      "yield_mld": 14.5,
+      "pop_served": 96584,
+      "target_name": "Patag",
+      "pipe_km": 5.43,
+      "gravity": true,
+      "capex_m_php": 558.5,
+      "unit_cost_php": 15.86
+    },
+    {
+      "id": "bulk-696",
+      "kind": "bulk_water",
+      "reach_id": 696,
+      "name": "Reach #696",
+      "lgu": "la-carlota",
+      "coord": [
+        123.08639,
+        10.39583
+      ],
+      "tot_km2": 7.39,
+      "elev_m": 371.9,
+      "q95": 0.1196,
+      "q50": 0.3146,
+      "yield_mld": 8.3,
+      "pop_served": 55112,
+      "target_name": "Sag-Ang",
+      "pipe_km": 4.28,
+      "gravity": true,
+      "capex_m_php": 321.3,
+      "unit_cost_php": 15.99
+    },
+    {
+      "id": "bulk-1824",
+      "kind": "bulk_water",
+      "reach_id": 1824,
+      "name": "Tulong River",
+      "lgu": "hinoba-an",
+      "coord": [
+        122.65694,
+        9.53806
+      ],
+      "tot_km2": 69.28,
+      "elev_m": 110.8,
+      "q95": 0.8063,
+      "q50": 2.1999,
+      "yield_mld": 55.7,
+      "pop_served": 371543,
+      "target_name": "Bulwangan",
+      "pipe_km": 11.32,
+      "gravity": true,
+      "capex_m_php": 2173.7,
+      "unit_cost_php": 16.05
+    },
+    {
+      "id": "bulk-1349",
+      "kind": "bulk_water",
+      "reach_id": 1349,
+      "name": "Reach #1349",
+      "lgu": "candoni",
+      "coord": [
+        122.68583,
+        9.73806
+      ],
+      "tot_km2": 15.2,
+      "elev_m": 177.5,
+      "q95": 0.1484,
+      "q50": 0.4797,
+      "yield_mld": 10.3,
+      "pop_served": 68383,
+      "target_name": "Canlamay",
+      "pipe_km": 4.9,
+      "gravity": true,
+      "capex_m_php": 400.8,
+      "unit_cost_php": 16.08
+    },
+    {
+      "id": "bulk-2391",
+      "kind": "bulk_water",
+      "reach_id": 2391,
+      "name": "Reach #2391",
+      "lgu": "moises-padilla",
+      "coord": [
+        123.19972,
+        10.25028
+      ],
+      "tot_km2": 21.26,
+      "elev_m": 321.8,
+      "q95": 0.2449,
+      "q50": 0.6749,
+      "yield_mld": 16.9,
+      "pop_served": 112850,
+      "target_name": "Montilla",
+      "pipe_km": 6.5,
+      "gravity": true,
+      "capex_m_php": 665.6,
+      "unit_cost_php": 16.18
+    },
+    {
+      "id": "bulk-896",
+      "kind": "bulk_water",
+      "reach_id": 896,
+      "name": "Reach #896",
+      "lgu": "isabela",
+      "coord": [
+        123.08361,
+        10.16972
+      ],
+      "tot_km2": 8.78,
+      "elev_m": 322.4,
+      "q95": 0.0874,
+      "q50": 0.263,
+      "yield_mld": 6.0,
+      "pop_served": 40274,
+      "target_name": "San Agustin",
+      "pipe_km": 3.95,
+      "gravity": true,
+      "capex_m_php": 238.4,
+      "unit_cost_php": 16.24
+    },
+    {
+      "id": "bulk-1842",
+      "kind": "bulk_water",
+      "reach_id": 1842,
+      "name": "Reach #1842",
+      "lgu": "hinoba-an",
+      "coord": [
+        122.63083,
+        9.55917
+      ],
+      "tot_km2": 39.97,
+      "elev_m": 181.1,
+      "q95": 0.4602,
+      "q50": 1.2665,
+      "yield_mld": 31.8,
+      "pop_served": 212060,
+      "target_name": "Bulwangan",
+      "pipe_km": 9.13,
+      "gravity": true,
+      "capex_m_php": 1257.1,
+      "unit_cost_php": 16.26
+    },
+    {
+      "id": "bulk-2335",
+      "kind": "bulk_water",
+      "reach_id": 2335,
+      "name": "Reach #2335",
+      "lgu": "isabela",
+      "coord": [
+        123.09806,
+        10.19361
+      ],
+      "tot_km2": 16.19,
+      "elev_m": 170.8,
+      "q95": 0.1694,
+      "q50": 0.4894,
+      "yield_mld": 11.7,
+      "pop_served": 78060,
+      "target_name": "Inolingan",
+      "pipe_km": 5.66,
+      "gravity": true,
+      "capex_m_php": 464.8,
+      "unit_cost_php": 16.34
+    },
+    {
+      "id": "bulk-2079",
+      "kind": "bulk_water",
+      "reach_id": 2079,
+      "name": "Reach #2079",
+      "lgu": "kabankalan",
+      "coord": [
+        122.98194,
+        9.82139
+      ],
+      "tot_km2": 48.69,
+      "elev_m": 451.9,
+      "q95": 0.4368,
+      "q50": 1.2226,
+      "yield_mld": 30.2,
+      "pop_served": 201277,
+      "target_name": "Tagukon",
+      "pipe_km": 9.12,
+      "gravity": true,
+      "capex_m_php": 1199.4,
+      "unit_cost_php": 16.35
+    },
+    {
+      "id": "bulk-2288",
+      "kind": "bulk_water",
+      "reach_id": 2288,
+      "name": "Reach #2288",
+      "lgu": "binalbagan",
+      "coord": [
+        123.05028,
+        10.06861
+      ],
+      "tot_km2": 12.35,
+      "elev_m": 351.6,
+      "q95": 0.1355,
+      "q50": 0.3766,
+      "yield_mld": 9.4,
+      "pop_served": 62438,
+      "target_name": "Bi-ao",
+      "pipe_km": 5.36,
+      "gravity": true,
+      "capex_m_php": 376.4,
+      "unit_cost_php": 16.54
+    },
+    {
+      "id": "bulk-841",
+      "kind": "bulk_water",
+      "reach_id": 841,
+      "name": "Bonbon River",
+      "lgu": "moises-padilla",
+      "coord": [
+        123.1425,
+        10.22139
+      ],
+      "tot_km2": 9.13,
+      "elev_m": 179.2,
+      "q95": 0.0828,
+      "q50": 0.242,
+      "yield_mld": 5.7,
+      "pop_served": 38154,
+      "target_name": "Quintin Remo",
+      "pipe_km": 4.29,
+      "gravity": true,
+      "capex_m_php": 231.2,
+      "unit_cost_php": 16.63
+    },
+    {
+      "id": "bulk-2145",
+      "kind": "bulk_water",
+      "reach_id": 2145,
+      "name": "Tablas Valley River",
+      "lgu": "cauayan",
+      "coord": [
+        122.58806,
+        9.87639
+      ],
+      "tot_km2": 13.25,
+      "elev_m": 201.9,
+      "q95": 0.1619,
+      "q50": 0.4349,
+      "yield_mld": 11.2,
+      "pop_served": 74604,
+      "target_name": "Basak",
+      "pipe_km": 6.1,
+      "gravity": true,
+      "capex_m_php": 453.8,
+      "unit_cost_php": 16.69
+    },
+    {
+      "id": "bulk-1364",
+      "kind": "bulk_water",
+      "reach_id": 1364,
+      "name": "Reach #1364",
+      "lgu": "ilog",
+      "coord": [
+        122.71639,
+        9.7175
+      ],
+      "tot_km2": 13.78,
+      "elev_m": 194.6,
+      "q95": 0.1289,
+      "q50": 0.4314,
+      "yield_mld": 8.9,
+      "pop_served": 59397,
+      "target_name": "Magballo",
+      "pipe_km": 5.5,
+      "gravity": true,
+      "capex_m_php": 362.2,
+      "unit_cost_php": 16.73
+    },
+    {
+      "id": "bulk-1187",
+      "kind": "bulk_water",
+      "reach_id": 1187,
+      "name": "Reach #1187",
+      "lgu": "ilog",
+      "coord": [
+        122.71028,
+        9.85917
+      ],
+      "tot_km2": 5.23,
+      "elev_m": 214.1,
+      "q95": 0.0606,
+      "q50": 0.1699,
+      "yield_mld": 4.2,
+      "pop_served": 27924,
+      "target_name": "Caningay",
+      "pipe_km": 3.79,
+      "gravity": true,
+      "capex_m_php": 174.1,
+      "unit_cost_php": 17.1
+    },
+    {
+      "id": "bulk-2482",
+      "kind": "bulk_water",
+      "reach_id": 2482,
+      "name": "Binalbagan River",
+      "lgu": "isabela",
+      "coord": [
+        122.94972,
+        10.23806
+      ],
+      "tot_km2": 818.5,
+      "elev_m": 7.1,
+      "q95": 9.9876,
+      "q50": 28.8798,
+      "yield_mld": 690.3,
+      "pop_served": 4602286,
+      "target_name": "Aranda",
+      "pipe_km": 0.17,
+      "gravity": false,
+      "capex_m_php": 21664.8,
+      "unit_cost_php": 17.41
+    },
+    {
+      "id": "bulk-2573",
+      "kind": "bulk_water",
+      "reach_id": 2573,
+      "name": "Bago River",
+      "lgu": "bago",
+      "coord": [
+        122.99472,
+        10.51694
+      ],
+      "tot_km2": 637.44,
+      "elev_m": 24.5,
+      "q95": 9.1051,
+      "q50": 24.8522,
+      "yield_mld": 629.3,
+      "pop_served": 4195630,
+      "target_name": "Abuanan",
+      "pipe_km": 0.32,
+      "gravity": false,
+      "capex_m_php": 19770.5,
+      "unit_cost_php": 17.43
+    },
+    {
+      "id": "bulk-2697",
+      "kind": "bulk_water",
+      "reach_id": 2697,
+      "name": "Matab-ang River",
+      "lgu": "talisay",
+      "coord": [
+        122.96972,
+        10.7175
+      ],
+      "tot_km2": 66.1,
+      "elev_m": 5.0,
+      "q95": 0.7093,
+      "q50": 2.0853,
+      "yield_mld": 49.0,
+      "pop_served": 326845,
+      "target_name": "Zone 15",
+      "pipe_km": 0.2,
+      "gravity": false,
+      "capex_m_php": 1544.1,
+      "unit_cost_php": 17.46
+    },
+    {
+      "id": "bulk-2839",
+      "kind": "bulk_water",
+      "reach_id": 2839,
+      "name": "Himogaan River",
+      "lgu": "sagay",
+      "coord": [
+        123.34972,
+        10.87194
+      ],
+      "tot_km2": 380.81,
+      "elev_m": 13.4,
+      "q95": 5.8932,
+      "q50": 15.8239,
+      "yield_mld": 407.3,
+      "pop_served": 2715587,
+      "target_name": "Tadlong",
+      "pipe_km": 0.7,
+      "gravity": false,
+      "capex_m_php": 12841.3,
+      "unit_cost_php": 17.47
+    },
+    {
+      "id": "bulk-2683",
+      "kind": "bulk_water",
+      "reach_id": 2683,
+      "name": "Himogaan River",
+      "lgu": "toboso",
+      "coord": [
+        123.36306,
+        10.73194
+      ],
+      "tot_km2": 106.75,
+      "elev_m": 153.8,
+      "q95": 1.6953,
+      "q50": 4.5706,
+      "yield_mld": 117.2,
+      "pop_served": 781194,
+      "target_name": "Bug-ang",
+      "pipe_km": 0.37,
+      "gravity": false,
+      "capex_m_php": 3693.8,
+      "unit_cost_php": 17.47
+    },
+    {
+      "id": "bulk-2529",
+      "kind": "bulk_water",
+      "reach_id": 2529,
+      "name": "Reach #2529",
+      "lgu": "bago",
+      "coord": [
+        123.05694,
+        10.47861
+      ],
+      "tot_km2": 21.75,
+      "elev_m": 115.5,
+      "q95": 0.3366,
+      "q50": 0.9134,
+      "yield_mld": 23.3,
+      "pop_served": 155105,
+      "target_name": "Mailum",
+      "pipe_km": 0.16,
+      "gravity": false,
+      "capex_m_php": 733.3,
+      "unit_cost_php": 17.47
+    },
+    {
+      "id": "bulk-2638",
+      "kind": "bulk_water",
+      "reach_id": 2638,
+      "name": "Bago River",
+      "lgu": "murcia",
+      "coord": [
+        123.08583,
+        10.55194
+      ],
+      "tot_km2": 484.6,
+      "elev_m": 97.1,
+      "q95": 7.0122,
+      "q50": 19.2092,
+      "yield_mld": 484.7,
+      "pop_served": 3231222,
+      "target_name": "San Miguel",
+      "pipe_km": 0.87,
+      "gravity": false,
+      "capex_m_php": 15291.5,
+      "unit_cost_php": 17.48
+    },
+    {
+      "id": "bulk-1979",
+      "kind": "bulk_water",
+      "reach_id": 1979,
+      "name": "Sipalay",
+      "lgu": "sipalay",
+      "coord": [
+        122.51306,
+        9.74806
+      ],
+      "tot_km2": 124.0,
+      "elev_m": 15.8,
+      "q95": 1.45,
+      "q50": 3.9793,
+      "yield_mld": 100.2,
+      "pop_served": 668160,
+      "target_name": "Cabadiangan",
+      "pipe_km": 0.38,
+      "gravity": false,
+      "capex_m_php": 3161.2,
+      "unit_cost_php": 17.48
+    },
+    {
+      "id": "bulk-2713",
+      "kind": "bulk_water",
+      "reach_id": 2713,
+      "name": "Danao River",
+      "lgu": "toboso",
+      "coord": [
+        123.4375,
+        10.73583
+      ],
+      "tot_km2": 16.32,
+      "elev_m": 87.2,
+      "q95": 0.1827,
+      "q50": 0.4649,
+      "yield_mld": 12.6,
+      "pop_served": 84188,
+      "target_name": "San Isidro",
+      "pipe_km": 0.14,
+      "gravity": false,
+      "capex_m_php": 398.4,
+      "unit_cost_php": 17.48
+    },
+    {
+      "id": "bulk-992",
+      "kind": "bulk_water",
+      "reach_id": 992,
+      "name": "Pangiplan River",
+      "lgu": "binalbagan",
+      "coord": [
+        123.01583,
+        10.0375
+      ],
+      "tot_km2": 8.17,
+      "elev_m": 370.4,
+      "q95": 0.0947,
+      "q50": 0.2519,
+      "yield_mld": 6.5,
+      "pop_served": 43638,
+      "target_name": "Bi-ao",
+      "pipe_km": 5.65,
+      "gravity": true,
+      "capex_m_php": 278.2,
+      "unit_cost_php": 17.49
+    }
+  ],
+  "impounding": [
+    {
+      "id": "impound-856",
+      "kind": "impounding",
+      "reach_id": 856,
+      "name": "Reach #856",
+      "lgu": "",
+      "coord": [
+        123.59361,
+        10.19417
+      ],
+      "tot_km2": 6.59,
+      "q50": 0.1899,
+      "q95": 0.0757,
+      "head_diff_m": 1.2,
+      "dam_height_m": 26.3,
+      "crest_elev_m": 150.0,
+      "crest_length_m": 450.0,
+      "fill_m3": 250043.0,
+      "storage_mcm": 165.13,
+      "area_ha": 649.3,
+      "storage_fill_ratio": 660.4,
+      "capex_m_php": 472.6,
+      "cost_per_m3_php": 2.9,
+      "axis": [
+        [
+          123.59298,
+          10.19646
+        ],
+        [
+          123.59313,
+          10.19243
+        ]
+      ]
+    },
+    {
+      "id": "impound-2346",
+      "kind": "impounding",
+      "reach_id": 2346,
+      "name": "Reach #2346",
+      "lgu": "",
+      "coord": [
+        123.14694,
+        10.15583
+      ],
+      "tot_km2": 22.98,
+      "q50": 0.5955,
+      "q95": 0.1811,
+      "head_diff_m": 1.3,
+      "dam_height_m": 28.0,
+      "crest_elev_m": 515.1,
+      "crest_length_m": 270.0,
+      "fill_m3": 456762.0,
+      "storage_mcm": 289.7,
+      "area_ha": 531.4,
+      "storage_fill_ratio": 634.3,
+      "capex_m_php": 863.3,
+      "cost_per_m3_php": 3.0,
+      "axis": [
+        [
+          123.1438,
+          10.15612
+        ],
+        [
+          123.14676,
+          10.15888
+        ]
+      ]
+    },
+    {
+      "id": "impound-1910",
+      "kind": "impounding",
+      "reach_id": 1910,
+      "name": "Reach #1910",
+      "lgu": "hinoba-an",
+      "coord": [
+        122.63528,
+        9.62361
+      ],
+      "tot_km2": 42.68,
+      "q50": 1.3737,
+      "q95": 0.4968,
+      "head_diff_m": 0.6,
+      "dam_height_m": 26.6,
+      "crest_elev_m": 312.3,
+      "crest_length_m": 270.0,
+      "fill_m3": 250591.0,
+      "storage_mcm": 112.36,
+      "area_ha": 826.7,
+      "storage_fill_ratio": 448.4,
+      "capex_m_php": 473.6,
+      "cost_per_m3_php": 4.2,
+      "axis": [
+        [
+          122.63377,
+          9.62173
+        ],
+        [
+          122.63623,
+          9.62493
+        ]
+      ]
+    },
+    {
+      "id": "impound-3000",
+      "kind": "impounding",
+      "reach_id": 3000,
+      "name": "Ulian River",
+      "lgu": "",
+      "coord": [
+        122.5775,
+        11.06639
+      ],
+      "tot_km2": 32.4,
+      "q50": 1.089,
+      "q95": 0.3767,
+      "head_diff_m": 0.4,
+      "dam_height_m": 15.8,
+      "crest_elev_m": 56.1,
+      "crest_length_m": 405.0,
+      "fill_m3": 211442.0,
+      "storage_mcm": 70.77,
+      "area_ha": 841.4,
+      "storage_fill_ratio": 334.7,
+      "capex_m_php": 399.6,
+      "cost_per_m3_php": 5.6,
+      "axis": [
+        [
+          122.57761,
+          11.06506
+        ],
+        [
+          122.57906,
+          11.06883
+        ]
+      ]
+    },
+    {
+      "id": "impound-1993",
+      "kind": "impounding",
+      "reach_id": 1993,
+      "name": "Reach #1993",
+      "lgu": "candoni",
+      "coord": [
+        122.61028,
+        9.70361
+      ],
+      "tot_km2": 24.73,
+      "q50": 0.7662,
+      "q95": 0.2151,
+      "head_diff_m": 4.6,
+      "dam_height_m": 21.5,
+      "crest_elev_m": 439.5,
+      "crest_length_m": 540.0,
+      "fill_m3": 385299.0,
+      "storage_mcm": 97.06,
+      "area_ha": 417.7,
+      "storage_fill_ratio": 251.9,
+      "capex_m_php": 728.2,
+      "cost_per_m3_php": 7.5,
+      "axis": [
+        [
+          122.61446,
+          9.70468
+        ],
+        [
+          122.61832,
+          9.70588
+        ]
+      ]
+    },
+    {
+      "id": "impound-2098",
+      "kind": "impounding",
+      "reach_id": 2098,
+      "name": "Reach #2098",
+      "lgu": "cauayan",
+      "coord": [
+        122.5925,
+        9.83417
+      ],
+      "tot_km2": 11.38,
+      "q50": 0.362,
+      "q95": 0.1225,
+      "head_diff_m": 0.0,
+      "dam_height_m": 9.1,
+      "crest_elev_m": 179.2,
+      "crest_length_m": 585.0,
+      "fill_m3": 97885.0,
+      "storage_mcm": 21.64,
+      "area_ha": 504.7,
+      "storage_fill_ratio": 221.1,
+      "capex_m_php": 185.0,
+      "cost_per_m3_php": 8.5,
+      "axis": [
+        [
+          122.59065,
+          9.83178
+        ],
+        [
+          122.59324,
+          9.83488
+        ]
+      ]
+    },
+    {
+      "id": "impound-2682",
+      "kind": "impounding",
+      "reach_id": 2682,
+      "name": "Reach #2682",
+      "lgu": "calatrava",
+      "coord": [
+        123.4425,
+        10.65028
+      ],
+      "tot_km2": 69.6,
+      "q50": 1.9813,
+      "q95": 0.7756,
+      "head_diff_m": 1.6,
+      "dam_height_m": 10.8,
+      "crest_elev_m": 43.9,
+      "crest_length_m": 495.0,
+      "fill_m3": 104671.0,
+      "storage_mcm": 22.71,
+      "area_ha": 273.0,
+      "storage_fill_ratio": 217.0,
+      "capex_m_php": 197.8,
+      "cost_per_m3_php": 8.7,
+      "axis": [
+        [
+          123.44079,
+          10.65119
+        ],
+        [
+          123.44477,
+          10.65048
+        ]
+      ]
+    },
+    {
+      "id": "impound-1861",
+      "kind": "impounding",
+      "reach_id": 1861,
+      "name": "Bayawan River",
+      "lgu": "",
+      "coord": [
+        122.77417,
+        9.58694
+      ],
+      "tot_km2": 86.19,
+      "q50": 2.6529,
+      "q95": 0.8213,
+      "head_diff_m": 2.1,
+      "dam_height_m": 11.0,
+      "crest_elev_m": 210.0,
+      "crest_length_m": 675.0,
+      "fill_m3": 1085760.0,
+      "storage_mcm": 222.14,
+      "area_ha": 680.3,
+      "storage_fill_ratio": 204.6,
+      "capex_m_php": 2052.1,
+      "cost_per_m3_php": 9.2,
+      "axis": [
+        [
+          122.76597,
+          9.57509
+        ],
+        [
+          122.76848,
+          9.57825
+        ]
+      ]
+    },
+    {
+      "id": "impound-1918",
+      "kind": "impounding",
+      "reach_id": 1918,
+      "name": "Ilog River",
+      "lgu": "",
+      "coord": [
+        122.88806,
+        9.70083
+      ],
+      "tot_km2": 34.39,
+      "q50": 0.84,
+      "q95": 0.2733,
+      "head_diff_m": 6.2,
+      "dam_height_m": 8.2,
+      "crest_elev_m": 194.6,
+      "crest_length_m": 675.0,
+      "fill_m3": 221182.0,
+      "storage_mcm": 30.99,
+      "area_ha": 311.7,
+      "storage_fill_ratio": 140.1,
+      "capex_m_php": 418.0,
+      "cost_per_m3_php": 13.5,
+      "axis": [
+        [
+          122.88696,
+          9.69779
+        ],
+        [
+          122.8836,
+          9.69554
+        ]
+      ]
+    },
+    {
+      "id": "impound-2181",
+      "kind": "impounding",
+      "reach_id": 2181,
+      "name": "Reach #2181",
+      "lgu": "",
+      "coord": [
+        123.41806,
+        9.91472
+      ],
+      "tot_km2": 8.61,
+      "q50": 0.2098,
+      "q95": 0.0815,
+      "head_diff_m": 1.0,
+      "dam_height_m": 19.7,
+      "crest_elev_m": 67.4,
+      "crest_length_m": 540.0,
+      "fill_m3": 256336.0,
+      "storage_mcm": 32.23,
+      "area_ha": 244.6,
+      "storage_fill_ratio": 125.7,
+      "capex_m_php": 484.5,
+      "cost_per_m3_php": 15.0,
+      "axis": [
+        [
+          123.41872,
+          9.91643
+        ],
+        [
+          123.41794,
+          9.91246
+        ]
+      ]
+    },
+    {
+      "id": "impound-2653",
+      "kind": "impounding",
+      "reach_id": 2653,
+      "name": "Reach #2653",
+      "lgu": "calatrava",
+      "coord": [
+        123.33972,
+        10.66917
+      ],
+      "tot_km2": 21.5,
+      "q50": 0.9463,
+      "q95": 0.3469,
+      "head_diff_m": 1.4,
+      "dam_height_m": 9.7,
+      "crest_elev_m": 370.4,
+      "crest_length_m": 450.0,
+      "fill_m3": 286762.0,
+      "storage_mcm": 35.79,
+      "area_ha": 254.0,
+      "storage_fill_ratio": 124.8,
+      "capex_m_php": 542.0,
+      "cost_per_m3_php": 15.1,
+      "axis": [
+        [
+          123.34006,
+          10.66912
+        ],
+        [
+          123.33605,
+          10.66866
+        ]
+      ]
+    },
+    {
+      "id": "impound-2582",
+      "kind": "impounding",
+      "reach_id": 2582,
+      "name": "Sibunag River",
+      "lgu": "",
+      "coord": [
+        122.5775,
+        10.52639
+      ],
+      "tot_km2": 20.01,
+      "q50": 0.5034,
+      "q95": 0.1881,
+      "head_diff_m": 1.7,
+      "dam_height_m": 12.5,
+      "crest_elev_m": 99.1,
+      "crest_length_m": 270.0,
+      "fill_m3": 56842.0,
+      "storage_mcm": 5.61,
+      "area_ha": 83.5,
+      "storage_fill_ratio": 98.7,
+      "capex_m_php": 107.4,
+      "cost_per_m3_php": 19.1,
+      "axis": [
+        [
+          122.57549,
+          10.52647
+        ],
+        [
+          122.57951,
+          10.52686
+        ]
+      ]
+    },
+    {
+      "id": "impound-1966",
+      "kind": "impounding",
+      "reach_id": 1966,
+      "name": "Reach #1966",
+      "lgu": "kabankalan",
+      "coord": [
+        122.80306,
+        9.69694
+      ],
+      "tot_km2": 104.46,
+      "q50": 3.3688,
+      "q95": 1.1659,
+      "head_diff_m": 2.5,
+      "dam_height_m": 17.2,
+      "crest_elev_m": 154.8,
+      "crest_length_m": 540.0,
+      "fill_m3": 259060.0,
+      "storage_mcm": 23.89,
+      "area_ha": 313.5,
+      "storage_fill_ratio": 92.2,
+      "capex_m_php": 489.6,
+      "cost_per_m3_php": 20.5,
+      "axis": [
+        [
+          122.80421,
+          9.69524
+        ],
+        [
+          122.80135,
+          9.6981
+        ]
+      ]
+    },
+    {
+      "id": "impound-1946",
+      "kind": "impounding",
+      "reach_id": 1946,
+      "name": "Namanyan River",
+      "lgu": "",
+      "coord": [
+        122.95472,
+        9.70306
+      ],
+      "tot_km2": 173.29,
+      "q50": 4.7819,
+      "q95": 1.749,
+      "head_diff_m": 5.7,
+      "dam_height_m": 8.6,
+      "crest_elev_m": 118.4,
+      "crest_length_m": 405.0,
+      "fill_m3": 32089.0,
+      "storage_mcm": 2.88,
+      "area_ha": 87.8,
+      "storage_fill_ratio": 89.7,
+      "capex_m_php": 60.6,
+      "cost_per_m3_php": 21.0,
+      "axis": [
+        [
+          122.95559,
+          9.70443
+        ],
+        [
+          122.95441,
+          9.70057
+        ]
+      ]
+    },
+    {
+      "id": "impound-1785",
+      "kind": "impounding",
+      "reach_id": 1785,
+      "name": "Reach #1785",
+      "lgu": "",
+      "coord": [
+        122.76694,
+        9.4775
+      ],
+      "tot_km2": 11.53,
+      "q50": 0.3665,
+      "q95": 0.1355,
+      "head_diff_m": 3.1,
+      "dam_height_m": 15.0,
+      "crest_elev_m": 205.2,
+      "crest_length_m": 495.0,
+      "fill_m3": 168256.0,
+      "storage_mcm": 13.93,
+      "area_ha": 147.3,
+      "storage_fill_ratio": 82.8,
+      "capex_m_php": 318.0,
+      "cost_per_m3_php": 22.8,
+      "axis": [
+        [
+          122.76524,
+          9.47635
+        ],
+        [
+          122.76809,
+          9.4792
+        ]
+      ]
+    },
+    {
+      "id": "impound-2558",
+      "kind": "impounding",
+      "reach_id": 2558,
+      "name": "Sibunag River",
+      "lgu": "",
+      "coord": [
+        122.60694,
+        10.49028
+      ],
+      "tot_km2": 61.7,
+      "q50": 1.6449,
+      "q95": 0.62,
+      "head_diff_m": 4.9,
+      "dam_height_m": 15.7,
+      "crest_elev_m": 68.8,
+      "crest_length_m": 675.0,
+      "fill_m3": 573790.0,
+      "storage_mcm": 45.8,
+      "area_ha": 370.3,
+      "storage_fill_ratio": 79.8,
+      "capex_m_php": 1084.5,
+      "cost_per_m3_php": 23.7,
+      "axis": [
+        [
+          122.60679,
+          10.4898
+        ],
+        [
+          122.60987,
+          10.49242
+        ]
+      ]
+    },
+    {
+      "id": "impound-1945",
+      "kind": "impounding",
+      "reach_id": 1945,
+      "name": "Reach #1945",
+      "lgu": "",
+      "coord": [
+        122.83861,
+        9.70028
+      ],
+      "tot_km2": 136.16,
+      "q50": 4.395,
+      "q95": 1.5315,
+      "head_diff_m": 1.8,
+      "dam_height_m": 28.0,
+      "crest_elev_m": 146.1,
+      "crest_length_m": 180.0,
+      "fill_m3": 213399.0,
+      "storage_mcm": 16.99,
+      "area_ha": 117.1,
+      "storage_fill_ratio": 79.6,
+      "capex_m_php": 403.3,
+      "cost_per_m3_php": 23.7,
+      "axis": [
+        [
+          122.84035,
+          9.69577
+        ],
+        [
+          122.84076,
+          9.69979
+        ]
+      ]
+    },
+    {
+      "id": "impound-2523",
+      "kind": "impounding",
+      "reach_id": 2523,
+      "name": "Bago River",
+      "lgu": "san-carlos",
+      "coord": [
+        123.27306,
+        10.47139
+      ],
+      "tot_km2": 53.45,
+      "q50": 1.6808,
+      "q95": 0.5894,
+      "head_diff_m": 0.4,
+      "dam_height_m": 26.5,
+      "crest_elev_m": 515.7,
+      "crest_length_m": 585.0,
+      "fill_m3": 1305857.0,
+      "storage_mcm": 99.56,
+      "area_ha": 606.3,
+      "storage_fill_ratio": 76.2,
+      "capex_m_php": 2468.1,
+      "cost_per_m3_php": 24.8,
+      "axis": [
+        [
+          123.27382,
+          10.47125
+        ],
+        [
+          123.27118,
+          10.47431
+        ]
+      ]
+    },
+    {
+      "id": "impound-2026",
+      "kind": "impounding",
+      "reach_id": 2026,
+      "name": "Bi-ay Creek",
+      "lgu": "",
+      "coord": [
+        122.93306,
+        9.77361
+      ],
+      "tot_km2": 37.42,
+      "q50": 0.952,
+      "q95": 0.3594,
+      "head_diff_m": 1.6,
+      "dam_height_m": 15.1,
+      "crest_elev_m": 85.1,
+      "crest_length_m": 450.0,
+      "fill_m3": 101779.0,
+      "storage_mcm": 7.5,
+      "area_ha": 110.2,
+      "storage_fill_ratio": 73.7,
+      "capex_m_php": 192.4,
+      "cost_per_m3_php": 25.6,
+      "axis": [
+        [
+          122.93391,
+          9.77527
+        ],
+        [
+          122.93276,
+          9.7714
+        ]
+      ]
+    },
+    {
+      "id": "impound-2568",
+      "kind": "impounding",
+      "reach_id": 2568,
+      "name": "Reach #2568",
+      "lgu": "salvador-benedicto",
+      "coord": [
+        123.28417,
+        10.54083
+      ],
+      "tot_km2": 90.87,
+      "q50": 3.9946,
+      "q95": 1.448,
+      "head_diff_m": 5.1,
+      "dam_height_m": 21.0,
+      "crest_elev_m": 511.1,
+      "crest_length_m": 630.0,
+      "fill_m3": 1807162.0,
+      "storage_mcm": 123.02,
+      "area_ha": 457.3,
+      "storage_fill_ratio": 68.1,
+      "capex_m_php": 3415.5,
+      "cost_per_m3_php": 27.8,
+      "axis": [
+        [
+          123.28408,
+          10.54115
+        ],
+        [
+          123.28481,
+          10.53718
+        ]
+      ]
+    },
+    {
+      "id": "impound-1824",
+      "kind": "impounding",
+      "reach_id": 1824,
+      "name": "Tulong River",
+      "lgu": "hinoba-an",
+      "coord": [
+        122.65694,
+        9.53806
+      ],
+      "tot_km2": 69.28,
+      "q50": 2.1999,
+      "q95": 0.8063,
+      "head_diff_m": 3.7,
+      "dam_height_m": 21.3,
+      "crest_elev_m": 133.8,
+      "crest_length_m": 585.0,
+      "fill_m3": 226026.0,
+      "storage_mcm": 14.81,
+      "area_ha": 150.7,
+      "storage_fill_ratio": 65.5,
+      "capex_m_php": 427.2,
+      "cost_per_m3_php": 28.8,
+      "axis": [
+        [
+          122.65882,
+          9.53654
+        ],
+        [
+          122.65563,
+          9.53902
+        ]
+      ]
+    },
+    {
+      "id": "impound-1317",
+      "kind": "impounding",
+      "reach_id": 1317,
+      "name": "Reach #1317",
+      "lgu": "",
+      "coord": [
+        123.44361,
+        9.73583
+      ],
+      "tot_km2": 13.15,
+      "q50": 0.3202,
+      "q95": 0.1238,
+      "head_diff_m": 11.8,
+      "dam_height_m": 11.2,
+      "crest_elev_m": 643.6,
+      "crest_length_m": 405.0,
+      "fill_m3": 183996.0,
+      "storage_mcm": 11.44,
+      "area_ha": 71.5,
+      "storage_fill_ratio": 62.2,
+      "capex_m_php": 347.8,
+      "cost_per_m3_php": 30.4,
+      "axis": [
+        [
+          123.43582,
+          9.7394
+        ],
+        [
+          123.43974,
+          9.73837
+        ]
+      ]
+    },
+    {
+      "id": "impound-1818",
+      "kind": "impounding",
+      "reach_id": 1818,
+      "name": "Abeto River",
+      "lgu": "",
+      "coord": [
+        122.80639,
+        9.51083
+      ],
+      "tot_km2": 83.63,
+      "q50": 2.6118,
+      "q95": 0.9308,
+      "head_diff_m": 0.6,
+      "dam_height_m": 8.6,
+      "crest_elev_m": 59.3,
+      "crest_length_m": 495.0,
+      "fill_m3": 123372.0,
+      "storage_mcm": 6.95,
+      "area_ha": 133.5,
+      "storage_fill_ratio": 56.4,
+      "capex_m_php": 233.2,
+      "cost_per_m3_php": 33.5,
+      "axis": [
+        [
+          122.80234,
+          9.51435
+        ],
+        [
+          122.80489,
+          9.51121
+        ]
+      ]
+    },
+    {
+      "id": "impound-2631",
+      "kind": "impounding",
+      "reach_id": 2631,
+      "name": "Reach #2631",
+      "lgu": "",
+      "coord": [
+        122.62417,
+        10.61417
+      ],
+      "tot_km2": 9.83,
+      "q50": 0.252,
+      "q95": 0.0986,
+      "head_diff_m": 1.5,
+      "dam_height_m": 7.2,
+      "crest_elev_m": 119.9,
+      "crest_length_m": 585.0,
+      "fill_m3": 146669.0,
+      "storage_mcm": 8.08,
+      "area_ha": 133.5,
+      "storage_fill_ratio": 55.1,
+      "capex_m_php": 277.2,
+      "cost_per_m3_php": 34.3,
+      "axis": [
+        [
+          122.62406,
+          10.61422
+        ],
+        [
+          122.6226,
+          10.618
+        ]
+      ]
+    },
+    {
+      "id": "impound-1827",
+      "kind": "impounding",
+      "reach_id": 1827,
+      "name": "Sicopong River",
+      "lgu": "",
+      "coord": [
+        122.99639,
+        9.5175
+      ],
+      "tot_km2": 22.1,
+      "q50": 0.6855,
+      "q95": 0.2393,
+      "head_diff_m": 5.9,
+      "dam_height_m": 12.2,
+      "crest_elev_m": 393.9,
+      "crest_length_m": 360.0,
+      "fill_m3": 259489.0,
+      "storage_mcm": 14.07,
+      "area_ha": 96.5,
+      "storage_fill_ratio": 54.2,
+      "capex_m_php": 490.4,
+      "cost_per_m3_php": 34.9,
+      "axis": [
+        [
+          122.99243,
+          9.51815
+        ],
+        [
+          122.99646,
+          9.51796
+        ]
+      ]
+    },
+    {
+      "id": "impound-1893",
+      "kind": "impounding",
+      "reach_id": 1893,
+      "name": "Reach #1893",
+      "lgu": "",
+      "coord": [
+        122.89972,
+        9.6725
+      ],
+      "tot_km2": 18.68,
+      "q50": 0.4631,
+      "q95": 0.1589,
+      "head_diff_m": 0.6,
+      "dam_height_m": 8.2,
+      "crest_elev_m": 190.8,
+      "crest_length_m": 540.0,
+      "fill_m3": 62858.0,
+      "storage_mcm": 3.27,
+      "area_ha": 73.2,
+      "storage_fill_ratio": 52.1,
+      "capex_m_php": 118.8,
+      "cost_per_m3_php": 36.3,
+      "axis": [
+        [
+          122.9019,
+          9.67292
+        ],
+        [
+          122.8981,
+          9.67152
+        ]
+      ]
+    },
+    {
+      "id": "impound-59",
+      "kind": "impounding",
+      "reach_id": 59,
+      "name": "Reach #59",
+      "lgu": "",
+      "coord": [
+        122.59028,
+        11.02361
+      ],
+      "tot_km2": 7.46,
+      "q50": 0.1991,
+      "q95": 0.0722,
+      "head_diff_m": 0.9,
+      "dam_height_m": 9.8,
+      "crest_elev_m": 51.3,
+      "crest_length_m": 585.0,
+      "fill_m3": 112532.0,
+      "storage_mcm": 5.81,
+      "area_ha": 130.0,
+      "storage_fill_ratio": 51.6,
+      "capex_m_php": 212.7,
+      "cost_per_m3_php": 36.6,
+      "axis": [
+        [
+          122.58844,
+          11.02276
+        ],
+        [
+          122.59211,
+          11.02446
+        ]
+      ]
+    },
+    {
+      "id": "impound-2166",
+      "kind": "impounding",
+      "reach_id": 2166,
+      "name": "Hilabangan River",
+      "lgu": "kabankalan",
+      "coord": [
+        122.97694,
+        9.91917
+      ],
+      "tot_km2": 8.52,
+      "q50": 0.2139,
+      "q95": 0.0761,
+      "head_diff_m": 0.9,
+      "dam_height_m": 28.0,
+      "crest_elev_m": 219.2,
+      "crest_length_m": 360.0,
+      "fill_m3": 269305.0,
+      "storage_mcm": 13.03,
+      "area_ha": 116.3,
+      "storage_fill_ratio": 48.4,
+      "capex_m_php": 509.0,
+      "cost_per_m3_php": 39.1,
+      "axis": [
+        [
+          122.97758,
+          9.92108
+        ],
+        [
+          122.97631,
+          9.91725
+        ]
+      ]
+    },
+    {
+      "id": "impound-1843",
+      "kind": "impounding",
+      "reach_id": 1843,
+      "name": "Bayawan River",
+      "lgu": "",
+      "coord": [
+        122.78861,
+        9.55472
+      ],
+      "tot_km2": 101.03,
+      "q50": 3.1237,
+      "q95": 0.9954,
+      "head_diff_m": 4.9,
+      "dam_height_m": 19.2,
+      "crest_elev_m": 119.6,
+      "crest_length_m": 495.0,
+      "fill_m3": 339107.0,
+      "storage_mcm": 16.26,
+      "area_ha": 170.5,
+      "storage_fill_ratio": 48.0,
+      "capex_m_php": 640.9,
+      "cost_per_m3_php": 39.4,
+      "axis": [
+        [
+          122.78856,
+          9.5555
+        ],
+        [
+          122.792,
+          9.55339
+        ]
+      ]
+    },
+    {
+      "id": "impound-2597",
+      "kind": "impounding",
+      "reach_id": 2597,
+      "name": "Bago River",
+      "lgu": "salvador-benedicto",
+      "coord": [
+        123.22861,
+        10.53306
+      ],
+      "tot_km2": 22.09,
+      "q50": 0.989,
+      "q95": 0.3847,
+      "head_diff_m": 4.2,
+      "dam_height_m": 28.0,
+      "crest_elev_m": 376.1,
+      "crest_length_m": 225.0,
+      "fill_m3": 171368.0,
+      "storage_mcm": 8.17,
+      "area_ha": 52.5,
+      "storage_fill_ratio": 47.7,
+      "capex_m_php": 323.9,
+      "cost_per_m3_php": 39.6,
+      "axis": [
+        [
+          123.22759,
+          10.53452
+        ],
+        [
+          123.22963,
+          10.53103
+        ]
+      ]
+    },
+    {
+      "id": "impound-2175",
+      "kind": "impounding",
+      "reach_id": 2175,
+      "name": "Reach #2175",
+      "lgu": "cauayan",
+      "coord": [
+        122.50139,
+        9.94083
+      ],
+      "tot_km2": 22.37,
+      "q50": 0.7018,
+      "q95": 0.2649,
+      "head_diff_m": 2.0,
+      "dam_height_m": 28.0,
+      "crest_elev_m": 145.2,
+      "crest_length_m": 315.0,
+      "fill_m3": 469140.0,
+      "storage_mcm": 21.37,
+      "area_ha": 92.1,
+      "storage_fill_ratio": 45.5,
+      "capex_m_php": 886.7,
+      "cost_per_m3_php": 41.5,
+      "axis": [
+        [
+          122.50228,
+          9.93979
+        ],
+        [
+          122.49883,
+          9.94188
+        ]
+      ]
+    },
+    {
+      "id": "impound-1842",
+      "kind": "impounding",
+      "reach_id": 1842,
+      "name": "Reach #1842",
+      "lgu": "hinoba-an",
+      "coord": [
+        122.63083,
+        9.55917
+      ],
+      "tot_km2": 39.97,
+      "q50": 1.2665,
+      "q95": 0.4602,
+      "head_diff_m": 2.5,
+      "dam_height_m": 14.8,
+      "crest_elev_m": 202.7,
+      "crest_length_m": 180.0,
+      "fill_m3": 94758.0,
+      "storage_mcm": 4.14,
+      "area_ha": 68.0,
+      "storage_fill_ratio": 43.7,
+      "capex_m_php": 179.1,
+      "cost_per_m3_php": 43.2,
+      "axis": [
+        [
+          122.62859,
+          9.55833
+        ],
+        [
+          122.63196,
+          9.56056
+        ]
+      ]
+    },
+    {
+      "id": "impound-1964",
+      "kind": "impounding",
+      "reach_id": 1964,
+      "name": "Sipalay",
+      "lgu": "sipalay",
+      "coord": [
+        122.52472,
+        9.7225
+      ],
+      "tot_km2": 39.89,
+      "q50": 1.2814,
+      "q95": 0.4891,
+      "head_diff_m": 0.2,
+      "dam_height_m": 16.4,
+      "crest_elev_m": 62.0,
+      "crest_length_m": 540.0,
+      "fill_m3": 742442.0,
+      "storage_mcm": 30.28,
+      "area_ha": 249.7,
+      "storage_fill_ratio": 40.8,
+      "capex_m_php": 1403.2,
+      "cost_per_m3_php": 46.3,
+      "axis": [
+        [
+          122.52775,
+          9.72367
+        ],
+        [
+          122.52391,
+          9.72244
+        ]
+      ]
+    },
+    {
+      "id": "impound-2020",
+      "kind": "impounding",
+      "reach_id": 2020,
+      "name": "Reach #2020",
+      "lgu": "",
+      "coord": [
+        122.9725,
+        9.75417
+      ],
+      "tot_km2": 10.86,
+      "q50": 0.2783,
+      "q95": 0.1076,
+      "head_diff_m": 3.7,
+      "dam_height_m": 28.0,
+      "crest_elev_m": 206.6,
+      "crest_length_m": 180.0,
+      "fill_m3": 317160.0,
+      "storage_mcm": 12.17,
+      "area_ha": 64.6,
+      "storage_fill_ratio": 38.4,
+      "capex_m_php": 599.4,
+      "cost_per_m3_php": 49.2,
+      "axis": [
+        [
+          122.97209,
+          9.75587
+        ],
+        [
+          122.97291,
+          9.75191
+        ]
+      ]
+    },
+    {
+      "id": "impound-1858",
+      "kind": "impounding",
+      "reach_id": 1858,
+      "name": "Tulong River",
+      "lgu": "hinoba-an",
+      "coord": [
+        122.66139,
+        9.57194
+      ],
+      "tot_km2": 168.94,
+      "q50": 5.2852,
+      "q95": 1.6787,
+      "head_diff_m": 8.4,
+      "dam_height_m": 28.0,
+      "crest_elev_m": 166.7,
+      "crest_length_m": 450.0,
+      "fill_m3": 498031.0,
+      "storage_mcm": 16.81,
+      "area_ha": 97.3,
+      "storage_fill_ratio": 33.8,
+      "capex_m_php": 941.3,
+      "cost_per_m3_php": 56.0,
+      "axis": [
+        [
+          122.66041,
+          9.57035
+        ],
+        [
+          122.66348,
+          9.57298
+        ]
+      ]
+    },
+    {
+      "id": "impound-1512",
+      "kind": "impounding",
+      "reach_id": 1512,
+      "name": "Tiabanan River",
+      "lgu": "hinoba-an",
+      "coord": [
+        122.56639,
+        9.57917
+      ],
+      "tot_km2": 5.72,
+      "q50": 0.1523,
+      "q95": 0.0544,
+      "head_diff_m": 3.6,
+      "dam_height_m": 16.3,
+      "crest_elev_m": 171.9,
+      "crest_length_m": 675.0,
+      "fill_m3": 321749.0,
+      "storage_mcm": 10.82,
+      "area_ha": 125.7,
+      "storage_fill_ratio": 33.6,
+      "capex_m_php": 608.1,
+      "cost_per_m3_php": 56.2,
+      "axis": [
+        [
+          122.56444,
+          9.57997
+        ],
+        [
+          122.56834,
+          9.57892
+        ]
+      ]
+    },
+    {
+      "id": "impound-1805",
+      "kind": "impounding",
+      "reach_id": 1805,
+      "name": "Sicopong River",
+      "lgu": "",
+      "coord": [
+        122.94917,
+        9.47083
+      ],
+      "tot_km2": 63.65,
+      "q50": 1.965,
+      "q95": 0.6716,
+      "head_diff_m": 6.8,
+      "dam_height_m": 28.0,
+      "crest_elev_m": 256.1,
+      "crest_length_m": 360.0,
+      "fill_m3": 365911.0,
+      "storage_mcm": 11.86,
+      "area_ha": 70.6,
+      "storage_fill_ratio": 32.4,
+      "capex_m_php": 691.6,
+      "cost_per_m3_php": 58.3,
+      "axis": [
+        [
+          122.9477,
+          9.47084
+        ],
+        [
+          122.95174,
+          9.47084
+        ]
+      ]
+    },
+    {
+      "id": "impound-2085",
+      "kind": "impounding",
+      "reach_id": 2085,
+      "name": "Caduran River",
+      "lgu": "",
+      "coord": [
+        122.90806,
+        9.80694
+      ],
+      "tot_km2": 16.5,
+      "q50": 0.4205,
+      "q95": 0.1584,
+      "head_diff_m": 7.6,
+      "dam_height_m": 7.6,
+      "crest_elev_m": 84.5,
+      "crest_length_m": 180.0,
+      "fill_m3": 46243.0,
+      "storage_mcm": 1.44,
+      "area_ha": 21.5,
+      "storage_fill_ratio": 31.2,
+      "capex_m_php": 87.4,
+      "cost_per_m3_php": 60.7,
+      "axis": [
+        [
+          122.90659,
+          9.80694
+        ],
+        [
+          122.91063,
+          9.80694
+        ]
+      ]
+    },
+    {
+      "id": "impound-2726",
+      "kind": "impounding",
+      "reach_id": 2726,
+      "name": "Himogaan River",
+      "lgu": "toboso",
+      "coord": [
+        123.35472,
+        10.7475
+      ],
+      "tot_km2": 181.86,
+      "q50": 7.8914,
+      "q95": 2.9393,
+      "head_diff_m": 2.6,
+      "dam_height_m": 18.7,
+      "crest_elev_m": 171.7,
+      "crest_length_m": 405.0,
+      "fill_m3": 569016.0,
+      "storage_mcm": 17.39,
+      "area_ha": 99.9,
+      "storage_fill_ratio": 30.6,
+      "capex_m_php": 1075.4,
+      "cost_per_m3_php": 61.8,
+      "axis": [
+        [
+          123.35577,
+          10.74849
+        ],
+        [
+          123.352,
+          10.74706
+        ]
+      ]
+    },
+    {
+      "id": "impound-2323",
+      "kind": "impounding",
+      "reach_id": 2323,
+      "name": "Nellas River",
+      "lgu": "",
+      "coord": [
+        123.59361,
+        10.12972
+      ],
+      "tot_km2": 10.75,
+      "q50": 0.3085,
+      "q95": 0.1201,
+      "head_diff_m": 4.8,
+      "dam_height_m": 22.1,
+      "crest_elev_m": 143.9,
+      "crest_length_m": 675.0,
+      "fill_m3": 432604.0,
+      "storage_mcm": 12.68,
+      "area_ha": 155.0,
+      "storage_fill_ratio": 29.3,
+      "capex_m_php": 817.6,
+      "cost_per_m3_php": 64.5,
+      "axis": [
+        [
+          123.5927,
+          10.1282
+        ],
+        [
+          123.59453,
+          10.1318
+        ]
+      ]
+    }
+  ]
+}

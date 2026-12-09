@@ -1,0 +1,1034 @@
+{
+ "method": "docs/employment-methodology.md",
+ "path": "lfs-regional",
+ "sectors": [
+  "agriculture_forestry",
+  "fishing",
+  "industry",
+  "services"
+ ],
+ "employment_shares": {
+  "agriculture_forestry": 0.25468745312546875,
+  "fishing": 0.026839731602683974,
+  "industry": 0.15342846571534283,
+  "services": 0.5650443495565044
+ },
+ "share_standard_errors": {
+  "agriculture_forestry": 0.018600000000000002,
+  "fishing": 0.005600000000000001
+ },
+ "controls": {
+  "employed_rest_of_province": 1077000.0,
+  "employed_bacolod": 277000.0,
+  "cv": {
+   "negros_occidental_excl_bacolod": 0.08371029680492952,
+   "bacolod_city": 0.07302557559995936
+  },
+  "source": "PSA LFS 2024P (nir-quickstat-2026-10), CV from LFS Table 1 2024f"
+ },
+ "uncertainty": "low/high = central -/+ 1.96 x published standard errors of the agriculture and fishing shares (LFS Table 8) and of the employment totals (LFS Table 1 CV); sampling error only",
+ "placement": {
+  "agriculture_forestry": "cropland cells, by hectares",
+  "fishing": "water-edge cells, by weight",
+  "industry": "buildings",
+  "services": "buildings"
+ },
+ "notes": [
+  "Agriculture and forestry persons per WorldCover cropland hectare: 2.21 (central). No sourced band yet (needs the PSA Census of Agriculture and Fisheries); reported, not judged."
+ ],
+ "lgus": {
+  "bago": {
+   "employed_residents": 79388.4,
+   "registered_jobs": 4833.0,
+   "unregistered_jobs": 72446.3,
+   "jobs": 77279.3,
+   "cropland_ha": 18211.8,
+   "fishing_anchor_weight": 42875.0,
+   "sector_jobs": {
+    "agriculture_forestry": 36968.7,
+    "fishing": 1474.5,
+    "industry": 8293.4,
+    "services": 30542.8
+   },
+   "agriculture_forestry_per_cropland_ha": 2.03,
+   "range": {
+    "low": {
+     "jobs": 64253.9,
+     "agriculture_forestry": 27368.5,
+     "fishing": 750.0,
+     "industry": 7716.7,
+     "services": 28418.8
+    },
+    "high": {
+     "jobs": 90304.8,
+     "agriculture_forestry": 47676.1,
+     "fishing": 2351.4,
+     "industry": 8601.1,
+     "services": 31676.2
+    }
+   }
+  },
+  "binalbagan": {
+   "employed_residents": 29377.9,
+   "registered_jobs": 3091.0,
+   "unregistered_jobs": 26809.0,
+   "jobs": 29900.0,
+   "cropland_ha": 4124.5,
+   "fishing_anchor_weight": 24822.0,
+   "sector_jobs": {
+    "agriculture_forestry": 9082.3,
+    "fishing": 926.0,
+    "industry": 4247.8,
+    "services": 15643.8
+   },
+   "agriculture_forestry_per_cropland_ha": 2.202,
+   "range": {
+    "low": {
+     "jobs": 25079.9,
+     "agriculture_forestry": 6434.8,
+     "fishing": 450.8,
+     "industry": 3885.4,
+     "services": 14309.0
+    },
+    "high": {
+     "jobs": 34720.1,
+     "agriculture_forestry": 12186.3,
+     "fishing": 1536.4,
+     "industry": 4483.9,
+     "services": 16513.4
+    }
+   }
+  },
+  "cadiz": {
+   "employed_residents": 64447.6,
+   "registered_jobs": 5107.0,
+   "unregistered_jobs": 58812.1,
+   "jobs": 63919.1,
+   "cropland_ha": 9816.7,
+   "fishing_anchor_weight": 69141.0,
+   "sector_jobs": {
+    "agriculture_forestry": 22176.7,
+    "fishing": 2646.2,
+    "industry": 8348.9,
+    "services": 30747.2
+   },
+   "agriculture_forestry_per_cropland_ha": 2.259,
+   "range": {
+    "low": {
+     "jobs": 53345.0,
+     "agriculture_forestry": 16037.4,
+     "fishing": 1314.8,
+     "industry": 7686.2,
+     "services": 28306.6
+    },
+    "high": {
+     "jobs": 74493.1,
+     "agriculture_forestry": 29205.2,
+     "fishing": 4309.3,
+     "industry": 8750.9,
+     "services": 32227.7
+    }
+   }
+  },
+  "calatrava": {
+   "employed_residents": 33486.7,
+   "registered_jobs": 1422.0,
+   "unregistered_jobs": 30558.5,
+   "jobs": 31980.5,
+   "cropland_ha": 2358.2,
+   "fishing_anchor_weight": 21990.0,
+   "sector_jobs": {
+    "agriculture_forestry": 7636.4,
+    "fishing": 1206.4,
+    "industry": 4941.0,
+    "services": 18196.7
+   },
+   "agriculture_forestry_per_cropland_ha": 3.238,
+   "range": {
+    "low": {
+     "jobs": 26486.3,
+     "agriculture_forestry": 5455.8,
+     "fishing": 592.2,
+     "industry": 4364.6,
+     "services": 16073.8
+    },
+    "high": {
+     "jobs": 37474.8,
+     "agriculture_forestry": 10228.7,
+     "fishing": 1998.2,
+     "industry": 5391.6,
+     "services": 19856.2
+    }
+   }
+  },
+  "candoni": {
+   "employed_residents": 8697.9,
+   "registered_jobs": 217.0,
+   "unregistered_jobs": 7937.3,
+   "jobs": 8154.3,
+   "cropland_ha": 775.6,
+   "fishing_anchor_weight": 0,
+   "sector_jobs": {
+    "agriculture_forestry": 2631.9,
+    "fishing": 0.0,
+    "industry": 1179.3,
+    "services": 4343.1
+   },
+   "agriculture_forestry_per_cropland_ha": 3.393,
+   "range": {
+    "low": {
+     "jobs": 6727.2,
+     "agriculture_forestry": 1899.4,
+     "fishing": 0.0,
+     "industry": 1031.0,
+     "services": 3796.8
+    },
+    "high": {
+     "jobs": 9581.4,
+     "agriculture_forestry": 3501.7,
+     "fishing": 0.0,
+     "industry": 1298.3,
+     "services": 4781.4
+    }
+   }
+  },
+  "cauayan": {
+   "employed_residents": 42567.6,
+   "registered_jobs": 1442.0,
+   "unregistered_jobs": 38845.3,
+   "jobs": 40287.3,
+   "cropland_ha": 2428.6,
+   "fishing_anchor_weight": 40401.0,
+   "sector_jobs": {
+    "agriculture_forestry": 8400.2,
+    "fishing": 2367.5,
+    "industry": 6303.9,
+    "services": 23215.8
+   },
+   "agriculture_forestry_per_cropland_ha": 3.459,
+   "range": {
+    "low": {
+     "jobs": 33303.2,
+     "agriculture_forestry": 6057.1,
+     "fishing": 1172.8,
+     "industry": 5567.9,
+     "services": 20505.4
+    },
+    "high": {
+     "jobs": 47271.5,
+     "agriculture_forestry": 11170.3,
+     "fishing": 3892.9,
+     "industry": 6878.0,
+     "services": 25330.3
+    }
+   }
+  },
+  "enrique-b-magalona": {
+   "employed_residents": 26492.5,
+   "registered_jobs": 1086.0,
+   "unregistered_jobs": 24175.9,
+   "jobs": 25261.9,
+   "cropland_ha": 6000.2,
+   "fishing_anchor_weight": 50190.0,
+   "sector_jobs": {
+    "agriculture_forestry": 12179.8,
+    "fishing": 1726.1,
+    "industry": 2425.0,
+    "services": 8930.9
+   },
+   "agriculture_forestry_per_cropland_ha": 2.03,
+   "range": {
+    "low": {
+     "jobs": 20915.2,
+     "agriculture_forestry": 9302.3,
+     "fishing": 905.7,
+     "industry": 2286.5,
+     "services": 8420.7
+    },
+    "high": {
+     "jobs": 29608.5,
+     "agriculture_forestry": 15296.3,
+     "fishing": 2680.5,
+     "industry": 2483.9,
+     "services": 9147.8
+    }
+   }
+  },
+  "escalante": {
+   "employed_residents": 39074.9,
+   "registered_jobs": 2975.0,
+   "unregistered_jobs": 35658.0,
+   "jobs": 38633.0,
+   "cropland_ha": 3634.8,
+   "fishing_anchor_weight": 58227.0,
+   "sector_jobs": {
+    "agriculture_forestry": 9404.1,
+    "fishing": 2552.3,
+    "industry": 5696.7,
+    "services": 20979.9
+   },
+   "agriculture_forestry_per_cropland_ha": 2.587,
+   "range": {
+    "low": {
+     "jobs": 32221.9,
+     "agriculture_forestry": 6726.1,
+     "fishing": 1254.1,
+     "industry": 5176.8,
+     "services": 19064.9
+    },
+    "high": {
+     "jobs": 45044.1,
+     "agriculture_forestry": 12522.9,
+     "fishing": 4202.6,
+     "industry": 6047.4,
+     "services": 22271.3
+    }
+   }
+  },
+  "himamaylan": {
+   "employed_residents": 46531.8,
+   "registered_jobs": 2835.0,
+   "unregistered_jobs": 42462.9,
+   "jobs": 45297.9,
+   "cropland_ha": 7756.1,
+   "fishing_anchor_weight": 53678.0,
+   "sector_jobs": {
+    "agriculture_forestry": 17670.5,
+    "fishing": 2071.9,
+    "industry": 5457.3,
+    "services": 20098.2
+   },
+   "agriculture_forestry_per_cropland_ha": 2.278,
+   "range": {
+    "low": {
+     "jobs": 37663.3,
+     "agriculture_forestry": 12995.0,
+     "fishing": 1046.8,
+     "industry": 5044.3,
+     "services": 18577.2
+    },
+    "high": {
+     "jobs": 52932.4,
+     "agriculture_forestry": 22934.5,
+     "fishing": 3325.2,
+     "industry": 5695.9,
+     "services": 20976.9
+    }
+   }
+  },
+  "hinigaran": {
+   "employed_residents": 37302.2,
+   "registered_jobs": 3433.0,
+   "unregistered_jobs": 34040.3,
+   "jobs": 37473.3,
+   "cropland_ha": 6795.8,
+   "fishing_anchor_weight": 34274.0,
+   "sector_jobs": {
+    "agriculture_forestry": 14062.9,
+    "fishing": 1201.6,
+    "industry": 4742.7,
+    "services": 17466.2
+   },
+   "agriculture_forestry_per_cropland_ha": 2.069,
+   "range": {
+    "low": {
+     "jobs": 31353.1,
+     "agriculture_forestry": 10166.0,
+     "fishing": 596.8,
+     "industry": 4397.0,
+     "services": 16193.2
+    },
+    "high": {
+     "jobs": 43593.6,
+     "agriculture_forestry": 18511.4,
+     "fishing": 1955.8,
+     "industry": 4938.6,
+     "services": 18187.7
+    }
+   }
+  },
+  "hinoba-an": {
+   "employed_residents": 25168.3,
+   "registered_jobs": 1200.0,
+   "unregistered_jobs": 22967.5,
+   "jobs": 24167.5,
+   "cropland_ha": 1468.1,
+   "fishing_anchor_weight": 26635.0,
+   "sector_jobs": {
+    "agriculture_forestry": 4739.3,
+    "fishing": 1456.7,
+    "industry": 3837.8,
+    "services": 14133.8
+   },
+   "agriculture_forestry_per_cropland_ha": 3.228,
+   "range": {
+    "low": {
+     "jobs": 20038.1,
+     "agriculture_forestry": 3382.8,
+     "fishing": 714.3,
+     "industry": 3404.2,
+     "services": 12536.8
+    },
+    "high": {
+     "jobs": 28296.9,
+     "agriculture_forestry": 6348.9,
+     "fishing": 2413.0,
+     "industry": 4171.7,
+     "services": 15363.4
+    }
+   }
+  },
+  "ilog": {
+   "employed_residents": 25692.5,
+   "registered_jobs": 1016.0,
+   "unregistered_jobs": 23445.8,
+   "jobs": 24461.8,
+   "cropland_ha": 4179.5,
+   "fishing_anchor_weight": 62703.0,
+   "sector_jobs": {
+    "agriculture_forestry": 9634.7,
+    "fishing": 2448.9,
+    "industry": 2643.3,
+    "services": 9734.9
+   },
+   "agriculture_forestry_per_cropland_ha": 2.305,
+   "range": {
+    "low": {
+     "jobs": 20246.4,
+     "agriculture_forestry": 7340.2,
+     "fishing": 1281.8,
+     "industry": 2482.4,
+     "services": 9142.0
+    },
+    "high": {
+     "jobs": 28677.3,
+     "agriculture_forestry": 12134.1,
+     "fishing": 3813.7,
+     "industry": 2718.4,
+     "services": 10011.1
+    }
+   }
+  },
+  "isabela": {
+   "employed_residents": 25581.2,
+   "registered_jobs": 2016.0,
+   "unregistered_jobs": 23344.3,
+   "jobs": 25360.3,
+   "cropland_ha": 7312.7,
+   "fishing_anchor_weight": 3477.0,
+   "sector_jobs": {
+    "agriculture_forestry": 13037.7,
+    "fishing": 105.0,
+    "industry": 2609.0,
+    "services": 9608.5
+   },
+   "agriculture_forestry_per_cropland_ha": 1.783,
+   "range": {
+    "low": {
+     "jobs": 21163.1,
+     "agriculture_forestry": 9627.6,
+     "fishing": 53.3,
+     "industry": 2452.0,
+     "services": 9030.3
+    },
+    "high": {
+     "jobs": 29557.5,
+     "agriculture_forestry": 16832.6,
+     "fishing": 167.7,
+     "industry": 2681.6,
+     "services": 9875.6
+    }
+   }
+  },
+  "kabankalan": {
+   "employed_residents": 82871.7,
+   "registered_jobs": 10197.0,
+   "unregistered_jobs": 75625.1,
+   "jobs": 85822.1,
+   "cropland_ha": 10563.2,
+   "fishing_anchor_weight": 52973.0,
+   "sector_jobs": {
+    "agriculture_forestry": 23151.0,
+    "fishing": 1966.9,
+    "industry": 12963.3,
+    "services": 47740.9
+   },
+   "agriculture_forestry_per_cropland_ha": 2.192,
+   "range": {
+    "low": {
+     "jobs": 72225.2,
+     "agriculture_forestry": 16159.5,
+     "fishing": 943.3,
+     "industry": 11771.3,
+     "services": 43351.1
+    },
+    "high": {
+     "jobs": 99419.1,
+     "agriculture_forestry": 31515.3,
+     "fishing": 3310.9,
+     "industry": 13793.7,
+     "services": 50799.1
+    }
+   }
+  },
+  "la-carlota": {
+   "employed_residents": 28886.5,
+   "registered_jobs": 5949.0,
+   "unregistered_jobs": 26360.6,
+   "jobs": 32309.6,
+   "cropland_ha": 4861.1,
+   "fishing_anchor_weight": 336.0,
+   "sector_jobs": {
+    "agriculture_forestry": 8671.3,
+    "fishing": 10.2,
+    "industry": 5045.8,
+    "services": 18582.4
+   },
+   "agriculture_forestry_per_cropland_ha": 1.784,
+   "range": {
+    "low": {
+     "jobs": 27570.1,
+     "agriculture_forestry": 5954.9,
+     "fishing": 4.8,
+     "industry": 4614.9,
+     "services": 16995.6
+    },
+    "high": {
+     "jobs": 37049.1,
+     "agriculture_forestry": 11996.5,
+     "fishing": 17.4,
+     "industry": 5346.2,
+     "services": 19689.0
+    }
+   }
+  },
+  "la-castellana": {
+   "employed_residents": 32084.7,
+   "registered_jobs": 2679.0,
+   "unregistered_jobs": 29279.1,
+   "jobs": 31958.1,
+   "cropland_ha": 5646.5,
+   "fishing_anchor_weight": 109.0,
+   "sector_jobs": {
+    "agriculture_forestry": 12471.7,
+    "fishing": 4.1,
+    "industry": 4160.4,
+    "services": 15321.9
+   },
+   "agriculture_forestry_per_cropland_ha": 2.209,
+   "range": {
+    "low": {
+     "jobs": 26693.9,
+     "agriculture_forestry": 8915.7,
+     "fishing": 2.0,
+     "industry": 3796.1,
+     "services": 13980.1
+    },
+    "high": {
+     "jobs": 37222.3,
+     "agriculture_forestry": 16609.2,
+     "fishing": 6.7,
+     "industry": 4400.5,
+     "services": 16206.0
+    }
+   }
+  },
+  "manapla": {
+   "employed_residents": 22266.5,
+   "registered_jobs": 1845.0,
+   "unregistered_jobs": 20319.4,
+   "jobs": 22164.4,
+   "cropland_ha": 4393.0,
+   "fishing_anchor_weight": 25317.0,
+   "sector_jobs": {
+    "agriculture_forestry": 8914.9,
+    "fishing": 870.4,
+    "industry": 2643.5,
+    "services": 9735.6
+   },
+   "agriculture_forestry_per_cropland_ha": 2.029,
+   "range": {
+    "low": {
+     "jobs": 18511.1,
+     "agriculture_forestry": 6520.9,
+     "fishing": 437.4,
+     "industry": 2467.1,
+     "services": 9085.7
+    },
+    "high": {
+     "jobs": 25817.8,
+     "agriculture_forestry": 11609.1,
+     "fishing": 1401.6,
+     "industry": 2734.9,
+     "services": 10072.1
+    }
+   }
+  },
+  "moises-padilla": {
+   "employed_residents": 17216.0,
+   "registered_jobs": 685.0,
+   "unregistered_jobs": 15710.5,
+   "jobs": 16395.5,
+   "cropland_ha": 3939.3,
+   "fishing_anchor_weight": 1993.0,
+   "sector_jobs": {
+    "agriculture_forestry": 8523.6,
+    "fishing": 73.1,
+    "industry": 1665.4,
+    "services": 6133.4
+   },
+   "agriculture_forestry_per_cropland_ha": 2.164,
+   "range": {
+    "low": {
+     "jobs": 13570.9,
+     "agriculture_forestry": 6359.3,
+     "fishing": 37.4,
+     "industry": 1532.0,
+     "services": 5642.1
+    },
+    "high": {
+     "jobs": 19220.2,
+     "agriculture_forestry": 10935.6,
+     "fishing": 115.9,
+     "industry": 1744.4,
+     "services": 6424.3
+    }
+   }
+  },
+  "murcia": {
+   "employed_residents": 35525.9,
+   "registered_jobs": 2903.0,
+   "unregistered_jobs": 32419.4,
+   "jobs": 35322.4,
+   "cropland_ha": 6152.4,
+   "fishing_anchor_weight": 4593.0,
+   "sector_jobs": {
+    "agriculture_forestry": 13666.2,
+    "fishing": 172.8,
+    "industry": 4587.7,
+    "services": 16895.6
+   },
+   "agriculture_forestry_per_cropland_ha": 2.221,
+   "range": {
+    "low": {
+     "jobs": 29493.6,
+     "agriculture_forestry": 9788.9,
+     "fishing": 85.1,
+     "industry": 4189.7,
+     "services": 15429.9
+    },
+    "high": {
+     "jobs": 41151.2,
+     "agriculture_forestry": 18166.3,
+     "fishing": 284.1,
+     "industry": 4847.7,
+     "services": 17853.0
+    }
+   }
+  },
+  "pontevedra": {
+   "employed_residents": 22427.6,
+   "registered_jobs": 1499.0,
+   "unregistered_jobs": 20466.4,
+   "jobs": 21965.4,
+   "cropland_ha": 5033.1,
+   "fishing_anchor_weight": 24505.0,
+   "sector_jobs": {
+    "agriculture_forestry": 10001.7,
+    "fishing": 825.0,
+    "industry": 2378.6,
+    "services": 8760.0
+   },
+   "agriculture_forestry_per_cropland_ha": 1.987,
+   "range": {
+    "low": {
+     "jobs": 18285.7,
+     "agriculture_forestry": 7425.1,
+     "fishing": 420.8,
+     "industry": 2229.4,
+     "services": 8210.4
+    },
+    "high": {
+     "jobs": 25645.1,
+     "agriculture_forestry": 12858.7,
+     "fishing": 1311.6,
+     "industry": 2450.4,
+     "services": 9024.5
+    }
+   }
+  },
+  "pulupandan": {
+   "employed_residents": 13922.3,
+   "registered_jobs": 715.0,
+   "unregistered_jobs": 12704.9,
+   "jobs": 13419.9,
+   "cropland_ha": 596.5,
+   "fishing_anchor_weight": 18782.0,
+   "sector_jobs": {
+    "agriculture_forestry": 1966.3,
+    "fishing": 1048.9,
+    "industry": 2221.9,
+    "services": 8182.8
+   },
+   "agriculture_forestry_per_cropland_ha": 3.296,
+   "range": {
+    "low": {
+     "jobs": 11135.7,
+     "agriculture_forestry": 1398.2,
+     "fishing": 512.4,
+     "industry": 1970.0,
+     "services": 7255.0
+    },
+    "high": {
+     "jobs": 15704.2,
+     "agriculture_forestry": 2643.0,
+     "fishing": 1743.4,
+     "industry": 2416.9,
+     "services": 8900.9
+    }
+   }
+  },
+  "sagay": {
+   "employed_residents": 60338.2,
+   "registered_jobs": 5278.0,
+   "unregistered_jobs": 55062.0,
+   "jobs": 60340.0,
+   "cropland_ha": 7938.5,
+   "fishing_anchor_weight": 81775.0,
+   "sector_jobs": {
+    "agriculture_forestry": 18233.0,
+    "fishing": 3182.0,
+    "industry": 8312.3,
+    "services": 30612.6
+   },
+   "agriculture_forestry_per_cropland_ha": 2.297,
+   "range": {
+    "low": {
+     "jobs": 50440.2,
+     "agriculture_forestry": 13098.0,
+     "fishing": 1570.5,
+     "industry": 7639.0,
+     "services": 28132.7
+    },
+    "high": {
+     "jobs": 70239.8,
+     "agriculture_forestry": 24152.9,
+     "fishing": 5212.2,
+     "industry": 8728.7,
+     "services": 32146.0
+    }
+   }
+  },
+  "san-carlos": {
+   "employed_residents": 54391.6,
+   "registered_jobs": 7430.0,
+   "unregistered_jobs": 49635.4,
+   "jobs": 57065.4,
+   "cropland_ha": 3402.4,
+   "fishing_anchor_weight": 30188.0,
+   "sector_jobs": {
+    "agriculture_forestry": 8369.4,
+    "fishing": 1258.1,
+    "industry": 10130.3,
+    "services": 37307.7
+   },
+   "agriculture_forestry_per_cropland_ha": 2.46,
+   "range": {
+    "low": {
+     "jobs": 48141.3,
+     "agriculture_forestry": 5654.4,
+     "fishing": 584.0,
+     "industry": 8948.3,
+     "services": 32954.6
+    },
+    "high": {
+     "jobs": 65989.6,
+     "agriculture_forestry": 11789.4,
+     "fishing": 2191.4,
+     "industry": 11106.4,
+     "services": 40902.4
+    }
+   }
+  },
+  "san-enrique": {
+   "employed_residents": 10212.9,
+   "registered_jobs": 545.0,
+   "unregistered_jobs": 9319.9,
+   "jobs": 9864.9,
+   "cropland_ha": 1459.4,
+   "fishing_anchor_weight": 29018.0,
+   "sector_jobs": {
+    "agriculture_forestry": 3350.3,
+    "fishing": 1128.6,
+    "industry": 1150.2,
+    "services": 4235.8
+   },
+   "agriculture_forestry_per_cropland_ha": 2.296,
+   "range": {
+    "low": {
+     "jobs": 8189.2,
+     "agriculture_forestry": 2528.0,
+     "fishing": 585.1,
+     "industry": 1084.0,
+     "services": 3992.2
+    },
+    "high": {
+     "jobs": 11540.5,
+     "agriculture_forestry": 4249.5,
+     "fishing": 1770.1,
+     "industry": 1179.0,
+     "services": 4341.9
+    }
+   }
+  },
+  "silay": {
+   "employed_residents": 56733.6,
+   "registered_jobs": 8115.0,
+   "unregistered_jobs": 51772.6,
+   "jobs": 59887.6,
+   "cropland_ha": 7309.3,
+   "fishing_anchor_weight": 18721.0,
+   "sector_jobs": {
+    "agriculture_forestry": 15473.6,
+    "fishing": 671.4,
+    "industry": 9341.1,
+    "services": 34401.4
+   },
+   "agriculture_forestry_per_cropland_ha": 2.117,
+   "range": {
+    "low": {
+     "jobs": 50579.2,
+     "agriculture_forestry": 10684.4,
+     "fishing": 318.5,
+     "industry": 8451.4,
+     "services": 31124.8
+    },
+    "high": {
+     "jobs": 69196.0,
+     "agriculture_forestry": 21292.7,
+     "fishing": 1142.5,
+     "industry": 9985.7,
+     "services": 36775.2
+    }
+   }
+  },
+  "sipalay": {
+   "employed_residents": 28271.6,
+   "registered_jobs": 2012.0,
+   "unregistered_jobs": 25799.4,
+   "jobs": 27811.4,
+   "cropland_ha": 1822.2,
+   "fishing_anchor_weight": 57965.0,
+   "sector_jobs": {
+    "agriculture_forestry": 5040.8,
+    "fishing": 2716.6,
+    "industry": 4282.5,
+    "services": 15771.6
+   },
+   "agriculture_forestry_per_cropland_ha": 2.766,
+   "range": {
+    "low": {
+     "jobs": 23172.9,
+     "agriculture_forestry": 3616.1,
+     "fishing": 1338.9,
+     "industry": 3890.4,
+     "services": 14327.5
+    },
+    "high": {
+     "jobs": 32450.0,
+     "agriculture_forestry": 6695.6,
+     "fishing": 4462.0,
+     "industry": 4546.9,
+     "services": 16745.4
+    }
+   }
+  },
+  "talisay": {
+   "employed_residents": 45908.1,
+   "registered_jobs": 7510.0,
+   "unregistered_jobs": 41893.7,
+   "jobs": 49403.7,
+   "cropland_ha": 4667.3,
+   "fishing_anchor_weight": 6786.0,
+   "sector_jobs": {
+    "agriculture_forestry": 10061.5,
+    "fishing": 247.8,
+    "industry": 8348.5,
+    "services": 30745.8
+   },
+   "agriculture_forestry_per_cropland_ha": 2.156,
+   "range": {
+    "low": {
+     "jobs": 41871.5,
+     "agriculture_forestry": 6819.6,
+     "fishing": 115.4,
+     "industry": 7460.6,
+     "services": 27475.8
+    },
+    "high": {
+     "jobs": 56935.9,
+     "agriculture_forestry": 14118.4,
+     "fishing": 430.0,
+     "industry": 9051.8,
+     "services": 33335.8
+    }
+   }
+  },
+  "toboso": {
+   "employed_residents": 17756.5,
+   "registered_jobs": 446.0,
+   "unregistered_jobs": 16203.8,
+   "jobs": 16649.8,
+   "cropland_ha": 1538.6,
+   "fishing_anchor_weight": 14665.0,
+   "sector_jobs": {
+    "agriculture_forestry": 5009.4,
+    "fishing": 808.9,
+    "industry": 2313.1,
+    "services": 8518.5
+   },
+   "agriculture_forestry_per_cropland_ha": 3.256,
+   "range": {
+    "low": {
+     "jobs": 13736.5,
+     "agriculture_forestry": 3682.0,
+     "fishing": 408.5,
+     "industry": 2059.9,
+     "services": 7586.1
+    },
+    "high": {
+     "jobs": 19563.2,
+     "agriculture_forestry": 6546.1,
+     "fishing": 1307.1,
+     "industry": 2500.6,
+     "services": 9209.3
+    }
+   }
+  },
+  "valladolid": {
+   "employed_residents": 17015.1,
+   "registered_jobs": 1277.0,
+   "unregistered_jobs": 15527.2,
+   "jobs": 16804.2,
+   "cropland_ha": 3082.7,
+   "fishing_anchor_weight": 4440.0,
+   "sector_jobs": {
+    "agriculture_forestry": 6798.2,
+    "fishing": 165.9,
+    "industry": 2101.4,
+    "services": 7738.8
+   },
+   "agriculture_forestry_per_cropland_ha": 2.205,
+   "range": {
+    "low": {
+     "jobs": 14012.5,
+     "agriculture_forestry": 4908.8,
+     "fishing": 82.3,
+     "industry": 1926.5,
+     "services": 7094.9
+    },
+    "high": {
+     "jobs": 19595.9,
+     "agriculture_forestry": 8969.5,
+     "fishing": 270.6,
+     "industry": 2211.5,
+     "services": 8144.4
+    }
+   }
+  },
+  "victorias": {
+   "employed_residents": 36806.1,
+   "registered_jobs": 3542.0,
+   "unregistered_jobs": 33587.6,
+   "jobs": 37129.6,
+   "cropland_ha": 3920.2,
+   "fishing_anchor_weight": 16031.0,
+   "sector_jobs": {
+    "agriculture_forestry": 9695.1,
+    "fishing": 671.7,
+    "industry": 5715.2,
+    "services": 21047.7
+   },
+   "agriculture_forestry_per_cropland_ha": 2.473,
+   "range": {
+    "low": {
+     "jobs": 31090.8,
+     "agriculture_forestry": 6765.2,
+     "fishing": 322.0,
+     "industry": 5125.9,
+     "services": 18877.7
+    },
+    "high": {
+     "jobs": 43168.5,
+     "agriculture_forestry": 13220.1,
+     "fishing": 1132.6,
+     "industry": 6153.6,
+     "services": 22662.3
+    }
+   }
+  },
+  "salvador-benedicto": {
+   "employed_residents": 10555.5,
+   "registered_jobs": 877.0,
+   "unregistered_jobs": 9632.5,
+   "jobs": 10509.5,
+   "cropland_ha": 1488.8,
+   "fishing_anchor_weight": 391.0,
+   "sector_jobs": {
+    "agriculture_forestry": 3563.5,
+    "fishing": 15.9,
+    "industry": 1479.9,
+    "services": 5450.2
+   },
+   "agriculture_forestry_per_cropland_ha": 2.394,
+   "range": {
+    "low": {
+     "jobs": 8777.6,
+     "agriculture_forestry": 2519.0,
+     "fishing": 7.7,
+     "industry": 1334.9,
+     "services": 4916.1
+    },
+    "high": {
+     "jobs": 12241.4,
+     "agriculture_forestry": 4799.9,
+     "fishing": 26.4,
+     "industry": 1583.5,
+     "services": 5831.6
+    }
+   }
+  },
+  "bacolod": {
+   "employed_residents": 277000.0,
+   "registered_jobs": 115616.0,
+   "unregistered_jobs": 161384.0,
+   "jobs": 277000.0,
+   "cropland_ha": 3125.5,
+   "fishing_anchor_weight": 13832.0,
+   "sector_jobs": {
+    "agriculture_forestry": 4260.1,
+    "fishing": 319.4,
+    "industry": 58174.9,
+    "services": 214245.6
+   },
+   "agriculture_forestry_per_cropland_ha": 1.363,
+   "range": {
+    "low": {
+     "jobs": 237353.0,
+     "agriculture_forestry": 2679.5,
+     "fishing": 138.0,
+     "industry": 50084.6,
+     "services": 184450.9
+    },
+    "high": {
+     "jobs": 316647.0,
+     "agriculture_forestry": 6481.1,
+     "fishing": 600.9,
+     "industry": 66107.0,
+     "services": 243458.1
+    }
+   }
+  }
+ },
+ "tier": "B (modelled from tier A sources)"
+}

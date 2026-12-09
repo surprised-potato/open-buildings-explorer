@@ -1,0 +1,48 @@
+{
+  "features": 3021,
+  "by_kind": {
+    "substation": 68,
+    "tower": 2781,
+    "line": 116,
+    "plant": 36,
+    "minor_line": 6,
+    "cable": 14
+  },
+  "lines_by_voltage_tier": {
+    "138": 63,
+    "unknown": 13,
+    "69": 25,
+    "dist": 6,
+    "230+": 29
+  },
+  "line_km_by_tier": {
+    "138": 772.8,
+    "unknown": 20.2,
+    "69": 116.2,
+    "dist": 4.2,
+    "230+": 496.8
+  },
+  "by_source": {
+    "osm": 3006,
+    "doe": 15
+  },
+  "top_operators": {
+    "NGCP": 1108,
+    "MORE Power": 11,
+    "Negros Power / CENECO": 9,
+    "NOCECO": 4,
+    "NONECO": 4,
+    "Cebu I Electric Cooperative": 3,
+    "Negros Oriental II Electric Cooperative": 3,
+    "Helios Solar Energy": 2,
+    "Aboitiz Power": 2,
+    "VRESCO": 1,
+    "Energreeen Corp.": 1,
+    "Cebu Energy Development Corporation": 1
+  },
+  "merge_stats": {
+    "overridden": 33,
+    "suppressed": 0,
+    "ml_towers_deduped": 0
+  }
+}
